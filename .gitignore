@@ -11,4 +11,7 @@ voice-engine/models/
 *.bin
 *.pt
 *.pth
+screen-control/.token
+screen-control/__pycache__/
+screen-control/*/__pycache__/
 !src/assets/avatars/.gitkeep

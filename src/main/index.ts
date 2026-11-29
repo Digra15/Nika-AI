@@ -5,10 +5,12 @@ import { fileURLToPath } from "url";
 import { DesktopControlService } from "../backend/agent-skills/DesktopControlService.js";
 import { GameCompanionService } from "../backend/agent-skills/GameCompanionService.js";
 import { KnowledgeAssistantService } from "../backend/agent-skills/KnowledgeAssistantService.js";
+import { ScreenControlBridge } from "../backend/agent-skills/ScreenControlBridge.js";
 import { SystemOpsService } from "../backend/agent-skills/SystemOpsService.js";
 import { registerDesktopTools } from "../backend/agent-skills/registerDesktopTools.js";
 import { registerGameTools } from "../backend/agent-skills/registerGameTools.js";
 import { registerKnowledgeTools } from "../backend/agent-skills/registerKnowledgeTools.js";
+import { registerScreenControlTools } from "../backend/agent-skills/registerScreenControlTools.js";
 import { registerSystemOpsTools } from "../backend/agent-skills/registerSystemOpsTools.js";
 import { NikaBrain } from "../backend/ai/brain/NikaBrain.js";
 import { registerBrainTools } from "../backend/ai/brain/registerBrainTools.js";
@@ -117,6 +119,7 @@ const configManager = new ConfigManager(app.getPath("userData"));
 const memoryManager = new MemoryManager(app.getPath("userData"));
 const agentBrowser = new AgentBrowserService(PROJECT_ROOT);
 const desktopControl = new DesktopControlService(PROJECT_ROOT);
+const screenControlBridge = new ScreenControlBridge({ projectRoot: PROJECT_ROOT });
 const gameCompanion = new GameCompanionService();
 const knowledgeAssistant = new KnowledgeAssistantService(app.getPath("userData"));
 const sendDesktopNotification = async (
@@ -262,6 +265,13 @@ registerKnowledgeTools({
   knowledgeService: knowledgeAssistant,
   browserService: agentBrowser,
   desktopControl
+});
+registerScreenControlTools({
+  registry: toolRegistry,
+  bridge: screenControlBridge,
+  getAIConfig: () => configManager.getSettings().ai,
+  analyzeFrame: (b64, question, aiConfig) =>
+    analyzeImageWithVision(b64, "image/jpeg", question, aiConfig)
 });
 registerSystemOpsTools({
   registry: toolRegistry,
@@ -724,6 +734,7 @@ app.whenReady().then(async () => {
 app.on("before-quit", () => {
   isQuitting = true;
   systemOps.dispose();
+  screenControlBridge.stop();
   nativeCamera.stop();
   void agentBrowser.close();
   voiceSidecar.stop();
