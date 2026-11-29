@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DesktopControlService, escapeSendKeysChar } from "./DesktopControlService.js";
+import { DesktopControlService, escapeSendKeysChar, toSendKeysCombo } from "./DesktopControlService.js";
 
 const tempDirs: string[] = [];
 
@@ -45,6 +45,12 @@ describe("DesktopControlService", () => {
     expect(escapeSendKeysChar("+")).toBe("{+}");
     expect(escapeSendKeysChar("(")).toBe("{(}");
     expect(escapeSendKeysChar("\n")).toBe("{ENTER}");
+  });
+
+  it("converts human-readable hotkeys into SendKeys combos", () => {
+    expect(toSendKeysCombo("ctrl+l")).toBe("^l");
+    expect(toSendKeysCombo("alt+tab")).toBe("%{TAB}");
+    expect(toSendKeysCombo("ctrl+shift+t")).toBe("^+t");
   });
 
   it("blocks destructive terminal commands and system directory writes", async () => {

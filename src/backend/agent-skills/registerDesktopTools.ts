@@ -20,7 +20,7 @@ export function registerDesktopTools(params: {
       function: {
         name: "computer_use",
         description:
-          "Mengoperasikan desktop Windows seperti manusia (computer-use): buka aplikasi (open_app, mis. 'chrome'), lihat elemen UI yang bisa diklik di layar beserta koordinatnya (list_ui_elements), klik tombol/tautan/video/kolom pencarian berdasarkan teks (click_element atau click_button), gerakkan kursor & klik mouse secara halus (mouse_move, mouse_click), ketik keyboard karakter demi karakter (type_text), tekan tombol (key_press, mis. '{ENTER}', '^l'), cek jendela aktif (active_window), atau navigasi URL di tab aktif (open_url).",
+          "Mengoperasikan desktop Windows seperti manusia (Windows Computer-Use Agent): buka aplikasi (open_app, mis. 'chrome'), lihat elemen UI yang bisa diklik beserta koordinatnya (list_ui_elements), klik tombol/tautan/video/kolom pencarian berdasarkan teks (click_element atau click_button), gerakkan kursor & klik mouse secara halus (mouse_move, mouse_click), scroll halaman atas/bawah/kiri/kanan (mouse_scroll), drag mouse (mouse_drag), ketik keyboard per karakter (type_text), tekan tombol/shortcut (key_press, hotkey mis. 'ctrl+l', 'alt+tab'), jeda tunggu (wait, ms), cek jendela aktif (active_window), atau navigasi URL di tab aktif (open_url).",
         parameters: {
           type: "object",
           properties: {
@@ -33,18 +33,26 @@ export function registerDesktopTools(params: {
                 "click_button",
                 "mouse_move",
                 "mouse_click",
+                "mouse_scroll",
+                "mouse_drag",
                 "type_text",
                 "key_press",
+                "hotkey",
+                "wait",
                 "open_url",
                 "active_window"
               ]
             },
             target: {
               type: "string",
-              description: "Nama aplikasi, teks tombol/tautan/video/kolom (mis. 'Search', 'Skip'), URL, atau teks ketikan."
+              description: "Nama aplikasi, teks tombol/tautan/video/kolom, URL, teks ketikan, atau hotkey (mis. 'ctrl+l', 'space')."
             },
             x: { type: "number" },
             y: { type: "number" },
+            toX: { type: "number", description: "Koordinat X tujuan untuk mouse_drag." },
+            toY: { type: "number", description: "Koordinat Y tujuan untuk mouse_drag." },
+            direction: { type: "string", enum: ["up", "down", "left", "right"], description: "Arah scroll untuk mouse_scroll." },
+            amount: { type: "number", description: "Jumlah langkah scroll (1-20) atau durasi wait (ms)." },
             button: { type: "string", enum: ["left", "right", "double"] },
             newTab: { type: "boolean", description: "Khusus open_url: true untuk buka tab baru, default false (pakai tab aktif)." }
           },
@@ -63,11 +71,19 @@ export function registerDesktopTools(params: {
           | "active_window"
           | "mouse_click"
           | "mouse_move"
+          | "mouse_scroll"
+          | "mouse_drag"
           | "type_text"
-          | "key_press",
+          | "key_press"
+          | "hotkey"
+          | "wait",
         target: args.target !== undefined ? String(args.target) : undefined,
         x: args.x !== undefined ? Number(args.x) : undefined,
         y: args.y !== undefined ? Number(args.y) : undefined,
+        toX: args.toX !== undefined ? Number(args.toX) : undefined,
+        toY: args.toY !== undefined ? Number(args.toY) : undefined,
+        direction: args.direction as "up" | "down" | "left" | "right" | undefined,
+        amount: args.amount !== undefined ? Number(args.amount) : undefined,
         button: (args.button as "left" | "right" | "double") || "left",
         newTab: args.newTab !== undefined ? Boolean(args.newTab) : undefined
       });

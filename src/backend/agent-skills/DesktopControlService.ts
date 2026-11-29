@@ -34,7 +34,58 @@ export function escapeSendKeysChar(ch: string): string {
   return ch;
 }
 
-const HUMAN_CURSOR_FN_PS = `
+/** Converts human-readable hotkey like "ctrl+shift+t" or "alt+tab" to Windows SendKeys format */
+export function toSendKeysCombo(combo: string): string {
+  const parts = combo
+    .split("+")
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean);
+  if (parts.length === 0) return "";
+  const keyMap: Record<string, string> = {
+    enter: "{ENTER}",
+    return: "{ENTER}",
+    tab: "{TAB}",
+    esc: "{ESC}",
+    escape: "{ESC}",
+    space: " ",
+    backspace: "{BACKSPACE}",
+    delete: "{DELETE}",
+    del: "{DELETE}",
+    home: "{HOME}",
+    end: "{END}",
+    pgup: "{PGUP}",
+    pageup: "{PGUP}",
+    pgdn: "{PGDN}",
+    pagedown: "{PGDN}",
+    up: "{UP}",
+    down: "{DOWN}",
+    left: "{LEFT}",
+    right: "{RIGHT}",
+    f4: "{F4}",
+    f5: "{F5}",
+    f11: "{F11}"
+  };
+  let mods = "";
+  let mainKey = "";
+  for (const p of parts) {
+    if (p === "ctrl" || p === "control") mods += "^";
+    else if (p === "alt") mods += "%";
+    else if (p === "shift") mods += "+";
+    else mainKey = keyMap[p] ?? (p.length === 1 ? p : `{${p.toUpperCase()}}`);
+  }
+  return `${mods}${mainKey}`;
+}
+
+const DPI_AND_CURSOR_PS = `
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class DpiMouseOps {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern void mouse_event(int dwFlags, int dx, int dy, int cButtons, int dwExtraInfo);
+}
+"@
+[void][DpiMouseOps]::SetProcessDPIAware()
 function Move-HumanCursor([int]$tx, [int]$ty) {
   $pos = [System.Windows.Forms.Cursor]::Position
   $sx = $pos.X; $sy = $pos.Y
@@ -223,16 +274,35 @@ export class DesktopControlService {
       | "list_ui_elements"
       | "mouse_click"
       | "mouse_move"
+      | "mouse_scroll"
+      | "mouse_drag"
       | "type_text"
       | "key_press"
+      | "hotkey"
+      | "wait"
       | "active_window";
     target?: string;
     x?: number;
     y?: number;
+    toX?: number;
+    toY?: number;
+    direction?: "up" | "down" | "left" | "right";
+    amount?: number;
     button?: "left" | "right" | "double";
     newTab?: boolean;
   }): Promise<Record<string, unknown>> {
-    const { action, target = "", x = 0, y = 0, button = "left", newTab = false } = params;
+    const {
+      action,
+      target = "",
+      x = 0,
+      y = 0,
+      toX = 0,
+      toY = 0,
+      direction = "down",
+      amount = 5,
+      button = "left",
+      newTab = false
+    } = params;
 
     if (action === "open_app") {
       const safeTarget = target.replace(/'/g, "''").trim();
@@ -414,12 +484,12 @@ $rect = $found.Current.BoundingRectangle
 if ($rect.Width -gt 0 -and $rect.Height -gt 0) {
   $cx = [int]($rect.Left + $rect.Width / 2)
   $cy = [int]($rect.Top + $rect.Height / 2)
-  ${HUMAN_CURSOR_FN_PS}
+  ${DPI_AND_CURSOR_PS}
   Move-HumanCursor $cx $cy
   Start-Sleep -Milliseconds 50
-  [WinClick]::mouse_event(0x0002, 0, 0, 0, 0)
+  [DpiMouseOps]::mouse_event(0x0002, 0, 0, 0, 0)
   Start-Sleep -Milliseconds 40
-  [WinClick]::mouse_event(0x0004, 0, 0, 0, 0)
+  [DpiMouseOps]::mouse_event(0x0004, 0, 0, 0, 0)
   Write-Output "CLICKED:$($found.Current.Name)@$cx,$cy"
 } else {
   $inv = $null
@@ -474,24 +544,77 @@ $titles = Get-Process | Where-Object { $_.MainWindowTitle -ne '' } | Select-Obje
         action === "mouse_move"
           ? ""
           : button === "right"
-            ? "Start-Sleep -Milliseconds 45; [MouseOps]::mouse_event(0x0008,0,0,0,0); Start-Sleep -Milliseconds 40; [MouseOps]::mouse_event(0x0010,0,0,0,0);"
+            ? "Start-Sleep -Milliseconds 45; [DpiMouseOps]::mouse_event(0x0008,0,0,0,0); Start-Sleep -Milliseconds 40; [DpiMouseOps]::mouse_event(0x0010,0,0,0,0);"
             : button === "double"
-              ? "Start-Sleep -Milliseconds 45; [MouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 35; [MouseOps]::mouse_event(0x0004,0,0,0,0); Start-Sleep -Milliseconds 85; [MouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 35; [MouseOps]::mouse_event(0x0004,0,0,0,0);"
-              : "Start-Sleep -Milliseconds 45; [MouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 40; [MouseOps]::mouse_event(0x0004,0,0,0,0);";
+              ? "Start-Sleep -Milliseconds 45; [DpiMouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 35; [DpiMouseOps]::mouse_event(0x0004,0,0,0,0); Start-Sleep -Milliseconds 85; [DpiMouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 35; [DpiMouseOps]::mouse_event(0x0004,0,0,0,0);"
+              : "Start-Sleep -Milliseconds 45; [DpiMouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 40; [DpiMouseOps]::mouse_event(0x0004,0,0,0,0);";
       const script = `
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type @"
-using System.Runtime.InteropServices;
-public class MouseOps {
-  [DllImport("user32.dll")] public static extern void mouse_event(int dwFlags, int dx, int dy, int cButtons, int dwExtraInfo);
-}
-"@
-${HUMAN_CURSOR_FN_PS}
+${DPI_AND_CURSOR_PS}
 Move-HumanCursor ${ix} ${iy}
 ${clickCode}
 `;
       const res = await this.runPowerShell(script);
       return { ok: res.exitCode === 0, action, x: ix, y: iy, button };
+    }
+
+    if (action === "mouse_scroll") {
+      const notches = Math.max(1, Math.min(20, Math.round(amount)));
+      const movePart =
+        params.x !== undefined && params.y !== undefined
+          ? `Move-HumanCursor ${Math.round(x)} ${Math.round(y)}; Start-Sleep -Milliseconds 40;`
+          : "";
+      const isHoriz = direction === "left" || direction === "right";
+      const flag = isHoriz ? "0x1000" : "0x0800";
+      const stepDelta = direction === "up" || direction === "right" ? 120 : -120;
+      const script = `
+Add-Type -AssemblyName System.Windows.Forms
+${DPI_AND_CURSOR_PS}
+${movePart}
+for ($i = 0; $i -lt ${notches}; $i++) {
+  [DpiMouseOps]::mouse_event(${flag}, 0, 0, ${stepDelta}, 0)
+  Start-Sleep -Milliseconds 45
+}
+`;
+      const res = await this.runPowerShell(script);
+      return { ok: res.exitCode === 0, action, direction, amount: notches };
+    }
+
+    if (action === "mouse_drag") {
+      const sx = Math.round(x);
+      const sy = Math.round(y);
+      const ex = Math.round(toX);
+      const ey = Math.round(toY);
+      const script = `
+Add-Type -AssemblyName System.Windows.Forms
+${DPI_AND_CURSOR_PS}
+Move-HumanCursor ${sx} ${sy}
+Start-Sleep -Milliseconds 60
+[DpiMouseOps]::mouse_event(0x0002, 0, 0, 0, 0)
+Start-Sleep -Milliseconds 70
+Move-HumanCursor ${ex} ${ey}
+Start-Sleep -Milliseconds 60
+[DpiMouseOps]::mouse_event(0x0004, 0, 0, 0, 0)
+`;
+      const res = await this.runPowerShell(script);
+      return { ok: res.exitCode === 0, action, x: sx, y: sy, toX: ex, toY: ey };
+    }
+
+    if (action === "hotkey") {
+      const combo = toSendKeysCombo(target).replace(/'/g, "''");
+      if (!combo) return { ok: false, error: "Target hotkey required (e.g. ctrl+l, alt+tab)" };
+      const script = `
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.SendKeys]::SendWait('${combo}')
+`;
+      const res = await this.runPowerShell(script);
+      return { ok: res.exitCode === 0, action, target, combo };
+    }
+
+    if (action === "wait") {
+      const ms = Math.max(100, Math.min(10000, Math.round(Number(target || amount || 1500))));
+      await new Promise((r) => setTimeout(r, ms));
+      return { ok: true, action, waitedMs: ms };
     }
 
     if (action === "type_text") {
