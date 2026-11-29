@@ -85,8 +85,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
       max_tokens: config.maxTokens,
       messages: messages.map((m) => ({
         role: m.role,
-        content: m.content,
-        ...(m.toolCalls ? { tool_calls: m.toolCalls } : {}),
+        content: m.role === "assistant" && m.toolCalls?.length && !m.content ? null : m.content,
+        ...(m.toolCalls?.length ? { tool_calls: m.toolCalls } : {}),
         ...(m.toolCallId ? { tool_call_id: m.toolCallId } : {})
       }))
     };

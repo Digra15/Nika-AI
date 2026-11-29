@@ -20,7 +20,7 @@ export function registerDesktopTools(params: {
       function: {
         name: "computer_use",
         description:
-          "Mengoperasikan desktop Windows (computer-use): buka aplikasi (open_app), buka URL di browser utama (open_url), cek jendela aktif (active_window), klik/gerak mouse (mouse_click, mouse_move), atau ketik keyboard (type_text, key_press).",
+          "Mengoperasikan desktop Windows (computer-use): buka aplikasi (open_app), buka URL di tab aktif browser tanpa buka tab baru (open_url; set newTab=true jika memang diminta tab baru), klik tombol UI berdasarkan teks seperti tombol Skip/Lewati YouTube (click_button), cek jendela aktif (active_window), klik/gerak mouse (mouse_click, mouse_move), atau ketik keyboard (type_text, key_press).",
         parameters: {
           type: "object",
           properties: {
@@ -29,6 +29,7 @@ export function registerDesktopTools(params: {
               enum: [
                 "open_app",
                 "open_url",
+                "click_button",
                 "active_window",
                 "mouse_click",
                 "mouse_move",
@@ -38,11 +39,12 @@ export function registerDesktopTools(params: {
             },
             target: {
               type: "string",
-              description: "Nama aplikasi (misal notepad/calc/explorer), URL, atau teks/tombol."
+              description: "Nama aplikasi (misal notepad/calc/explorer), URL, teks tombol (mis. Skip/Lewati), atau teks ketikan."
             },
             x: { type: "number" },
             y: { type: "number" },
-            button: { type: "string", enum: ["left", "right", "double"] }
+            button: { type: "string", enum: ["left", "right", "double"] },
+            newTab: { type: "boolean", description: "Khusus open_url: true untuk buka tab baru, default false (pakai tab aktif)." }
           },
           required: ["action"]
         }
@@ -53,6 +55,7 @@ export function registerDesktopTools(params: {
         action: args.action as
           | "open_app"
           | "open_url"
+          | "click_button"
           | "active_window"
           | "mouse_click"
           | "mouse_move"
@@ -61,7 +64,8 @@ export function registerDesktopTools(params: {
         target: args.target !== undefined ? String(args.target) : undefined,
         x: args.x !== undefined ? Number(args.x) : undefined,
         y: args.y !== undefined ? Number(args.y) : undefined,
-        button: (args.button as "left" | "right" | "double") || "left"
+        button: (args.button as "left" | "right" | "double") || "left",
+        newTab: args.newTab !== undefined ? Boolean(args.newTab) : undefined
       });
     }
   );

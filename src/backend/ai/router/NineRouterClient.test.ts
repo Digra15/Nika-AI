@@ -110,4 +110,39 @@ describe("NineRouterClient utilities", () => {
     expect(reply.emotion).toBe("happy");
     expect(reply.content).toBe("Cuaca Jakarta cerah hari ini!");
   });
+
+  it("drops orphan tool outputs from history so call_id mismatch never occurs", () => {
+    const client = new NineRouterClient();
+    client.setHistory([
+      {
+        id: "orphan-tool",
+        role: "tool",
+        toolCallId: "call_3607fe244fba404e8d596aefa5e7f051",
+        content: "{\"ok\":true}",
+        timestamp: 1
+      },
+      {
+        id: "u1",
+        role: "user",
+        content: "Halo",
+        timestamp: 2
+      },
+      {
+        id: "incomplete-tc",
+        role: "assistant",
+        content: "",
+        toolCalls: [{ id: "call_missing", type: "function", function: { name: "web_search", arguments: "{}" } }],
+        timestamp: 3
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        content: "Hai!",
+        timestamp: 4
+      }
+    ]);
+
+    const clean = client.getHistory();
+    expect(clean.map((m) => m.id)).toEqual(["u1", "a1"]);
+  });
 });

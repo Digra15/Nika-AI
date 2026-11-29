@@ -181,19 +181,156 @@ export class DesktopControlService {
 
   /** computer-use */
   async computerAction(params: {
-    action: "open_app" | "open_url" | "mouse_click" | "mouse_move" | "type_text" | "key_press" | "active_window";
+    action:
+      | "open_app"
+      | "open_url"
+      | "click_button"
+      | "mouse_click"
+      | "mouse_move"
+      | "type_text"
+      | "key_press"
+      | "active_window";
     target?: string;
     x?: number;
     y?: number;
     button?: "left" | "right" | "double";
+    newTab?: boolean;
   }): Promise<Record<string, unknown>> {
-    const { action, target = "", x = 0, y = 0, button = "left" } = params;
+    const { action, target = "", x = 0, y = 0, button = "left", newTab = false } = params;
 
-    if (action === "open_app" || action === "open_url") {
+    if (action === "open_app") {
       const safeTarget = target.replace(/'/g, "''").trim();
-      if (!safeTarget) return { ok: false, error: "Target app/URL required" };
+      if (!safeTarget) return { ok: false, error: "Target app required" };
       const res = await this.runPowerShell(`Start-Process '${safeTarget}'`);
       return { ok: res.exitCode === 0, action, target, error: res.stderr || undefined };
+    }
+
+    if (action === "open_url") {
+      const cleanUrl = target.trim();
+      if (!cleanUrl) return { ok: false, error: "Target URL required" };
+      const normalized = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `https://${cleanUrl}`;
+      const safeUrl = normalized.replace(/'/g, "''");
+
+      if (!newTab) {
+        // Reuse an already-open browser window's current tab via Ctrl+L + paste + Enter
+        const reuseScript = `
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class WinFocus {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+}
+"@
+$browser = Get-Process -Name chrome,msedge,brave,firefox,opera -ErrorAction SilentlyContinue |
+  Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -ne '' } |
+  Select-Object -First 1
+if ($browser) {
+  [WinFocus]::ShowWindow($browser.MainWindowHandle, 9) | Out-Null
+  [WinFocus]::SetForegroundWindow($browser.MainWindowHandle) | Out-Null
+  Start-Sleep -Milliseconds 180
+  [System.Windows.Forms.Clipboard]::SetText('${safeUrl}')
+  [System.Windows.Forms.SendKeys]::SendWait('^l')
+  Start-Sleep -Milliseconds 120
+  [System.Windows.Forms.SendKeys]::SendWait('^v')
+  Start-Sleep -Milliseconds 80
+  [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+  Write-Output "REUSED:$($browser.ProcessName)"
+} else {
+  Start-Process '${safeUrl}'
+  Write-Output "OPENED_NEW"
+}
+`;
+        const res = await this.runPowerShell(reuseScript);
+        return {
+          ok: res.exitCode === 0,
+          action,
+          target: normalized,
+          mode: res.stdout.trim() || "REUSED",
+          error: res.stderr || undefined
+        };
+      }
+
+      const res = await this.runPowerShell(`Start-Process '${safeUrl}'`);
+      return { ok: res.exitCode === 0, action, target: normalized, mode: "NEW_TAB", error: res.stderr || undefined };
+    }
+
+    if (action === "click_button") {
+      const query = (target || "Skip").trim();
+      const safeQuery = query.replace(/'/g, "''");
+      const uiaScript = `
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class WinClick {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern void mouse_event(int dwFlags, int dx, int dy, int cButtons, int dwExtraInfo);
+}
+"@
+$targetHwnd = [WinClick]::GetForegroundWindow()
+$browser = Get-Process -Name chrome,msedge,brave,firefox,opera -ErrorAction SilentlyContinue |
+  Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -ne '' } |
+  Select-Object -First 1
+if ($browser) {
+  $targetHwnd = $browser.MainWindowHandle
+  [WinClick]::SetForegroundWindow($targetHwnd) | Out-Null
+  Start-Sleep -Milliseconds 120
+}
+$root = [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd)
+$cond = New-Object System.Windows.Automation.PropertyCondition(
+  [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+  [System.Windows.Automation.ControlType]::Button
+)
+$buttons = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+$patterns = @('${safeQuery}', 'Skip Ad', 'Skip Ads', 'Skip', 'Lewati', 'Lewati iklan')
+$found = $null
+foreach ($p in $patterns) {
+  foreach ($b in $buttons) {
+    $name = $b.Current.Name
+    if ($name -and $name.IndexOf($p, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      $found = $b
+      break
+    }
+  }
+  if ($found) { break }
+}
+if (-not $found) {
+  Write-Output "NOT_FOUND"
+  exit 0
+}
+$rect = $found.Current.BoundingRectangle
+if ($rect.Width -gt 0 -and $rect.Height -gt 0) {
+  $cx = [int]($rect.Left + $rect.Width / 2)
+  $cy = [int]($rect.Top + $rect.Height / 2)
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($cx, $cy)
+  Start-Sleep -Milliseconds 60
+  [WinClick]::mouse_event(0x0002, 0, 0, 0, 0)
+  [WinClick]::mouse_event(0x0004, 0, 0, 0, 0)
+  Write-Output "CLICKED:$($found.Current.Name)@$cx,$cy"
+} else {
+  $inv = $null
+  if ($found.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$inv)) {
+    $inv.Invoke()
+    Write-Output "INVOKED:$($found.Current.Name)"
+  } else {
+    Write-Output "NO_BOUNDS:$($found.Current.Name)"
+  }
+}
+`;
+      const res = await this.runPowerShell(uiaScript, 15000);
+      const out = res.stdout.trim();
+      return {
+        ok: out.startsWith("CLICKED:") || out.startsWith("INVOKED:"),
+        action,
+        target: query,
+        result: out,
+        error: res.stderr || undefined
+      };
     }
 
     if (action === "active_window") {

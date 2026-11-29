@@ -129,7 +129,7 @@ export class NineRouterClient {
   }
 
   setHistory(messages: ChatMessage[]): void {
-    this.history = messages.slice(-this.maxHistoryMessages);
+    this.history = this.sanitizeHistory(messages.slice(-this.maxHistoryMessages));
   }
 
   clearHistory(): void {
@@ -200,6 +200,7 @@ export class NineRouterClient {
     let finalAssistantMsg: ChatMessage | null = null;
 
     for (let step = 0; step < maxToolSteps; step++) {
+      this.history = this.sanitizeHistory(this.history);
       const chunker = new SentenceChunker();
       let detectedEmotion: EmotionType = "neutral";
       const toolCallMap = new Map<
@@ -346,5 +347,47 @@ export class NineRouterClient {
     if (this.history.length > this.maxHistoryMessages) {
       this.history = this.history.slice(-this.maxHistoryMessages);
     }
+    this.history = this.sanitizeHistory(this.history);
+  }
+
+  /**
+   * Ensures every `role: "tool"` message has a matching preceding `assistant.toolCalls[].id`
+   * and every `assistant.toolCalls` group has all its tool outputs present.
+   * Prevents `No tool call found for function call output with call_id ...` errors.
+   */
+  private sanitizeHistory(messages: ChatMessage[]): ChatMessage[] {
+    const result: ChatMessage[] = [];
+    let i = 0;
+    while (i < messages.length) {
+      const msg = messages[i];
+      if (msg.role === "tool") {
+        // Drop orphan tool output without a preceding assistant tool_calls message
+        i++;
+        continue;
+      }
+      if (msg.role === "assistant" && msg.toolCalls && msg.toolCalls.length > 0) {
+        const expectedIds = new Set(msg.toolCalls.map((tc) => tc.id).filter(Boolean));
+        const toolOutputs: ChatMessage[] = [];
+        let j = i + 1;
+        while (j < messages.length && messages[j].role === "tool") {
+          const tMsg = messages[j];
+          if (tMsg.toolCallId && expectedIds.has(tMsg.toolCallId)) {
+            toolOutputs.push(tMsg);
+          }
+          j++;
+        }
+        const answeredIds = new Set(toolOutputs.map((t) => t.toolCallId));
+        const allAnswered =
+          expectedIds.size > 0 && Array.from(expectedIds).every((id) => answeredIds.has(id));
+        if (allAnswered) {
+          result.push(msg, ...toolOutputs);
+        }
+        i = j;
+        continue;
+      }
+      result.push(msg);
+      i++;
+    }
+    return result;
   }
 }
