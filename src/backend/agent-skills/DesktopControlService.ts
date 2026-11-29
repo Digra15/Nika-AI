@@ -26,6 +26,40 @@ function isPathAllowed(targetPath: string): boolean {
   return !forbiddenRoots.some((root) => lower === root || lower.startsWith(`${root}\\`));
 }
 
+/** Escapes a single literal character for Windows Forms SendKeys.SendWait */
+export function escapeSendKeysChar(ch: string): string {
+  if (ch === "\n" || ch === "\r") return "{ENTER}";
+  if (ch === "\t") return "{TAB}";
+  if ("+^%~(){}[]".includes(ch)) return `{${ch}}`;
+  return ch;
+}
+
+const HUMAN_CURSOR_FN_PS = `
+function Move-HumanCursor([int]$tx, [int]$ty) {
+  $pos = [System.Windows.Forms.Cursor]::Position
+  $sx = $pos.X; $sy = $pos.Y
+  $dx = $tx - $sx; $dy = $ty - $sy
+  $dist = [Math]::Sqrt($dx * $dx + $dy * $dy)
+  if ($dist -lt 2) {
+    [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($tx, $ty)
+    return
+  }
+  $steps = [Math]::Max(14, [Math]::Min(32, [int]($dist / 28)))
+  $arc = [Math]::Min(18.0, $dist * 0.06)
+  $nx = -$dy / $dist; $ny = $dx / $dist
+  for ($i = 1; $i -le $steps; $i++) {
+    $t = $i / [double]$steps
+    $ease = $t * $t * (3.0 - 2.0 * $t)
+    $curve = [Math]::Sin($t * [Math]::PI) * $arc
+    $cx = [int][Math]::Round($sx + $dx * $ease + $nx * $curve)
+    $cy = [int][Math]::Round($sy + $dy * $ease + $ny * $curve)
+    [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($cx, $cy)
+    Start-Sleep -Milliseconds 12
+  }
+  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($tx, $ty)
+}
+`;
+
 export class DesktopControlService {
   private readonly defaultWorkDir: string;
 
@@ -307,9 +341,11 @@ $rect = $found.Current.BoundingRectangle
 if ($rect.Width -gt 0 -and $rect.Height -gt 0) {
   $cx = [int]($rect.Left + $rect.Width / 2)
   $cy = [int]($rect.Top + $rect.Height / 2)
-  [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($cx, $cy)
-  Start-Sleep -Milliseconds 60
+  ${HUMAN_CURSOR_FN_PS}
+  Move-HumanCursor $cx $cy
+  Start-Sleep -Milliseconds 50
   [WinClick]::mouse_event(0x0002, 0, 0, 0, 0)
+  Start-Sleep -Milliseconds 40
   [WinClick]::mouse_event(0x0004, 0, 0, 0, 0)
   Write-Output "CLICKED:$($found.Current.Name)@$cx,$cy"
 } else {
@@ -365,10 +401,10 @@ $titles = Get-Process | Where-Object { $_.MainWindowTitle -ne '' } | Select-Obje
         action === "mouse_move"
           ? ""
           : button === "right"
-            ? "[MouseOps]::mouse_event(0x0008,0,0,0,0); [MouseOps]::mouse_event(0x0010,0,0,0,0);"
+            ? "Start-Sleep -Milliseconds 45; [MouseOps]::mouse_event(0x0008,0,0,0,0); Start-Sleep -Milliseconds 40; [MouseOps]::mouse_event(0x0010,0,0,0,0);"
             : button === "double"
-              ? "[MouseOps]::mouse_event(0x0002,0,0,0,0); [MouseOps]::mouse_event(0x0004,0,0,0,0); Start-Sleep -Milliseconds 60; [MouseOps]::mouse_event(0x0002,0,0,0,0); [MouseOps]::mouse_event(0x0004,0,0,0,0);"
-              : "[MouseOps]::mouse_event(0x0002,0,0,0,0); [MouseOps]::mouse_event(0x0004,0,0,0,0);";
+              ? "Start-Sleep -Milliseconds 45; [MouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 35; [MouseOps]::mouse_event(0x0004,0,0,0,0); Start-Sleep -Milliseconds 85; [MouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 35; [MouseOps]::mouse_event(0x0004,0,0,0,0);"
+              : "Start-Sleep -Milliseconds 45; [MouseOps]::mouse_event(0x0002,0,0,0,0); Start-Sleep -Milliseconds 40; [MouseOps]::mouse_event(0x0004,0,0,0,0);";
       const script = `
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type @"
@@ -377,14 +413,35 @@ public class MouseOps {
   [DllImport("user32.dll")] public static extern void mouse_event(int dwFlags, int dx, int dy, int cButtons, int dwExtraInfo);
 }
 "@
-[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${ix}, ${iy})
+${HUMAN_CURSOR_FN_PS}
+Move-HumanCursor ${ix} ${iy}
 ${clickCode}
 `;
       const res = await this.runPowerShell(script);
       return { ok: res.exitCode === 0, action, x: ix, y: iy, button };
     }
 
-    if (action === "type_text" || action === "key_press") {
+    if (action === "type_text") {
+      const tokens = Array.from(target).map((ch) => escapeSendKeysChar(ch).replace(/'/g, "''"));
+      const psArray = tokens.map((t) => `'${t}'`).join(",");
+      const script = `
+Add-Type -AssemblyName System.Windows.Forms
+$rng = New-Object System.Random
+$keys = @(${psArray})
+foreach ($k in $keys) {
+  [System.Windows.Forms.SendKeys]::SendWait($k)
+  if ($k -eq ' ' -or $k -eq '{ENTER}') {
+    Start-Sleep -Milliseconds ($rng.Next(80, 145))
+  } else {
+    Start-Sleep -Milliseconds ($rng.Next(28, 70))
+  }
+}
+`;
+      const res = await this.runPowerShell(script, Math.max(15000, target.length * 160));
+      return { ok: res.exitCode === 0, action, target };
+    }
+
+    if (action === "key_press") {
       const escaped = target.replace(/'/g, "''");
       const script = `
 Add-Type -AssemblyName System.Windows.Forms

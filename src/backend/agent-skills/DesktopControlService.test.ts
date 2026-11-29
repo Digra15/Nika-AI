@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DesktopControlService } from "./DesktopControlService.js";
+import { DesktopControlService, escapeSendKeysChar } from "./DesktopControlService.js";
 
 const tempDirs: string[] = [];
 
@@ -38,6 +38,13 @@ describe("DesktopControlService", () => {
 
     const del = svc.deleteFileSafe(filePath);
     expect(del.deleted).toBe(true);
+  });
+
+  it("escapes special SendKeys characters for human-like typing", () => {
+    expect(escapeSendKeysChar("a")).toBe("a");
+    expect(escapeSendKeysChar("+")).toBe("{+}");
+    expect(escapeSendKeysChar("(")).toBe("{(}");
+    expect(escapeSendKeysChar("\n")).toBe("{ENTER}");
   });
 
   it("blocks destructive terminal commands and system directory writes", async () => {
