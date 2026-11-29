@@ -5,6 +5,8 @@ import { fileURLToPath } from "url";
 import { DesktopControlService } from "../backend/agent-skills/DesktopControlService.js";
 import { GameCompanionService } from "../backend/agent-skills/GameCompanionService.js";
 import { KnowledgeAssistantService } from "../backend/agent-skills/KnowledgeAssistantService.js";
+import { AutonomousRuntime } from "../backend/agent-runtime/AutonomousRuntime.js";
+import { registerAutonomousTools } from "../backend/agent-runtime/registerAutonomousTools.js";
 import { ScreenControlBridge } from "../backend/agent-skills/ScreenControlBridge.js";
 import { SystemOpsService } from "../backend/agent-skills/SystemOpsService.js";
 import { registerDesktopTools } from "../backend/agent-skills/registerDesktopTools.js";
@@ -140,6 +142,13 @@ const systemOps = new SystemOpsService(app.getPath("userData"), {
 });
 const sharedProvider = new OpenAICompatibleProvider();
 const toolRegistry = new ToolRegistry();
+const autonomousRuntime = new AutonomousRuntime({
+  userDataDir: app.getPath("userData"),
+  toolRegistry,
+  provider: sharedProvider,
+  systemOps,
+  browserService: agentBrowser
+});
 const nikaBrain = new NikaBrain(sharedProvider, toolRegistry);
 const transcriptCorrector = new TranscriptCorrector(sharedProvider);
 registerAgentTools({
@@ -272,6 +281,12 @@ registerScreenControlTools({
   getAIConfig: () => configManager.getSettings().ai,
   analyzeFrame: (b64, question, aiConfig) =>
     analyzeImageWithVision(b64, "image/jpeg", question, aiConfig)
+});
+registerAutonomousTools({
+  registry: toolRegistry,
+  runtime: autonomousRuntime,
+  browserService: agentBrowser,
+  getAIConfig: () => configManager.getSettings().ai
 });
 registerSystemOpsTools({
   registry: toolRegistry,
@@ -733,6 +748,7 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
+  autonomousRuntime.dispose();
   systemOps.dispose();
   screenControlBridge.stop();
   nativeCamera.stop();

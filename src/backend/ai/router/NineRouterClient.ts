@@ -196,8 +196,9 @@ export class NineRouterClient {
         ? params.tools
         : params.toolRegistry?.getDefinitions();
 
-    const maxToolSteps = 6;
+    const maxToolSteps = 16;
     let finalAssistantMsg: ChatMessage | null = null;
+    const recentCallSignatures: string[] = [];
 
     for (let step = 0; step < maxToolSteps; step++) {
       this.history = this.sanitizeHistory(this.history);
@@ -264,18 +265,28 @@ export class NineRouterClient {
         });
 
         for (const tc of orderedCalls) {
+          const sig = `${tc.function.name}:${tc.function.arguments}`;
+          recentCallSignatures.push(sig);
+          const repeatCount = recentCallSignatures.filter((s) => s === sig).length;
+
           params.onToolCall?.({ name: tc.function.name, status: "running" });
           let toolResult: unknown;
-          try {
-            const parsedArgs = JSON.parse(tc.function.arguments || "{}") as Record<
-              string,
-              unknown
-            >;
-            toolResult = await params.toolRegistry.execute(tc.function.name, parsedArgs);
-          } catch (err) {
+          if (repeatCount >= 3) {
             toolResult = {
-              error: err instanceof Error ? err.message : String(err)
+              error: `LOOP_GUARD: Tool "${tc.function.name}" with identical arguments was already called ${repeatCount - 1} times. Inspect previous results, verify state, or choose an alternative approach.`
             };
+          } else {
+            try {
+              const parsedArgs = JSON.parse(tc.function.arguments || "{}") as Record<
+                string,
+                unknown
+              >;
+              toolResult = await params.toolRegistry.execute(tc.function.name, parsedArgs);
+            } catch (err) {
+              toolResult = {
+                error: err instanceof Error ? err.message : String(err)
+              };
+            }
           }
           params.onToolCall?.({ name: tc.function.name, status: "done" });
 
