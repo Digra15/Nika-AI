@@ -20,7 +20,7 @@ export function registerDesktopTools(params: {
       function: {
         name: "computer_use",
         description:
-          "Mengoperasikan desktop Windows (computer-use): buka aplikasi (open_app), buka URL di tab aktif browser tanpa buka tab baru (open_url; set newTab=true jika memang diminta tab baru), klik tombol UI berdasarkan teks seperti tombol Skip/Lewati YouTube (click_button), cek jendela aktif (active_window), klik/gerak mouse (mouse_click, mouse_move), atau ketik keyboard (type_text, key_press).",
+          "Mengoperasikan desktop Windows seperti manusia (computer-use): buka aplikasi (open_app, mis. 'chrome'), lihat elemen UI yang bisa diklik di layar beserta koordinatnya (list_ui_elements), klik tombol/tautan/video/kolom pencarian berdasarkan teks (click_element atau click_button), gerakkan kursor & klik mouse secara halus (mouse_move, mouse_click), ketik keyboard karakter demi karakter (type_text), tekan tombol (key_press, mis. '{ENTER}', '^l'), cek jendela aktif (active_window), atau navigasi URL di tab aktif (open_url).",
         parameters: {
           type: "object",
           properties: {
@@ -28,18 +28,20 @@ export function registerDesktopTools(params: {
               type: "string",
               enum: [
                 "open_app",
-                "open_url",
+                "list_ui_elements",
+                "click_element",
                 "click_button",
-                "active_window",
-                "mouse_click",
                 "mouse_move",
+                "mouse_click",
                 "type_text",
-                "key_press"
+                "key_press",
+                "open_url",
+                "active_window"
               ]
             },
             target: {
               type: "string",
-              description: "Nama aplikasi (misal notepad/calc/explorer), URL, teks tombol (mis. Skip/Lewati), atau teks ketikan."
+              description: "Nama aplikasi, teks tombol/tautan/video/kolom (mis. 'Search', 'Skip'), URL, atau teks ketikan."
             },
             x: { type: "number" },
             y: { type: "number" },
@@ -56,6 +58,8 @@ export function registerDesktopTools(params: {
           | "open_app"
           | "open_url"
           | "click_button"
+          | "click_element"
+          | "list_ui_elements"
           | "active_window"
           | "mouse_click"
           | "mouse_move"

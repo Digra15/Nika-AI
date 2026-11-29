@@ -219,6 +219,8 @@ export class DesktopControlService {
       | "open_app"
       | "open_url"
       | "click_button"
+      | "click_element"
+      | "list_ui_elements"
       | "mouse_click"
       | "mouse_move"
       | "type_text"
@@ -290,7 +292,64 @@ if ($browser) {
       return { ok: res.exitCode === 0, action, target: normalized, mode: "NEW_TAB", error: res.stderr || undefined };
     }
 
-    if (action === "click_button") {
+    if (action === "list_ui_elements") {
+      const filter = (target || "").trim().replace(/'/g, "''");
+      const listScript = `
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class WinList {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+}
+"@
+$hwnd = [WinList]::GetForegroundWindow()
+$browser = Get-Process -Name chrome,msedge,brave,firefox,opera -ErrorAction SilentlyContinue |
+  Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -ne '' } |
+  Select-Object -First 1
+if ($browser) { $hwnd = $browser.MainWindowHandle }
+$root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+$types = @(
+  [System.Windows.Automation.ControlType]::Button,
+  [System.Windows.Automation.ControlType]::Hyperlink,
+  [System.Windows.Automation.ControlType]::Edit,
+  [System.Windows.Automation.ControlType]::ComboBox,
+  [System.Windows.Automation.ControlType]::TabItem
+)
+$conds = $types | ForEach-Object {
+  New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $_)
+}
+$orCond = New-Object System.Windows.Automation.OrCondition($conds)
+$els = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $orCond)
+$items = @()
+$filter = '${filter}'
+foreach ($e in $els) {
+  $name = $e.Current.Name
+  if (-not $name) { continue }
+  if ($filter -and $name.IndexOf($filter, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+  $r = $e.Current.BoundingRectangle
+  if ($r.Width -le 0 -or $r.Height -le 0) { continue }
+  $items += [PSCustomObject]@{
+    type = $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '')
+    name = $name.Substring(0, [Math]::Min(80, $name.Length))
+    x = [int]($r.Left + $r.Width / 2)
+    y = [int]($r.Top + $r.Height / 2)
+  }
+  if ($items.Count -ge 35) { break }
+}
+$items | ConvertTo-Json -Compress
+`;
+      const res = await this.runPowerShell(listScript, 15000);
+      try {
+        const parsed = res.stdout.trim() ? JSON.parse(res.stdout.trim()) : [];
+        return { ok: true, action, elements: Array.isArray(parsed) ? parsed : [parsed] };
+      } catch {
+        return { ok: false, action, raw: res.stdout, error: res.stderr || undefined };
+      }
+    }
+
+    if (action === "click_button" || action === "click_element") {
       const query = (target || "Skip").trim();
       const safeQuery = query.replace(/'/g, "''");
       const uiaScript = `
@@ -316,17 +375,31 @@ if ($browser) {
   Start-Sleep -Milliseconds 120
 }
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($targetHwnd)
-$cond = New-Object System.Windows.Automation.PropertyCondition(
-  [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-  [System.Windows.Automation.ControlType]::Button
+$types = @(
+  [System.Windows.Automation.ControlType]::Button,
+  [System.Windows.Automation.ControlType]::Hyperlink,
+  [System.Windows.Automation.ControlType]::Edit,
+  [System.Windows.Automation.ControlType]::ComboBox,
+  [System.Windows.Automation.ControlType]::MenuItem,
+  [System.Windows.Automation.ControlType]::TabItem,
+  [System.Windows.Automation.ControlType]::Text
 )
-$buttons = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
-$patterns = @('${safeQuery}', 'Skip Ad', 'Skip Ads', 'Skip', 'Lewati', 'Lewati iklan')
+$conds = $types | ForEach-Object {
+  New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $_)
+}
+$orCond = New-Object System.Windows.Automation.OrCondition($conds)
+$elements = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $orCond)
+$patterns = if ('${safeQuery}' -match 'skip|lewati') {
+  @('${safeQuery}', 'Skip Ad', 'Skip Ads', 'Skip', 'Lewati', 'Lewati iklan')
+} else {
+  @('${safeQuery}')
+}
 $found = $null
 foreach ($p in $patterns) {
-  foreach ($b in $buttons) {
+  foreach ($b in $elements) {
     $name = $b.Current.Name
-    if ($name -and $name.IndexOf($p, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    $r = $b.Current.BoundingRectangle
+    if ($name -and $r.Width -gt 0 -and $r.Height -gt 0 -and $name.IndexOf($p, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
       $found = $b
       break
     }
