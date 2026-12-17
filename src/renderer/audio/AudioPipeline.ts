@@ -24,6 +24,7 @@ export class AudioPipeline {
   private micContext: AudioContext | null = null;
   private micStream: MediaStream | null = null;
   private processorNode: ScriptProcessorNode | null = null;
+  private workletNode: AudioWorkletNode | null = null;
 
   private playbackContext: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
@@ -34,6 +35,7 @@ export class AudioPipeline {
   private nextScheduleTime = 0;
   private isPlaying = false;
   private lastSpokenEndedAt = 0;
+  private lastSpokenText = "";
 
   private listeningMode: ListeningMode = "auto";
   private wakeWord = "nika";
@@ -163,6 +165,7 @@ export class AudioPipeline {
           text?: string;
           language?: string;
           confidence?: number;
+          source?: "self" | "owner" | "other";
           voiceEmotion?: TranscriptEvent["voiceEmotion"];
           speaker?: TranscriptEvent["speaker"];
         };
@@ -170,27 +173,35 @@ export class AudioPipeline {
         if (msg.type === "vad") {
           const active = Boolean(msg.active);
           this.callbacks.onVadChange(active);
-          if (active && this.isPlaying && this.bargeInEnabled && this.listeningMode !== "muted") {
-            // Require 380ms sustained voice before interrupting TTS (prevents speaker echo/clicks)
-            if (this.bargeInTimer === null) {
-              this.bargeInTimer = window.setTimeout(() => {
-                this.bargeInTimer = null;
-                if (this.isPlaying && this.bargeInEnabled && this.listeningMode !== "muted") {
-                  this.stopPlayback();
-                  this.callbacks.onInterrupt();
-                }
-              }, 380);
-            }
-          } else if (!active && this.bargeInTimer !== null) {
+          // Do NOT interrupt TTS on raw VAD energy alone (speaker echo / cough / TV).
+          // Wait for verified partial/final transcript from owner or explicit stop command.
+          if (!active && this.bargeInTimer !== null) {
             clearTimeout(this.bargeInTimer);
             this.bargeInTimer = null;
           }
         } else if (msg.type === "partial_transcript" && msg.text) {
+          const cleanPartial = msg.text.trim();
+          const lowerPartial = cleanPartial.toLowerCase();
+          const source = msg.source ?? "owner";
+          const inTailCooldown = !this.isPlaying && Date.now() - this.lastSpokenEndedAt < 650;
+
+          // Ignore Nika's own echo or post-TTS reverb tail
+          if (source === "self" || inTailCooldown) {
+            return;
+          }
+
+          const hasInterruptKeyword =
+            /\b(stop|diam|berhenti|bentar|tunggu|cukup|tutup|pause)\b/i.test(lowerPartial) ||
+            Boolean(this.wakeWord && lowerPartial.includes(this.wakeWord));
+          const wordCount = cleanPartial.split(/\s+/).filter(Boolean).length;
+          const isClearOwnerInterruption =
+            source === "owner" && (wordCount >= 2 || cleanPartial.length >= 8);
+
           if (
             this.isPlaying &&
             this.bargeInEnabled &&
             this.listeningMode !== "muted" &&
-            msg.text.trim().length >= 3
+            (hasInterruptKeyword || isClearOwnerInterruption)
           ) {
             if (this.bargeInTimer !== null) {
               clearTimeout(this.bargeInTimer);
@@ -209,13 +220,14 @@ export class AudioPipeline {
         } else if (msg.type === "final_transcript" && msg.text) {
           const clean = msg.text.trim();
           if (!clean) return;
+          if (msg.source === "self") return;
           const lowerClean = clean.toLowerCase();
           const hasWakeWord = Boolean(this.wakeWord && lowerClean.includes(this.wakeWord));
 
           if (
             this.ownerOnlyMode &&
-            msg.speaker &&
-            msg.speaker.id !== "spk-1" &&
+            ((msg.source && msg.source !== "owner") ||
+              (msg.speaker && msg.speaker.id !== "spk-1")) &&
             !hasWakeWord
           ) {
             return;
@@ -326,20 +338,67 @@ export class AudioPipeline {
         await this.micContext.resume();
       }
       const source = this.micContext.createMediaStreamSource(this.micStream);
-      this.processorNode = this.micContext.createScriptProcessor(2048, 1, 1);
       const silentGain = this.micContext.createGain();
       silentGain.gain.value = 0;
 
-      this.processorNode.onaudioprocess = (event) => {
+      const handleChunk = (input: Float32Array) => {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
         if (this.listeningMode === "muted") return;
         if (this.listeningMode === "push-to-talk" && !this.pttPressed) return;
 
-        const input = event.inputBuffer.getChannelData(0);
         const pcm16 = this.downsampleWithCarry(input, this.micContext?.sampleRate ?? 48000);
         if (pcm16.length > 0) {
           this.ws.send(pcm16.buffer);
         }
+      };
+
+      // Prefer off-main-thread AudioWorkletNode so mic processing never janks UI/animations
+      if (this.micContext.audioWorklet) {
+        try {
+          const workletCode = `
+            class NikaMicProcessor extends AudioWorkletProcessor {
+              constructor() {
+                super();
+                this._buf = new Float32Array(1024);
+                this._idx = 0;
+              }
+              process(inputs) {
+                const input = inputs[0];
+                if (!input || !input[0]) return true;
+                const ch = input[0];
+                for (let i = 0; i < ch.length; i++) {
+                  this._buf[this._idx++] = ch[i];
+                  if (this._idx >= this._buf.length) {
+                    const out = this._buf.slice();
+                    this.port.postMessage(out, [out.buffer]);
+                    this._idx = 0;
+                  }
+                }
+                return true;
+              }
+            }
+            registerProcessor("nika-mic-processor", NikaMicProcessor);
+          `;
+          const blob = new Blob([workletCode], { type: "application/javascript" });
+          const workletUrl = URL.createObjectURL(blob);
+          await this.micContext.audioWorklet.addModule(workletUrl);
+          URL.revokeObjectURL(workletUrl);
+          const worklet = new AudioWorkletNode(this.micContext, "nika-mic-processor");
+          worklet.port.onmessage = (e: MessageEvent<Float32Array>) => handleChunk(e.data);
+          source.connect(worklet);
+          worklet.connect(silentGain);
+          silentGain.connect(this.micContext.destination);
+          this.workletNode = worklet;
+          this.callbacks.onMicStatus?.(true);
+          return;
+        } catch (err) {
+          console.warn("[AudioPipeline] AudioWorklet fallback to ScriptProcessor:", err);
+        }
+      }
+
+      this.processorNode = this.micContext.createScriptProcessor(2048, 1, 1);
+      this.processorNode.onaudioprocess = (event) => {
+        handleChunk(event.inputBuffer.getChannelData(0));
       };
 
       source.connect(this.processorNode);
@@ -354,6 +413,11 @@ export class AudioPipeline {
 
   private stopMicrophone(): void {
     this.resampleCarry = new Float32Array(0);
+    if (this.workletNode) {
+      this.workletNode.port.onmessage = null;
+      this.workletNode.disconnect();
+      this.workletNode = null;
+    }
     this.processorNode?.disconnect();
     this.processorNode = null;
     this.micStream?.getTracks().forEach((t) => t.stop());
@@ -381,11 +445,20 @@ export class AudioPipeline {
   private setSpeakingState(speaking: boolean): void {
     if (this.isPlaying !== speaking) {
       this.isPlaying = speaking;
-      if (!speaking && this.listeningMode === "wake-word" && this.wakeWindowUntil > 0) {
-        this.wakeWindowUntil = Date.now() + 20_000;
+      if (!speaking) {
+        this.lastSpokenEndedAt = Date.now();
+        if (this.listeningMode === "wake-word" && this.wakeWindowUntil > 0) {
+          this.wakeWindowUntil = Date.now() + 20_000;
+        }
       }
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({ type: "playback_state", playing: speaking }));
+        this.ws.send(
+          JSON.stringify({
+            type: "playback_state",
+            playing: speaking,
+            text: speaking ? this.lastSpokenText : ""
+          })
+        );
       }
       this.callbacks.onSpeakingChange(speaking);
     }
@@ -419,6 +492,7 @@ export class AudioPipeline {
     config: VoiceConfig;
     language?: string;
     signal?: AbortSignal;
+    hasMoreQueued?: () => boolean;
   }): Promise<void> {
     const ctx = this.ensurePlaybackContext();
     if (ctx.state === "suspended") {
@@ -427,12 +501,13 @@ export class AudioPipeline {
     if (!this.analyser) return;
 
     const nowMs = Date.now();
+    this.lastSpokenText = params.text;
     const isContinuingUtterance = nowMs - this.lastSpokenEndedAt < 2500;
     const breathEnabled = params.config.breathAudioEnabled ?? true;
     const breathVol = params.config.breathVolume ?? 0.18;
-    if (isContinuingUtterance && breathEnabled && breathVol > 0.01) {
-      this.playSoftBreathInhale(ctx, breathVol);
-    }
+
+    // Keep speaking state active while fetching next VoiceStudio sentence so echo-guard never drops mid-reply
+    this.setSpeakingState(true);
 
     const url = `http://${params.config.host}:${params.config.port}/tts/stream`;
     const res = await fetch(url, {
@@ -450,13 +525,20 @@ export class AudioPipeline {
     });
 
     if (!res.ok || !res.body) {
+      if (!params.hasMoreQueued?.()) {
+        this.setSpeakingState(false);
+      }
       throw new Error(`TTS stream failed (${res.status})`);
     }
 
     const sampleRate = Number(res.headers.get("X-Sample-Rate") || 22050);
+    // Keep native 1.0 playbackRate so Web Audio never lowers pitch or blurs consonants
     const reader = res.body.getReader();
     let leftoverByte: number | null = null;
     let sentenceEndTime = 0;
+    let isFirstChunk = true;
+    let isStreamingChunks = true;
+    let lastChannel: Float32Array | null = null;
 
     while (true) {
       if (params.signal?.aborted) {
@@ -489,12 +571,32 @@ export class AudioPipeline {
         channel[i] = view.getInt16(i * 2, true) / 32768;
       }
 
+      // Gentle 6ms fade-in on the first chunk to eliminate pop/click
+      if (isFirstChunk) {
+        const fadeIn = Math.min(channel.length, Math.floor(sampleRate * 0.006));
+        for (let i = 0; i < fadeIn; i++) {
+          channel[i] *= i / fadeIn;
+        }
+      }
+      lastChannel = channel;
+
       const source = ctx.createBufferSource();
       source.buffer = audioBuf;
       source.connect(this.analyser);
 
-      const minStart = ctx.currentTime + 0.04;
-      const startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
+      // Use 90ms lead buffer so the opening syllable never clips on CPU spikes
+      const minStart = ctx.currentTime + (isFirstChunk ? 0.09 : 0.04);
+      let startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
+
+      // Schedule breath inhale RIGHT before the first word actually starts (not during fetch!)
+      if (isFirstChunk) {
+        isFirstChunk = false;
+        if (isContinuingUtterance && breathEnabled && breathVol > 0.01) {
+          this.playSoftBreathInhale(ctx, breathVol, Math.max(ctx.currentTime + 0.01, startAt - 0.14));
+          startAt = Math.max(startAt, ctx.currentTime + 0.16);
+        }
+      }
+
       this.nextScheduleTime = startAt + audioBuf.duration;
       sentenceEndTime = this.nextScheduleTime;
 
@@ -503,7 +605,14 @@ export class AudioPipeline {
 
       source.onended = () => {
         this.scheduledSources.delete(source);
-        if (this.scheduledSources.size === 0 && !this.activeSource && this.audioQueue.length === 0) {
+        // Only drop speaking state once streaming loop has finished AND no queued sentences remain
+        if (
+          !isStreamingChunks &&
+          !params.hasMoreQueued?.() &&
+          this.scheduledSources.size === 0 &&
+          !this.activeSource &&
+          this.audioQueue.length === 0
+        ) {
           this.nextScheduleTime = 0;
           this.setSpeakingState(false);
         }
@@ -512,11 +621,29 @@ export class AudioPipeline {
       source.start(startAt);
     }
 
-    // Wait until this sentence finishes playing + configured natural breath pause
-    // so the next queued sentence never chases or interrupts the current one.
-    const pauseMs = Math.max(80, Math.min(2000, params.config.sentencePauseMs ?? 480));
+    isStreamingChunks = false;
+
+    // Gentle 12ms fade-out on the last received chunk if still buffered (avoids abrupt cut)
+    if (lastChannel && lastChannel.length > 0 && sentenceEndTime > ctx.currentTime + 0.02) {
+      const fadeOut = Math.min(lastChannel.length, Math.floor(sampleRate * 0.012));
+      for (let i = 0; i < fadeOut; i++) {
+        lastChannel[lastChannel.length - 1 - i] *= i / fadeOut;
+      }
+    }
+
+    // Punctuation-aware natural breath pause + 220ms audio tail margin so final syllables never clip
+    const basePause = Math.max(120, Math.min(2000, params.config.sentencePauseMs ?? 720));
+    const trimmed = params.text.trim();
+    let pauseMs = basePause;
+    if (/\.\.\.$|…$/.test(trimmed)) pauseMs = basePause + 220;
+    else if (/[?!]$/.test(trimmed)) pauseMs = basePause + 140;
+    else if (/[,]$/.test(trimmed)) pauseMs = Math.max(220, Math.round(basePause * 0.48));
+    else if (/[;:]$/.test(trimmed)) pauseMs = Math.max(280, Math.round(basePause * 0.62));
+
+    const tailMarginMs = 220;
     if (sentenceEndTime > ctx.currentTime && !params.signal?.aborted) {
-      const remainingMs = Math.max(0, (sentenceEndTime - ctx.currentTime) * 1000) + pauseMs;
+      const remainingMs =
+        Math.max(0, (sentenceEndTime - ctx.currentTime) * 1000) + tailMarginMs + pauseMs;
       await new Promise<void>((resolve) => {
         if (params.signal?.aborted) {
           resolve();
@@ -533,14 +660,23 @@ export class AudioPipeline {
         params.signal?.addEventListener("abort", onAbort, { once: true });
       });
     }
+    if (
+      !params.hasMoreQueued?.() &&
+      this.scheduledSources.size === 0 &&
+      !this.activeSource &&
+      this.audioQueue.length === 0
+    ) {
+      this.nextScheduleTime = 0;
+      this.setSpeakingState(false);
+    }
     if (!params.signal?.aborted) {
       this.lastSpokenEndedAt = Date.now();
     }
   }
 
-  private playSoftBreathInhale(ctx: AudioContext, volume: number): void {
+  private playSoftBreathInhale(ctx: AudioContext, volume: number, startAt?: number): void {
     if (!this.analyser) return;
-    const durationSec = 0.18;
+    const durationSec = 0.14;
     const sampleCount = Math.floor(ctx.sampleRate * durationSec);
     const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -548,10 +684,10 @@ export class AudioPipeline {
     let prev = 0;
     for (let i = 0; i < sampleCount; i++) {
       const t = i / sampleCount;
-      const env = Math.pow(Math.sin(Math.PI * t), 1.6);
+      const env = Math.pow(Math.sin(Math.PI * t), 1.8);
       const white = Math.random() * 2 - 1;
       prev = (prev + 0.04 * white) / 1.04;
-      data[i] = (prev * 2.2 + white * 0.25) * env;
+      data[i] = (prev * 2.2 + white * 0.2) * env;
     }
 
     const src = ctx.createBufferSource();
@@ -563,12 +699,12 @@ export class AudioPipeline {
     filter.Q.value = 1.4;
 
     const gain = ctx.createGain();
-    gain.gain.value = Math.max(0, Math.min(0.5, volume)) * 0.22;
+    gain.gain.value = Math.max(0, Math.min(0.5, volume)) * 0.18;
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.analyser);
-    src.start(ctx.currentTime + 0.02);
+    src.start(startAt ?? ctx.currentTime + 0.02);
   }
 
   stopPlayback(): void {

@@ -112,6 +112,7 @@ export default function App() {
   isSpeakingRef.current = isSpeaking;
   const ttsAbortRef = useRef<AbortController | null>(null);
   const ttsQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingTtsCountRef = useRef(0);
   const settingsRef = useRef<AppSettings | null>(null);
   settingsRef.current = settings;
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -129,6 +130,7 @@ export default function App() {
     const clean = sentence.trim();
     if (!clean || !/[\p{L}\p{N}]/u.test(clean)) return;
 
+    pendingTtsCountRef.current += 1;
     ttsQueueRef.current = ttsQueueRef.current
       .then(async () => {
         if (!activeRequestIdRef.current) return;
@@ -143,7 +145,8 @@ export default function App() {
             text: clean,
             config: voiceCfg,
             language: langHint,
-            signal: ttsAbortRef.current.signal
+            signal: ttsAbortRef.current.signal,
+            hasMoreQueued: () => pendingTtsCountRef.current > 1
           });
           return;
         }
@@ -156,6 +159,9 @@ export default function App() {
       .catch((err) => {
         if (err instanceof DOMException && err.name === "AbortError") return;
         console.error("TTS stream error:", err);
+      })
+      .finally(() => {
+        pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
       });
   }, []);
 
