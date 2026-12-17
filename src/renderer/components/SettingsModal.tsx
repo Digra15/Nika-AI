@@ -4,6 +4,7 @@ import {
   Check,
   Cpu,
   Mic,
+  Radio,
   Sliders,
   Sparkles,
   X
@@ -17,7 +18,12 @@ import type {
   PersonaPresetId
 } from "../../shared/types/index";
 
-type SettingsTab = "ai" | "persona" | "voice" | "memory" | "system";
+import type {
+  TikTokLiveDemoResult,
+  TikTokLiveStatusDTO
+} from "../types/window";
+
+type SettingsTab = "ai" | "persona" | "voice" | "memory" | "live" | "system";
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -30,6 +36,7 @@ interface SettingsModalProps {
     error?: string;
   }>;
   onMindChange?: (mind: NikaMindState) => void;
+  onRunLivePrompt?: (prompt: string) => void;
 }
 
 const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
@@ -37,6 +44,7 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
   { id: "persona", label: "Persona", icon: <Sparkles size={15} /> },
   { id: "voice", label: "Voice & Audio", icon: <Mic size={15} /> },
   { id: "memory", label: "Mood & Memory", icon: <Brain size={15} /> },
+  { id: "live", label: "TikTok Live", icon: <Radio size={15} /> },
   { id: "system", label: "Tampilan", icon: <Sliders size={15} /> }
 ];
 
@@ -46,7 +54,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onLiveUpdate,
   onTestAndLoadModels,
-  onMindChange
+  onMindChange,
+  onRunLivePrompt
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>("ai");
   const [draft, setDraft] = useState<AppSettings>(() => structuredClone(settings));
@@ -60,6 +69,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [mind, setMind] = useState<NikaMindState | null>(null);
   const [newMemoryText, setNewMemoryText] = useState("");
   const [speakers, setSpeakers] = useState<Array<{ id: string; label: string; samples: number }>>([]);
+  const [liveUsername, setLiveUsername] = useState("@zythera15");
+  const [liveStatus, setLiveStatus] = useState<TikTokLiveStatusDTO | null>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [demoResult, setDemoResult] = useState<TikTokLiveDemoResult | null>(null);
+  const [demoRunning, setDemoRunning] = useState(false);
   const debounceTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -79,7 +94,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         if (d?.speakers) setSpeakers(d.speakers);
       })
       .catch(() => {});
+    void window.nikaAPI?.getTikTokLiveStatus?.().then(setLiveStatus).catch(() => {});
+    const offLive = window.nikaAPI?.onTikTokLiveStatus?.(setLiveStatus);
     return () => {
+      offLive?.();
       if (debounceTimerRef.current !== null) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -525,6 +543,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </select>
                   </label>
                   <label className="nika-field">
+                    Perangkat Komputasi (CPU / GPU)
+                    <select
+                      className="nika-select"
+                      value={draft.voice.computeDevice ?? "auto"}
+                      onChange={(e) =>
+                        applyInstant({
+                          ...draft,
+                          voice: {
+                            ...draft.voice,
+                            computeDevice: e.target.value as "auto" | "cuda" | "cpu"
+                          }
+                        })
+                      }
+                    >
+                      <option value="auto">Auto (GPU CUDA jika tersedia)</option>
+                      <option value="cuda">GPU NVIDIA (CUDA)</option>
+                      <option value="cpu">CPU Only</option>
+                    </select>
+                  </label>
+                  <label className="nika-field">
                     VAD Sensitivity ({draft.voice.vadThreshold})
                     <input
                       type="range"
@@ -604,8 +642,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         })
                       }
                     >
-                      <option value="auto">Auto (Nika Pocket ID / Kokoro EN)</option>
-                      <option value="pocket">Pocket TTS (Nika Voice Clone)</option>
+                      <option value="auto">Auto (VoiceStudio jika aktif / Pocket ID / Kokoro EN)</option>
+                      <option value="voicestudio">VoiceStudio Headless (127.0.0.1:3900)</option>
+                      <option value="pocket">Pocket TTS (Nika Voice Clone Offline)</option>
+                      <option value="edge">Edge Neural (id-ID-GadisNeural)</option>
                       <option value="piper">Piper TTS</option>
                       <option value="kokoro">Kokoro TTS</option>
                     </select>
@@ -853,6 +893,149 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ))
                   )}
                 </div>
+              </>
+            )}
+
+            {activeTab === "live" && (
+              <>
+                <div className="nika-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>TikTok Live Host (Zythera)</div>
+                      <div style={{ fontSize: 12, color: liveStatus?.connected ? "#34d399" : "#94a3b8" }}>
+                        {liveStatus?.connected
+                          ? `LIVE @${liveStatus.username ?? "-"} • ${liveStatus.viewerCount} penonton • antrean ${liveStatus.queueSize}`
+                          : "Belum terhubung ke room live"}
+                      </div>
+                    </div>
+                    <button
+                      className="nika-btn active"
+                      type="button"
+                      disabled={demoRunning}
+                      onClick={() => {
+                        setDemoRunning(true);
+                        setLiveError(null);
+                        void window.nikaAPI
+                          .runTikTokLiveDemo()
+                          .then((res) => {
+                            setDemoResult(res);
+                            if (onRunLivePrompt) {
+                              const top = res.ordered[0];
+                              const topLine = top
+                                ? top.type === "gift"
+                                  ? `Sapa dan ucapkan terima kasih hangat ke @${top.user} yang baru kirim ${top.giftName ?? "gift"} x${top.giftCount ?? 1}.`
+                                  : `Jawab pertanyaan dari @${top.user}: "${top.text ?? ""}" dengan santai.`
+                                : "";
+                              const repoHint = res.idleTurn?.repo
+                                ? `Repo trending pilihan: ${res.idleTurn.repo.fullName} (${res.idleTurn.repo.language}).`
+                                : "";
+                              const combined = [
+                                "Kamu sedang live streaming santai sebagai Nika dari tim Zythera (zythera.ai.id). JANGAN pernah bilang 'chat lagi sepi' atau baca instruksi sistem.",
+                                topLine,
+                                "Setelah menyapa atau menjawab, lanjutkan transisi natural seperti manusia: tanya penonton lagi pada ngulik apa hari ini, lalu bilang 'sambil nunggu kalian komen, kita bahas apa ya? Oke, aku coba cari dulu deh repo yang lagi trending dan asik buat dibahas.'",
+                                repoHint,
+                                "Tulis 2-4 kalimat lisan pendek dengan tanda baca lengkap (titik, koma, tanda tanya) agar nada bacanya enak dan tidak kaku."
+                              ]
+                                .filter(Boolean)
+                                .join("\n");
+                              onRunLivePrompt(combined);
+                            }
+                          })
+                          .catch((err) =>
+                            setLiveError(err instanceof Error ? err.message : String(err))
+                          )
+                          .finally(() => setDemoRunning(false));
+                      }}
+                    >
+                      {demoRunning ? "Menjalankan Demo..." : "Tes Demo Live"}
+                    </button>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <input
+                      className="nika-input"
+                      style={{ flex: 1 }}
+                      placeholder="@username TikTok yang sedang live"
+                      value={liveUsername}
+                      onChange={(e) => setLiveUsername(e.target.value)}
+                    />
+                    {liveStatus?.connected ? (
+                      <button
+                        className="nika-btn"
+                        type="button"
+                        disabled={liveBusy}
+                        onClick={() => {
+                          setLiveBusy(true);
+                          setLiveError(null);
+                          void window.nikaAPI
+                            .disconnectTikTokLive()
+                            .then(setLiveStatus)
+                            .catch((err) =>
+                              setLiveError(err instanceof Error ? err.message : String(err))
+                            )
+                            .finally(() => setLiveBusy(false));
+                        }}
+                      >
+                        Putus
+                      </button>
+                    ) : (
+                      <button
+                        className="nika-btn"
+                        type="button"
+                        disabled={liveBusy || !liveUsername.trim()}
+                        onClick={() => {
+                          setLiveBusy(true);
+                          setLiveError(null);
+                          void window.nikaAPI
+                            .connectTikTokLive(liveUsername)
+                            .then(setLiveStatus)
+                            .catch((err) =>
+                              setLiveError(err instanceof Error ? err.message : String(err))
+                            )
+                            .finally(() => setLiveBusy(false));
+                        }}
+                      >
+                        {liveBusy ? "Menghubungkan..." : "Connect Live"}
+                      </button>
+                    )}
+                  </div>
+
+                  {(liveError || liveStatus?.lastError) && (
+                    <div style={{ fontSize: 12, color: "#fda4af" }}>
+                      {liveError || liveStatus?.lastError}
+                    </div>
+                  )}
+                </div>
+
+                {demoResult && (
+                  <div className="nika-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>Hasil Simulasi Demo</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                      <div style={{ color: "#94a3b8", fontWeight: 600 }}>Filter Event Masuk:</div>
+                      {demoResult.accepted.map((ev, idx) => (
+                        <div key={`${ev.user}-${idx}`} style={{ color: ev.accepted ? "#cbd5e1" : "#fda4af" }}>
+                          {ev.accepted ? "✓" : "✕ [SPAM]"} <b>{ev.user}</b> ({ev.type}): {ev.detail}
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                      <div style={{ color: "#94a3b8", fontWeight: 600 }}>Urutan Prioritas Dibaca Nika:</div>
+                      {demoResult.ordered.map((ev, idx) => (
+                        <div key={`ord-${ev.user}-${idx}`} style={{ color: "#a7f3d0" }}>
+                          {idx + 1}. <b>{ev.user}</b> ({ev.type}) — {ev.text ?? `${ev.giftName ?? ""} x${ev.giftCount ?? 1}`}
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                      <div style={{ color: "#94a3b8", fontWeight: 600 }}>
+                        Prompt Saat Chat Sepi ({demoResult.idleTurn.kind}):
+                      </div>
+                      <div style={{ color: "#e2e8f0", whiteSpace: "pre-wrap", lineHeight: 1.45 }}>
+                        {demoResult.idleTurn.prompt}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </>
             )}
 

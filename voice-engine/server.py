@@ -24,6 +24,37 @@ from tts_engine import TTSManager
 from vad_engine import SileroVADEngine
 from voice_analyzer import VoiceAnalyzer
 
+def _resolve_compute_device() -> tuple[str, str, bool]:
+    requested = os.getenv("NIKA_STT_DEVICE", "auto").strip().lower()
+    cuda_available = False
+    try:
+        import torch
+        cuda_available = bool(torch.cuda.is_available())
+    except Exception:
+        cuda_available = False
+    if not cuda_available:
+        try:
+            import ctranslate2
+            cuda_available = ctranslate2.get_cuda_device_count() > 0
+        except Exception:
+            pass
+
+    if requested == "cpu":
+        return "cpu", "int8", cuda_available
+    if requested == "cuda":
+        if cuda_available:
+            return "cuda", "float16", True
+        print("[voice-sidecar] CUDA requested but unavailable, falling back to CPU.", flush=True)
+        return "cpu", "int8", False
+    # auto
+    if cuda_available:
+        return "cuda", "float16", True
+    return "cpu", "int8", False
+
+
+_COMPUTE_DEVICE, _COMPUTE_TYPE, _CUDA_AVAILABLE = _resolve_compute_device()
+print(f"[voice-sidecar] Compute device: {_COMPUTE_DEVICE} ({_COMPUTE_TYPE}), cuda_available={_CUDA_AVAILABLE}", flush=True)
+
 vad_engine = SileroVADEngine(
     threshold=float(os.getenv("NIKA_VAD_THRESHOLD", "0.5")),
     min_silence_ms=int(os.getenv("NIKA_VAD_MIN_SILENCE_MS", "550")),
@@ -33,13 +64,37 @@ sherpa_stt = SherpaStreamingSTTEngine(
 )
 whisper_fallback = FasterWhisperSTTEngine(
     model_name="small",
-    device=os.getenv("NIKA_STT_DEVICE", "cpu"),
-    compute_type=os.getenv("NIKA_STT_COMPUTE_TYPE", "int8"),
+    device=_COMPUTE_DEVICE,
+    compute_type=_COMPUTE_TYPE,
     language=os.getenv("NIKA_STT_LANGUAGE", "auto"),
 )
 stt_engine = sherpa_stt if sherpa_stt.is_available_on_disk() else whisper_fallback
-tts_manager = TTSManager()
+tts_manager = TTSManager(device=_COMPUTE_DEVICE)
 voice_analyzer = VoiceAnalyzer()
+_last_spoken_text = ""
+
+
+def _register_tts_wav_voiceprint(wav_bytes: bytes) -> None:
+    """Decode WAV header minimally and learn Nika's own TTS voiceprint."""
+    try:
+        import io
+        import wave
+
+        with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
+            sr = wf.getframerate()
+            channels = wf.getnchannels()
+            raw = wf.readframes(min(wf.getnframes(), sr * 4))
+        pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        if channels > 1:
+            pcm = pcm.reshape(-1, channels).mean(axis=1)
+        if sr != 16000 and pcm.size > 0:
+            new_len = int(pcm.size * 16000 / sr)
+            if new_len > 0:
+                idx = np.linspace(0, pcm.size - 1, new_len)
+                pcm = np.interp(idx, np.arange(pcm.size), pcm).astype(np.float32)
+        voice_analyzer.register_self_voice(pcm, 16000)
+    except Exception:
+        pass
 
 
 async def _load_models():
@@ -71,8 +126,8 @@ async def _load_models():
     # Load Silero VAD, primary Sherpa STT, and Pocket TTS in parallel for fast startup
     await asyncio.gather(load_vad(), load_primary_stt(), load_tts())
 
-    # Defer Whisper fallback loading to background so startup readiness is not blocked
-    if stt_engine is sherpa_stt:
+    # Defer Whisper fallback loading in background (critical fallback when Sherpa returns empty text)
+    if stt_engine is sherpa_stt and os.getenv("NIKA_LOAD_WHISPER_FALLBACK", "1") != "0":
         try:
             await asyncio.to_thread(whisper_fallback.load)
             print("[voice-sidecar] Whisper fallback ready", flush=True)
@@ -120,6 +175,8 @@ async def health():
         "sttReady": stt_engine.is_ready,
         "ttsReady": len(engines) > 0,
         "activeTtsEngines": engines,
+        "computeDevice": _COMPUTE_DEVICE,
+        "cudaAvailable": _CUDA_AVAILABLE,
     }
 
 
@@ -135,10 +192,12 @@ async def update_config(req: ConfigRequest):
 
 @app.post("/tts/synthesize")
 async def synthesize(req: SynthesizeRequest):
+    global _last_spoken_text
     text = req.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Text is empty")
     try:
+        _last_spoken_text = text
         wav_bytes, used_engine = await asyncio.to_thread(
             tts_manager.synthesize,
             text,
@@ -148,6 +207,7 @@ async def synthesize(req: SynthesizeRequest):
             req.speed,
             req.language,
         )
+        asyncio.create_task(asyncio.to_thread(_register_tts_wav_voiceprint, wav_bytes))
         return Response(
             content=wav_bytes,
             media_type="audio/wav",
@@ -159,10 +219,12 @@ async def synthesize(req: SynthesizeRequest):
 
 @app.post("/tts/stream")
 async def synthesize_stream(req: SynthesizeRequest):
+    global _last_spoken_text
     text = req.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Text is empty")
     try:
+        _last_spoken_text = text
         sample_rate, used_engine, pcm_iter = await asyncio.to_thread(
             tts_manager.synthesize_stream,
             text,
@@ -257,8 +319,16 @@ async def audio_stream(websocket: WebSocket):
                         if use_streaming_stt and sherpa_stream is not None:
                             stt_engine.reset_stream(sherpa_stream)
                             last_stream_text = ""
-                    elif msg_type == "playback_state":
-                        vad_engine.set_playback_active(bool(payload.get("playing", False)))
+                    elif cmd.get("type") == "playback_state":
+                        playing = bool(cmd.get("playing", False))
+                        vad_engine.set_playback_active(playing)
+                        if "text" in cmd and cmd.get("text"):
+                            _last_spoken_text = str(cmd.get("text"))
+                        if playing:
+                            vad_engine.reset()
+                            if use_streaming_stt and sherpa_stream is not None:
+                                stt_engine.reset_stream(sherpa_stream)
+                                last_stream_text = ""
                 except Exception:
                     pass
                 continue
@@ -304,7 +374,15 @@ async def audio_stream(websocket: WebSocket):
                         text, is_endpoint = stt_engine.feed_pcm16(sherpa_stream, pcm_bytes)
                         if text and text != last_stream_text:
                             last_stream_text = text
-                            print(f"[voice-sidecar] Sherpa partial: {text!r}", flush=True)
+                            src_info = voice_analyzer.classify_audio_source(
+                                vad_engine.get_current_buffer(),
+                                spoken_text=_last_spoken_text if vad_engine.is_echo_guard_active() else "",
+                                transcript=text,
+                            )
+                            if vad_engine.is_echo_guard_active() and src_info["source"] == "self":
+                                print(f"[voice-sidecar] Suppressed self-echo partial: {text!r}", flush=True)
+                                continue
+                            print(f"[voice-sidecar] Sherpa partial ({src_info['source']}): {text!r}", flush=True)
                             await websocket.send_json(
                                 {
                                     "type": "partial_transcript",
@@ -312,6 +390,7 @@ async def audio_stream(websocket: WebSocket):
                                     "language": stt_engine.language if stt_engine.language != "auto" else "id",
                                     "confidence": 0.92,
                                     "isPartial": True,
+                                    "source": src_info["source"],
                                 }
                             )
 
@@ -328,6 +407,16 @@ async def audio_stream(websocket: WebSocket):
                                 final_text = wres.text
                                 print(f"[voice-sidecar] Whisper fallback final: {final_text!r}", flush=True)
                         if final_text:
+                            src_info = voice_analyzer.classify_audio_source(
+                                ended_segment,
+                                spoken_text=_last_spoken_text if vad_engine.is_echo_guard_active() else "",
+                                transcript=final_text,
+                            )
+                            if src_info["source"] == "self":
+                                print(f"[voice-sidecar] Ignored self-echo final ({src_info['reason']}): {final_text!r}", flush=True)
+                                stt_engine.reset_stream(sherpa_stream)
+                                last_stream_text = ""
+                                continue
                             voice_emotion = (
                                 voice_analyzer.analyze_emotion(ended_segment)
                                 if ended_segment is not None
@@ -339,7 +428,7 @@ async def audio_stream(websocket: WebSocket):
                                 else {"id": "spk-1", "label": "Speaker 1", "confidence": 0.5, "isNew": False}
                             )
                             print(
-                                f"[voice-sidecar] Sherpa final ({speaker_info['label']}, {voice_emotion['emotion']}): {final_text!r}",
+                                f"[voice-sidecar] Sherpa final ({src_info['source']}, {speaker_info['label']}, {voice_emotion['emotion']}): {final_text!r}",
                                 flush=True,
                             )
                             await websocket.send_json(
@@ -349,6 +438,7 @@ async def audio_stream(websocket: WebSocket):
                                     "language": stt_engine.language if stt_engine.language != "auto" else "id",
                                     "confidence": 0.95,
                                     "isPartial": False,
+                                    "source": src_info["source"],
                                     "voiceEmotion": voice_emotion,
                                     "speaker": speaker_info,
                                 }

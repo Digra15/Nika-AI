@@ -53,6 +53,9 @@ export class VoiceSidecarManager {
         NIKA_VOICE_PORT: String(config.port),
         NIKA_STT_MODEL: config.sttModel,
         NIKA_STT_LANGUAGE: config.sttLanguage,
+        NIKA_STT_DEVICE: config.computeDevice ?? "auto",
+        NIKA_STT_COMPUTE_TYPE:
+          (config.computeDevice ?? "auto") === "cpu" ? "int8" : "auto",
         NIKA_VAD_THRESHOLD: String(config.vadThreshold),
         NIKA_VAD_MIN_SILENCE_MS: String(config.vadMinSilenceMs)
       },

@@ -46,12 +46,14 @@ export class ConfigManager {
         sttModel: process.env.NIKA_STT_MODEL || "small",
         sttLanguage:
           (process.env.NIKA_STT_LANGUAGE as AppSettings["voice"]["sttLanguage"]) || "auto",
+        computeDevice:
+          (process.env.NIKA_COMPUTE_DEVICE as AppSettings["voice"]["computeDevice"]) || "auto",
         ttsEngine:
           (process.env.NIKA_TTS_ENGINE as AppSettings["voice"]["ttsEngine"]) || "auto",
         ttsVoiceId: process.env.NIKA_TTS_VOICE_ID || "id_ID-news_tts-medium",
         ttsVoiceEn: process.env.NIKA_TTS_VOICE_EN || "af_heart",
         ttsSpeed: Number(process.env.NIKA_TTS_SPEED ?? 1.0),
-        sentencePauseMs: Number(process.env.NIKA_TTS_SENTENCE_PAUSE_MS ?? 480),
+        sentencePauseMs: Number(process.env.NIKA_TTS_SENTENCE_PAUSE_MS ?? 620),
         breathAudioEnabled: process.env.NIKA_BREATH_AUDIO !== "false",
         breathVolume: Number(process.env.NIKA_BREATH_VOLUME ?? 0.1),
         bargeInEnabled: process.env.NIKA_BARGE_IN !== "false",

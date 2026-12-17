@@ -16,7 +16,7 @@ export type AvatarActivityState =
 
 export type ListeningMode = "auto" | "push-to-talk" | "wake-word" | "muted";
 
-export type TTSEngineType = "auto" | "pocket" | "piper" | "kokoro";
+export type TTSEngineType = "auto" | "voicestudio" | "edge" | "pocket" | "piper" | "kokoro";
 export type STTEngineType = "faster-whisper";
 
 export interface AIModelCapabilities {
@@ -77,6 +77,7 @@ export interface VoiceConfig {
   sttEngine: STTEngineType;
   sttModel: string;
   sttLanguage: "auto" | "id" | "en";
+  computeDevice?: "auto" | "cuda" | "cpu";
   ttsEngine: TTSEngineType;
   ttsVoiceId: string;
   ttsVoiceEn: string;
@@ -96,6 +97,7 @@ export interface VoiceConfig {
 
 export type PersonaPresetId =
   | "cheerful-vtuber"
+  | "zythera-host"
   | "tsundere"
   | "calm-caring"
   | "genki"

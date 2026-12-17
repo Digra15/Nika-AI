@@ -245,8 +245,9 @@ class PiperTTSAdapter(TTSAdapter):
         ),
     }
 
-    def __init__(self) -> None:
+    def __init__(self, use_cuda: bool = False) -> None:
         self._voices: dict[str, object] = {}
+        self._use_cuda = use_cuda
         self._piper_mod = None
         try:
             import piper  # type: ignore
@@ -283,7 +284,10 @@ class PiperTTSAdapter(TTSAdapter):
         if voice_id not in self._voices:
             from piper import PiperVoice  # type: ignore
             model_path = self._ensure_model(voice_id)
-            self._voices[voice_id] = PiperVoice.load(str(model_path))
+            try:
+                self._voices[voice_id] = PiperVoice.load(str(model_path), use_cuda=self._use_cuda)
+            except Exception:
+                self._voices[voice_id] = PiperVoice.load(str(model_path))
         return self._voices[voice_id]
 
     def synthesize_wav(self, text: str, voice: str, speed: float = 1.0) -> bytes:
@@ -409,9 +413,10 @@ class KokoroTTSAdapter(TTSAdapter):
 class PocketTTSAdapter(TTSAdapter):
     name = "pocket"
 
-    def __init__(self) -> None:
+    def __init__(self, device: str = "cpu") -> None:
         self._model = None
         self._voice_state = None
+        self._device = device
         self._available = False
         self._config_base = MODELS_DIR / "pocket-tts" / "indonesian_6l"
         self._voice_wav = MODELS_DIR / "pocket-tts" / "nika_voice.wav"
@@ -441,16 +446,50 @@ class PocketTTSAdapter(TTSAdapter):
             temp=0.10,
             eos_threshold=-6.0,
         )
+        if self._device == "cuda":
+            try:
+                import torch
+                if torch.cuda.is_available() and hasattr(self._model, "to"):
+                    self._model = self._model.to("cuda")
+            except Exception as exc:
+                print(f"[PocketTTS] CUDA move skipped ({exc}), using CPU.", flush=True)
         self._voice_state = self._model.get_state_for_audio_prompt(str(self._voice_wav))
+
+    @staticmethod
+    def _split_clauses_with_pauses(text: str) -> list[tuple[str, float]]:
+        parts = re.split(r"([,;:])\s+", text.strip())
+        clauses: list[tuple[str, float]] = []
+        buf = ""
+        i = 0
+        while i < len(parts):
+            seg = parts[i]
+            punct = parts[i + 1] if i + 1 < len(parts) else ""
+            i += 2 if punct else 1
+            candidate = (buf + " " + seg).strip() if buf else seg.strip()
+            if punct and len(candidate) >= 18:
+                pause_sec = 0.20 if punct == "," else 0.32
+                clauses.append((candidate + punct, pause_sec))
+                buf = ""
+            else:
+                buf = candidate + (punct if punct else "")
+        if buf.strip():
+            clauses.append((buf.strip(), 0.22))
+        return clauses or [(text.strip(), 0.22)]
 
     def synthesize_wav(self, text: str, voice: str = "", speed: float = 1.0) -> bytes:
         self.load()
         assert self._model is not None and self._voice_state is not None
-        audio = self._model.generate_audio(self._voice_state, text)
-        samples = np.asarray(audio.detach().cpu().numpy(), dtype=np.float32)
-        samples = np.clip(samples * 1.85, -0.98, 0.98)
+        sample_rate = int(self._model.sample_rate)
+        segments: list[np.ndarray] = []
+        for clause, pause_sec in self._split_clauses_with_pauses(text):
+            audio = self._model.generate_audio(self._voice_state, clause)
+            arr = np.asarray(audio.detach().cpu().numpy(), dtype=np.float32)
+            arr = np.clip(arr * 1.85, -0.98, 0.98)
+            segments.append(arr)
+            segments.append(np.zeros(int(sample_rate * pause_sec), dtype=np.float32))
+        samples = np.concatenate(segments) if segments else np.zeros(int(sample_rate * 0.1), dtype=np.float32)
         buf = io.BytesIO()
-        sf.write(buf, samples, int(self._model.sample_rate), format="WAV")
+        sf.write(buf, samples, sample_rate, format="WAV")
         return buf.getvalue()
 
     def synthesize_pcm_stream(
@@ -459,12 +498,199 @@ class PocketTTSAdapter(TTSAdapter):
         self.load()
         assert self._model is not None and self._voice_state is not None
         sample_rate = int(self._model.sample_rate)
+        clauses = self._split_clauses_with_pauses(text)
 
         def _gen() -> Iterator[bytes]:
-            for chunk in self._model.generate_audio_stream(self._voice_state, text):
-                arr = np.asarray(chunk.detach().cpu().numpy(), dtype=np.float32)
-                arr = np.clip(arr * 1.85, -0.98, 0.98)
-                yield (arr * 32767.0).astype(np.int16).tobytes()
+            for clause, pause_sec in clauses:
+                for chunk in self._model.generate_audio_stream(self._voice_state, clause):
+                    arr = np.asarray(chunk.detach().cpu().numpy(), dtype=np.float32)
+                    arr = np.clip(arr * 1.85, -0.98, 0.98)
+                    yield (arr * 32767.0).astype(np.int16).tobytes()
+                yield np.zeros(int(sample_rate * pause_sec), dtype=np.int16).tobytes()
+
+        return sample_rate, _gen()
+
+
+class EdgeTTSAdapter(TTSAdapter):
+    """Microsoft Edge Neural TTS (prosody & punctuation aware, Nika pitch/rate tuned)."""
+
+    name = "edge"
+
+    def __init__(self) -> None:
+        self._available = False
+        try:
+            import edge_tts  # noqa: F401
+            import av  # noqa: F401
+            self._available = True
+        except Exception:
+            self._available = False
+
+    def is_available(self) -> bool:
+        return self._available
+
+    @staticmethod
+    def _format_rate(speed: float) -> str:
+        # Base -6% keeps id-ID-GadisNeural relaxed and clear at speed=1.0
+        pct = int(round((max(0.6, min(1.6, speed)) - 1.0) * 80 - 6))
+        pct = max(-45, min(50, pct))
+        return f"+{pct}%" if pct >= 0 else f"{pct}%"
+
+    @staticmethod
+    async def _fetch_mp3(text: str, voice: str, rate: str, pitch: str) -> bytes:
+        import edge_tts
+
+        communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
+        chunks: list[bytes] = []
+        async for item in communicate.stream():
+            if item.get("type") == "audio" and item.get("data"):
+                chunks.append(item["data"])
+        if not chunks:
+            raise RuntimeError("Edge TTS returned no audio data")
+        return b"".join(chunks)
+
+    @staticmethod
+    def _decode_mp3_to_pcm(mp3_bytes: bytes, target_rate: int = 24000) -> bytes:
+        import av
+
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=target_rate)
+        pcm_parts: list[bytes] = []
+        with av.open(io.BytesIO(mp3_bytes)) as container:
+            for frame in container.decode(audio=0):
+                for out_frame in resampler.resample(frame):
+                    arr = out_frame.to_ndarray()
+                    pcm_parts.append(arr.astype(np.int16).tobytes())
+            for out_frame in resampler.resample(None):
+                arr = out_frame.to_ndarray()
+                pcm_parts.append(arr.astype(np.int16).tobytes())
+        return b"".join(pcm_parts)
+
+    def _synthesize_pcm(self, text: str, voice: str, speed: float) -> tuple[int, bytes]:
+        import asyncio
+
+        chosen_voice = voice if voice in ("id-ID-GadisNeural", "id-ID-ArdiNeural", "en-US-AriaNeural", "en-US-AvaNeural") else "id-ID-GadisNeural"
+        rate_str = self._format_rate(speed)
+        pitch_str = "+8Hz"
+        mp3_bytes = asyncio.run(self._fetch_mp3(text, chosen_voice, rate_str, pitch_str))
+        sample_rate = 24000
+        pcm_bytes = self._decode_mp3_to_pcm(mp3_bytes, target_rate=sample_rate)
+        tail = np.zeros(int(sample_rate * 0.18), dtype=np.int16).tobytes()
+        return sample_rate, pcm_bytes + tail
+
+    def synthesize_wav(self, text: str, voice: str = "id-ID-GadisNeural", speed: float = 1.0) -> bytes:
+        sample_rate, pcm_bytes = self._synthesize_pcm(text, voice, speed)
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm_bytes)
+        return buf.getvalue()
+
+    def synthesize_pcm_stream(
+        self, text: str, voice: str = "id-ID-GadisNeural", speed: float = 1.0
+    ) -> tuple[int, Iterator[bytes]]:
+        sample_rate, pcm_bytes = self._synthesize_pcm(text, voice, speed)
+
+        def _gen() -> Iterator[bytes]:
+            step = 4096
+            for i in range(0, len(pcm_bytes), step):
+                yield pcm_bytes[i : i + step]
+
+        return sample_rate, _gen()
+
+
+class VoiceStudioAdapter(TTSAdapter):
+    """Bridge to local headless VoiceStudio / OpenAI-compatible TTS server (default :3900)."""
+
+    name = "voicestudio"
+
+    def __init__(self) -> None:
+        self.base_url = os.environ.get("NIKA_VOICESTUDIO_URL", "http://127.0.0.1:3900").rstrip("/")
+        self.model = os.environ.get("NIKA_VOICESTUDIO_MODEL", "omnivoice")
+        self.default_voice = os.environ.get("NIKA_VOICESTUDIO_VOICE", "nika")
+        self.api_key = os.environ.get("NIKA_VOICESTUDIO_API_KEY", "")
+        self._health_checked_at = 0.0
+        self._healthy = False
+
+    def is_available(self) -> bool:
+        import time
+        import urllib.request
+
+        now = time.monotonic()
+        if now - self._health_checked_at < 15.0:
+            return self._healthy
+        self._health_checked_at = now
+        try:
+            req = urllib.request.Request(f"{self.base_url}/health", method="GET")
+            with urllib.request.urlopen(req, timeout=0.6) as resp:
+                self._healthy = 200 <= resp.status < 300
+        except Exception:
+            self._healthy = False
+        return self._healthy
+
+    def _request_audio(self, text: str, voice: str, speed: float, response_format: str) -> bytes:
+        import json
+        import urllib.request
+
+        payload = json.dumps(
+            {
+                "model": self.model,
+                "voice": voice or self.default_voice,
+                "input": text,
+                "speed": max(0.6, min(1.6, speed)),
+                "response_format": response_format,
+            }
+        ).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        req = urllib.request.Request(
+            f"{self.base_url}/v1/audio/speech",
+            data=payload,
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30.0) as resp:
+            return resp.read()
+
+    def synthesize_wav(self, text: str, voice: str = "", speed: float = 1.0) -> bytes:
+        return self._request_audio(text, voice or self.default_voice, speed, "wav")
+
+    def synthesize_pcm_stream(
+        self, text: str, voice: str = "", speed: float = 1.0
+    ) -> tuple[int, Iterator[bytes]]:
+        import json
+        import urllib.request
+
+        payload = json.dumps(
+            {
+                "model": self.model,
+                "voice": voice or self.default_voice,
+                "input": text,
+                "speed": max(0.6, min(1.6, speed)),
+                "response_format": "pcm",
+                "stream_format": "audio",
+            }
+        ).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        req = urllib.request.Request(
+            f"{self.base_url}/v1/audio/speech",
+            data=payload,
+            headers=headers,
+            method="POST",
+        )
+        sample_rate = int(os.environ.get("NIKA_VOICESTUDIO_SAMPLE_RATE", "24000"))
+
+        def _gen() -> Iterator[bytes]:
+            with urllib.request.urlopen(req, timeout=30.0) as resp:
+                while True:
+                    chunk = resp.read(4096)
+                    if not chunk:
+                        break
+                    yield chunk
+            yield np.zeros(int(sample_rate * 0.18), dtype=np.int16).tobytes()
 
         return sample_rate, _gen()
 
@@ -472,13 +698,20 @@ class PocketTTSAdapter(TTSAdapter):
 class TTSManager:
     """Manages local TTS adapters with automatic language-aware routing."""
 
-    def __init__(self) -> None:
-        self.pocket = PocketTTSAdapter()
-        self.piper = PiperTTSAdapter()
+    def __init__(self, device: str = "cpu") -> None:
+        use_cuda = device == "cuda"
+        self.voicestudio = VoiceStudioAdapter()
+        self.edge = EdgeTTSAdapter()
+        self.pocket = PocketTTSAdapter(device=device)
+        self.piper = PiperTTSAdapter(use_cuda=use_cuda)
         self.kokoro = KokoroTTSAdapter()
 
     def active_engines(self) -> list[str]:
         engines: list[str] = []
+        if self.voicestudio.is_available():
+            engines.append("voicestudio")
+        if self.edge.is_available():
+            engines.append("edge")
         if self.pocket.is_available():
             engines.append("pocket")
         if self.piper.is_available():
@@ -501,6 +734,13 @@ class TTSManager:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
+        if engine == "voicestudio":
+            return self.voicestudio.synthesize_wav(text, voice_id, speed), "voicestudio"
+
+        if engine == "edge" and self.edge.is_available():
+            edge_voice = "id-ID-GadisNeural" if lang == "id" else "en-US-AriaNeural"
+            return self.edge.synthesize_wav(text, edge_voice, speed), "edge"
+
         if engine == "pocket" and self.pocket.is_available():
             return self.pocket.synthesize_wav(text, voice_id, speed), "pocket"
 
@@ -511,7 +751,13 @@ class TTSManager:
             chosen_voice = voice_id if lang == "id" else "en_US-lessac-medium"
             return self.piper.synthesize_wav(text, chosen_voice, speed), "piper"
 
-        # Auto routing: Indonesian -> Pocket Nika Clone (if ready/available) or Piper; English -> Kokoro
+        # Auto routing: VoiceStudio headless (if running on :3900) -> Pocket Nika Clone -> Piper
+        if lang == "id" and self.voicestudio.is_available():
+            try:
+                return self.voicestudio.synthesize_wav(text, "", speed), "voicestudio"
+            except Exception:
+                pass
+
         if lang == "id" and self.pocket.is_available():
             return self.pocket.synthesize_wav(text, voice_id, speed), "pocket"
 
@@ -541,6 +787,15 @@ class TTSManager:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
+        if engine == "voicestudio":
+            sr, gen = self.voicestudio.synthesize_pcm_stream(text, voice_id, speed)
+            return sr, "voicestudio", gen
+
+        if engine == "edge" and self.edge.is_available():
+            edge_voice = "id-ID-GadisNeural" if lang == "id" else "en-US-AriaNeural"
+            sr, gen = self.edge.synthesize_pcm_stream(text, edge_voice, speed)
+            return sr, "edge", gen
+
         if engine == "pocket" and self.pocket.is_available():
             sr, gen = self.pocket.synthesize_pcm_stream(text, voice_id, speed)
             return sr, "pocket", gen
@@ -553,6 +808,13 @@ class TTSManager:
             chosen_voice = voice_id if lang == "id" else "en_US-lessac-medium"
             sr, gen = self.piper.synthesize_pcm_stream(text, chosen_voice, speed)
             return sr, "piper", gen
+
+        if lang == "id" and self.voicestudio.is_available():
+            try:
+                sr, gen = self.voicestudio.synthesize_pcm_stream(text, "", speed)
+                return sr, "voicestudio", gen
+            except Exception:
+                pass
 
         if lang == "id" and self.pocket.is_available():
             sr, gen = self.pocket.synthesize_pcm_stream(text, voice_id, speed)
