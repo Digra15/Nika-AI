@@ -702,15 +702,23 @@ class VoiceStudioAdapter(TTSAdapter):
             method="POST",
         )
         sample_rate = int(os.environ.get("NIKA_VOICESTUDIO_SAMPLE_RATE", "24000"))
+        resp = urllib.request.urlopen(req, timeout=45.0)
+        first_chunk = resp.read(4096)
+        if not first_chunk:
+            resp.close()
+            raise RuntimeError("VoiceStudio returned empty audio stream")
 
         def _gen() -> Iterator[bytes]:
-            with urllib.request.urlopen(req, timeout=30.0) as resp:
+            try:
+                yield first_chunk
                 while True:
                     chunk = resp.read(4096)
                     if not chunk:
                         break
                     yield chunk
-            yield np.zeros(int(sample_rate * 0.18), dtype=np.int16).tobytes()
+                yield np.zeros(int(sample_rate * 0.18), dtype=np.int16).tobytes()
+            finally:
+                resp.close()
 
         return sample_rate, _gen()
 
@@ -755,7 +763,10 @@ class TTSManager:
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
         if engine == "voicestudio":
-            return self.voicestudio.synthesize_wav(text, "", speed, language=lang), "voicestudio"
+            try:
+                return self.voicestudio.synthesize_wav(text, "", speed, language=lang), "voicestudio"
+            except Exception as exc:
+                print(f"[TTSManager] VoiceStudio failed ({exc}), falling back.", flush=True)
 
         if engine == "edge" and self.edge.is_available():
             edge_voice = "id-ID-GadisNeural" if lang == "id" else "en-US-AriaNeural"
@@ -808,8 +819,11 @@ class TTSManager:
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
         if engine == "voicestudio":
-            sr, gen = self.voicestudio.synthesize_pcm_stream(text, "", speed, language=lang)
-            return sr, "voicestudio", gen
+            try:
+                sr, gen = self.voicestudio.synthesize_pcm_stream(text, "", speed, language=lang)
+                return sr, "voicestudio", gen
+            except Exception as exc:
+                print(f"[TTSManager] VoiceStudio stream failed ({exc}), falling back.", flush=True)
 
         if engine == "edge" and self.edge.is_available():
             edge_voice = "id-ID-GadisNeural" if lang == "id" else "en-US-AriaNeural"
