@@ -69,6 +69,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [activeTab, setActiveTab] = useState<SettingsTab>("ai");
   const [draft, setDraft] = useState<AppSettings>(() => structuredClone(settings));
   const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
+  const [audioOutputs, setAudioOutputs] = useState<MediaDeviceInfo[]>([]);
   const [videoInputs, setVideoInputs] = useState<MediaDeviceInfo[]>([]);
   const [syncState, setSyncState] = useState<"idle" | "saving" | "saved">("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -89,6 +90,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     void navigator.mediaDevices.enumerateDevices().then((devices) => {
       setAudioInputs(devices.filter((d) => d.kind === "audioinput"));
+      setAudioOutputs(devices.filter((d) => d.kind === "audiooutput"));
       setVideoInputs(devices.filter((d) => d.kind === "videoinput"));
     });
     if (window.nikaAPI?.getMemorySnapshot) {
@@ -619,6 +621,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {audioInputs.map((d) => (
                         <option key={d.deviceId} value={d.deviceId}>
                           {d.label || `Mic ${d.deviceId.slice(0, 6)}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="nika-field">
+                    Speaker / Output Audio
+                    <select
+                      className="nika-select"
+                      value={draft.voice.outputDeviceId || "default"}
+                      onChange={(e) =>
+                        applyInstant({
+                          ...draft,
+                          voice: { ...draft.voice, outputDeviceId: e.target.value }
+                        })
+                      }
+                    >
+                      <option value="default">System Default</option>
+                      {audioOutputs.map((d) => (
+                        <option key={d.deviceId} value={d.deviceId}>
+                          {d.label || `Speaker ${d.deviceId.slice(0, 6)}`}
                         </option>
                       ))}
                     </select>

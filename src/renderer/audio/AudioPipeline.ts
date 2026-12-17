@@ -41,6 +41,7 @@ export class AudioPipeline {
   private wakeWord = "nika";
   private bargeInEnabled = true;
   private ownerOnlyMode = false;
+  private outputDeviceId = "default";
   private wakeWindowUntil = 0;
   private pttPressed = false;
   private reconnectTimer: number | null = null;
@@ -56,7 +57,14 @@ export class AudioPipeline {
     this.wakeWord = config.wakeWord.toLowerCase().trim();
     this.bargeInEnabled = config.bargeInEnabled ?? true;
     this.ownerOnlyMode = config.ownerOnlyMode ?? false;
+    const nextOut = config.outputDeviceId || "default";
+    if (nextOut !== this.outputDeviceId) {
+      this.outputDeviceId = nextOut;
+      void this.applyOutputDevice();
+    }
+    this.outputDeviceId = config.outputDeviceId || "default";
     this.ensurePlaybackContext();
+    void this.applyOutputDevice();
     this.connectWebSocket(config);
     await this.startMicrophone(config.inputDeviceId);
   }
@@ -66,6 +74,11 @@ export class AudioPipeline {
     this.wakeWord = config.wakeWord.toLowerCase().trim();
     this.bargeInEnabled = config.bargeInEnabled ?? true;
     this.ownerOnlyMode = config.ownerOnlyMode ?? false;
+    const nextOut = config.outputDeviceId || "default";
+    if (nextOut !== this.outputDeviceId) {
+      this.outputDeviceId = nextOut;
+      void this.applyOutputDevice();
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(
         JSON.stringify({
@@ -117,11 +130,26 @@ export class AudioPipeline {
       outputGain.gain.value = 1.5;
       this.analyser.connect(outputGain);
       outputGain.connect(this.playbackContext.destination);
+      void this.applyOutputDevice();
     }
     if (this.playbackContext.state === "suspended") {
       void this.playbackContext.resume();
     }
     return this.playbackContext;
+  }
+
+  private async applyOutputDevice(): Promise<void> {
+    if (!this.playbackContext) return;
+    const ctxWithSink = this.playbackContext as AudioContext & {
+      setSinkId?: (sinkId: string) => Promise<void>;
+    };
+    if (typeof ctxWithSink.setSinkId !== "function") return;
+    try {
+      const sinkId = !this.outputDeviceId || this.outputDeviceId === "default" ? "" : this.outputDeviceId;
+      await ctxWithSink.setSinkId(sinkId);
+    } catch (err) {
+      console.warn("Failed to switch audio output device:", err);
+    }
   }
 
   private connectWebSocket(config: VoiceConfig): void {
