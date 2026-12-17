@@ -36,6 +36,20 @@ describe("NineRouterClient utilities", () => {
     expect(sentences).toEqual(["Halo!", "Nama saya NIKA.", "Senang bertemu"]);
   });
 
+  it("batches short sentences together when minChunkChars is set", () => {
+    const chunker = new SentenceChunker(40);
+    let emo: EmotionType = "neutral";
+    const out: string[] = [];
+    out.push(...chunker.push("[happy] Halo! ", (e) => { emo = e; }));
+    expect(out).toEqual([]);
+    out.push(...chunker.push("Apa kabar hari ini, Master? Semoga sehat.", (e) => { emo = e; }));
+    const tail = chunker.flush((e) => { emo = e; });
+    if (tail) out.push(tail);
+    expect(emo).toBe("happy");
+    expect(out.join(" ")).toContain("Halo! Apa kabar hari ini, Master?");
+    expect(out.length).toBeLessThanOrEqual(2);
+  });
+
   it("executes registered agent tools and continues to final reply", async () => {
     let callCount = 0;
     const mockProvider: LLMProvider = {

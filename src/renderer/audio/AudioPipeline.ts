@@ -532,6 +532,8 @@ export class AudioPipeline {
     }
 
     const sampleRate = Number(res.headers.get("X-Sample-Rate") || 22050);
+    const usedEngine = (res.headers.get("X-Nika-TTS-Engine") || "").toLowerCase();
+    const isVoiceStudio = usedEngine === "voicestudio";
     // Keep native 1.0 playbackRate so Web Audio never lowers pitch or blurs consonants
     const reader = res.body.getReader();
     let leftoverByte: number | null = null;
@@ -588,10 +590,10 @@ export class AudioPipeline {
       const minStart = ctx.currentTime + (isFirstChunk ? 0.09 : 0.04);
       let startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
 
-      // Schedule breath inhale RIGHT before the first word actually starts (not during fetch!)
+      // Schedule breath inhale RIGHT before the first word actually starts (not needed for VoiceStudio which handles prosody natively)
       if (isFirstChunk) {
         isFirstChunk = false;
-        if (isContinuingUtterance && breathEnabled && breathVol > 0.01) {
+        if (!isVoiceStudio && isContinuingUtterance && breathEnabled && breathVol > 0.01) {
           this.playSoftBreathInhale(ctx, breathVol, Math.max(ctx.currentTime + 0.01, startAt - 0.14));
           startAt = Math.max(startAt, ctx.currentTime + 0.16);
         }
@@ -631,16 +633,19 @@ export class AudioPipeline {
       }
     }
 
-    // Punctuation-aware natural breath pause + 220ms audio tail margin so final syllables never clip
-    const basePause = Math.max(120, Math.min(2000, params.config.sentencePauseMs ?? 720));
-    const trimmed = params.text.trim();
-    let pauseMs = basePause;
-    if (/\.\.\.$|…$/.test(trimmed)) pauseMs = basePause + 220;
-    else if (/[?!]$/.test(trimmed)) pauseMs = basePause + 140;
-    else if (/[,]$/.test(trimmed)) pauseMs = Math.max(220, Math.round(basePause * 0.48));
-    else if (/[;:]$/.test(trimmed)) pauseMs = Math.max(280, Math.round(basePause * 0.62));
+    // VoiceStudio already inserts natural pauses at commas & punctuation; avoid double-pausing
+    let pauseMs = 0;
+    if (!isVoiceStudio) {
+      const basePause = Math.max(120, Math.min(2000, params.config.sentencePauseMs ?? 720));
+      const trimmed = params.text.trim();
+      pauseMs = basePause;
+      if (/\.\.\.$|…$/.test(trimmed)) pauseMs = basePause + 220;
+      else if (/[?!]$/.test(trimmed)) pauseMs = basePause + 140;
+      else if (/[,]$/.test(trimmed)) pauseMs = Math.max(220, Math.round(basePause * 0.48));
+      else if (/[;:]$/.test(trimmed)) pauseMs = Math.max(280, Math.round(basePause * 0.62));
+    }
 
-    const tailMarginMs = 220;
+    const tailMarginMs = isVoiceStudio ? 80 : 220;
     if (sentenceEndTime > ctx.currentTime && !params.signal?.aborted) {
       const remainingMs =
         Math.max(0, (sentenceEndTime - ctx.currentTime) * 1000) + tailMarginMs + pauseMs;

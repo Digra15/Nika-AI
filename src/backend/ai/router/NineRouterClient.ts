@@ -48,6 +48,8 @@ export class SentenceChunker {
   private buffer = "";
   private emotionParsed = false;
 
+  constructor(private readonly minChunkChars = 0) {}
+
   push(delta: string, onEmotion: (emotion: EmotionType) => void): string[] {
     this.buffer += delta;
     const sentences: string[] = [];
@@ -63,13 +65,34 @@ export class SentenceChunker {
       }
     }
 
-    // Split on sentence boundaries, or clause boundaries once chunk is long enough for fast TTS
+    // Split on sentence boundaries once minChunkChars is reached (so VoiceStudio keeps natural multi-sentence prosody)
     const sentenceRegex = /([.!?。！？\n]+)(\s+|$)/;
     const clauseRegex = /([,;:—]+)(\s+|$)/;
     while (true) {
       const match = this.buffer.match(sentenceRegex);
       if (match && match.index !== undefined) {
         const endIdx = match.index + match[0].length;
+        if (this.minChunkChars > 0 && endIdx < this.minChunkChars) {
+          // Wait for more sentences unless the buffer is already large enough
+          const rest = this.buffer.slice(endIdx);
+          if (!rest.match(sentenceRegex) && this.buffer.length < this.minChunkChars) {
+            break;
+          }
+          if (endIdx < this.minChunkChars) {
+            // Check if a later sentence boundary crosses minChunkChars
+            const laterMatch = rest.match(sentenceRegex);
+            if (laterMatch && laterMatch.index !== undefined) {
+              const combinedEnd = endIdx + laterMatch.index + laterMatch[0].length;
+              if (combinedEnd <= 320) {
+                const combined = this.buffer.slice(0, combinedEnd).trim();
+                this.buffer = this.buffer.slice(combinedEnd);
+                if (combined.length > 0) sentences.push(combined);
+                continue;
+              }
+            }
+            break;
+          }
+        }
         const sentence = this.buffer.slice(0, endIdx).trim();
         this.buffer = this.buffer.slice(endIdx);
         if (sentence.length > 0) {
@@ -210,7 +233,7 @@ export class NineRouterClient {
 
     for (let step = 0; step < maxToolSteps; step++) {
       this.history = this.sanitizeHistory(this.history);
-      const chunker = new SentenceChunker();
+      const chunker = new SentenceChunker(140);
       let detectedEmotion: EmotionType = "neutral";
       const toolCallMap = new Map<
         number,
