@@ -19,7 +19,13 @@ const VALID_EMOTIONS = new Set<EmotionType>([
   "angry",
   "surprised",
   "thinking",
-  "laugh"
+  "laugh",
+  "shy",
+  "excited",
+  "smug",
+  "sleepy",
+  "confused",
+  "love"
 ]);
 
 export function parseEmotionPrefix(text: string): {
@@ -72,9 +78,11 @@ export class SentenceChunker {
         continue;
       }
 
-      if (this.buffer.length >= 120) {
+      // Split at clause boundary only when a single sentence is unusually long,
+      // so normal sentences keep their full natural prosody & punctuation arc.
+      if (this.buffer.length >= 220) {
         const clauseMatch = this.buffer.match(clauseRegex);
-        if (clauseMatch && clauseMatch.index !== undefined && clauseMatch.index >= 45) {
+        if (clauseMatch && clauseMatch.index !== undefined && clauseMatch.index >= 90) {
           const endIdx = clauseMatch.index + clauseMatch[0].length;
           const clause = this.buffer.slice(0, endIdx).trim();
           this.buffer = this.buffer.slice(endIdx);

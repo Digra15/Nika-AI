@@ -272,13 +272,29 @@ export function registerAgentTools(params: {
       function: {
         name: "avatar_gesture",
         description:
-          "Gerakkan tubuh/kepala avatar NIKA (gesture-controller) saat berbicara atau merespons: nod (mengangguk), tilt (miring kepala), cheer (sorak senang), thinking_pose, atau bow (membungkuk sopan).",
+          "Gerakkan tubuh/kepala avatar NIKA (pose acting & reaksi gift): nod, tilt, cheer, thinking_pose, bow, wave (melambai), heart_pose (pose cinta/gift), celebrate (selebrasi heboh), salute (hormat), shy_fidget (malu-malu), dance (joget), shock_jump (kaget), clap (tepuk tangan), peace_sign (pose ceria), atau dramatic_gasp (terharu/kaget dramatis).",
         parameters: {
           type: "object",
           properties: {
             gesture: {
               type: "string",
-              enum: ["nod", "tilt", "cheer", "thinking_pose", "bow"]
+              enum: [
+                "nod",
+                "tilt",
+                "cheer",
+                "thinking_pose",
+                "bow",
+                "wave",
+                "heart_pose",
+                "celebrate",
+                "salute",
+                "shy_fidget",
+                "dance",
+                "shock_jump",
+                "clap",
+                "peace_sign",
+                "dramatic_gasp"
+              ]
             }
           },
           required: ["gesture"]

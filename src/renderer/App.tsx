@@ -4,14 +4,18 @@ import {
   CameraOff,
   Mic,
   MicOff,
+  MessageCircle,
+  Minimize2,
   Monitor,
   Pin,
+  Shrink,
   Send,
   Settings,
   Square,
   Trash2,
   Upload,
-  Volume2
+  Volume2,
+  X
 } from "lucide-react";
 import type {
   AIModelInfo,
@@ -24,7 +28,10 @@ import type {
   VoiceSidecarStatus
 } from "../shared/types/index";
 import { AudioPipeline } from "./audio/AudioPipeline";
-import type { AvatarGestureType } from "./avatar/AvatarController";
+import {
+  resolveGiftPoseAndEmotion,
+  type AvatarGestureType
+} from "./avatar/AvatarController";
 import { AvatarScene } from "./avatar/AvatarScene";
 import { NikaBootScreen } from "./components/NikaBootScreen";
 import { SettingsModal } from "./components/SettingsModal";
@@ -76,6 +83,8 @@ export default function App() {
   });
   const [avatarBase64, setAvatarBase64] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [petMode, setPetMode] = useState(false);
+  const [petChatOpen, setPetChatOpen] = useState(false);
   const [pttActive, setPttActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
@@ -95,6 +104,10 @@ export default function App() {
   const [allowBootSkip, setAllowBootSkip] = useState(false);
 
   const activeRequestIdRef = useRef<string | null>(null);
+  const isGeneratingRef = useRef(false);
+  isGeneratingRef.current = isGenerating;
+  const isSpeakingRef = useRef(false);
+  isSpeakingRef.current = isSpeaking;
   const ttsAbortRef = useRef<AbortController | null>(null);
   const ttsQueueRef = useRef<Promise<void>>(Promise.resolve());
   const settingsRef = useRef<AppSettings | null>(null);
@@ -102,6 +115,13 @@ export default function App() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const modelsCountRef = useRef(0);
   modelsCountRef.current = models.length;
+
+  useEffect(() => {
+    document.body.classList.toggle("pet-mode", petMode);
+    return () => document.body.classList.remove("pet-mode");
+  }, [petMode]);
+
+  useEffect(() => window.nikaAPI.onPetModeChange(setPetMode), []);
 
   const enqueueSentenceTTS = useCallback((sentence: string, language?: string) => {
     const clean = sentence.trim();
@@ -185,6 +205,27 @@ export default function App() {
       ]);
     }
   }, []);
+
+  useEffect(() => {
+    const offIdle = window.nikaAPI?.onTikTokLiveIdleTurn?.((turn) => {
+      if (isGeneratingRef.current || isSpeakingRef.current) return;
+      void sendPromptToNika(turn.prompt);
+    });
+    const offLiveEv = window.nikaAPI?.onTikTokLiveEvent?.((ev) => {
+      if (ev.type === "gift") {
+        const reaction = resolveGiftPoseAndEmotion(ev.giftName, ev.giftCount ?? 1);
+        setEmotion(reaction.emotion);
+        setGestureSignal({ type: reaction.gesture, seq: Date.now() });
+      } else if (ev.type === "follow") {
+        setEmotion("happy");
+        setGestureSignal({ type: "wave", seq: Date.now() });
+      }
+    });
+    return () => {
+      offIdle?.();
+      offLiveEv?.();
+    };
+  }, [sendPromptToNika]);
 
   const audioPipelineRef = useRef<AudioPipeline | null>(null);
   if (!audioPipelineRef.current) {
@@ -599,7 +640,7 @@ export default function App() {
   };
 
   return (
-    <div className="nika-shell">
+    <div className={`nika-shell${petMode ? " pet-mode" : ""}${petChatOpen ? " pet-chat-open" : ""}`}>
       <header className="nika-topbar">
         <div className="nika-brand">
           <span className="nika-logo-dot" />
@@ -706,6 +747,38 @@ export default function App() {
             <Settings size={14} /> Settings
           </button>
         </div>
+
+        <div className="pet-window-controls">
+          <button
+            className="nika-btn pet-chat-toggle"
+            onClick={() => setPetChatOpen((open) => !open)}
+            title={petChatOpen ? "Hide conversation" : "Chat with NIKA"}
+            aria-label={petChatOpen ? "Hide conversation" : "Chat with NIKA"}
+          >
+            <MessageCircle size={15} />
+          </button>
+          <button
+            className="nika-btn pet-mode-toggle"
+            onClick={async () => {
+              const next = !petMode;
+              await window.nikaAPI.setPetMode(next);
+              setPetMode(next);
+              if (!next) setPetChatOpen(false);
+            }}
+            title={petMode ? "Return to full NIKA window" : "Switch to Desktop Pet"}
+            aria-label={petMode ? "Return to full NIKA window" : "Switch to Desktop Pet"}
+          >
+            {petMode ? <Minimize2 size={15} /> : <Shrink size={15} />}
+          </button>
+          <button
+            className="nika-btn pet-hide-button"
+            onClick={() => void window.nikaAPI.hideWindow()}
+            title="Hide NIKA to the system tray"
+            aria-label="Hide NIKA to the system tray"
+          >
+            <X size={15} />
+          </button>
+        </div>
       </header>
 
       <main className="nika-main">
@@ -743,6 +816,7 @@ export default function App() {
               gestureSignal={gestureSignal}
               activeTool={activeTool}
               cameraActive={cameraActive}
+              petMode={petMode}
               audioPipeline={audioPipelineRef.current}
             />
           )}
@@ -981,6 +1055,10 @@ export default function App() {
           onLiveUpdate={handleSaveSettings}
           onTestAndLoadModels={handleTestAndLoadModels}
           onMindChange={setMind}
+          onRunLivePrompt={(prompt) => {
+            setShowSettings(false);
+            void sendPromptToNika(prompt);
+          }}
         />
       )}
 

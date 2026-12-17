@@ -5,7 +5,13 @@ export type EmotionType =
   | "angry"
   | "surprised"
   | "thinking"
-  | "laugh";
+  | "laugh"
+  | "shy"
+  | "excited"
+  | "smug"
+  | "sleepy"
+  | "confused"
+  | "love";
 
 export type AvatarActivityState =
   | "idle"

@@ -358,11 +358,14 @@ export class MemoryManager {
 
   updateMindFromAssistantEmotion(emotion: EmotionType): NikaMindState {
     const mind = this.data.mind;
-    if (emotion === "happy" || emotion === "laugh") {
+    if (emotion === "happy" || emotion === "laugh" || emotion === "excited" || emotion === "love") {
       mind.happiness = clamp(mind.happiness + 3);
-      mind.energy = clamp(mind.energy + 2);
-    } else if (emotion === "sad") {
-      mind.happiness = clamp(mind.happiness - 4);
+      mind.energy = clamp(mind.energy + (emotion === "excited" ? 4 : 2));
+      if (emotion === "love") mind.affection = clamp(mind.affection + 3);
+    } else if (emotion === "shy") {
+      mind.affection = clamp(mind.affection + 2);
+    } else if (emotion === "sad" || emotion === "sleepy") {
+      mind.happiness = clamp(mind.happiness - (emotion === "sad" ? 4 : 0));
       mind.energy = clamp(mind.energy - 3);
     } else if (emotion === "angry") {
       mind.happiness = clamp(mind.happiness - 5);
@@ -465,7 +468,8 @@ export class MemoryManager {
       `- game-companion: gunakan game_screen_vision (baca HUD/layar game), game_state_detect (deteksi fase game), game_strategy (saran taktis), game_event_react (reaksi kemenangan/kalah/boss), dan game_control (kontrol input game WASD/mouse).`,
       `- knowledge-research: gunakan web_research (riset internet mendalam & baca halaman), document_read (baca PDF/DOCX/dokumen), code_assist (cari kode/inspeksi/cek pemrograman), knowledge_manage (kelola basis pengetahuan lokal), dan fact_check (verifikasi kebenaran klaim dengan bukti).`,
       `- system-ops: gunakan system_monitor (pantau CPU/RAM/GPU), task_schedule (jadwalkan tugas/pengingat), notify_send (kirim notifikasi desktop), error_recover (pulihkan proses voice/camera/browser yang gagal), dan permission_manage (atur izin tindakan agent).`,
-      `- autonomous-agent: untuk tugas kompleks/multi-langkah, gunakan agent_task_create untuk menyimpan rencana persisten, eksekusi tool berurutan hingga tuntas, WAJIB verifikasi hasil dengan bukti nyata lewat agent_verify (file_exists/http_check/browser_inspect), gunakan agent_delegate (research/coding/browser/computer_use/verification) bila perlu, serta agent_task_status/agent_task_cancel. Jangan pernah mengklaim berhasil tanpa bukti verifikasi.`
+      `- autonomous-agent: untuk tugas kompleks/multi-langkah, gunakan agent_task_create untuk menyimpan rencana persisten, eksekusi tool berurutan hingga tuntas, WAJIB verifikasi hasil dengan bukti nyata lewat agent_verify (file_exists/http_check/browser_inspect), gunakan agent_delegate (research/coding/browser/computer_use/verification) bila perlu, serta agent_task_status/agent_task_cancel. Jangan pernah mengklaim berhasil tanpa bukti verifikasi.`,
+      `- avatar-acting: awali balasan dengan tag ekspresi [neutral|happy|sad|angry|surprised|thinking|laugh|shy|excited|smug|sleepy|confused|love] dan aktifkan pose acting lewat avatar_gesture (nod, tilt, cheer, thinking_pose, bow, wave, heart_pose, celebrate, salute, shy_fidget, dance, shock_jump, clap, peace_sign, dramatic_gasp) saat menyapa, menerima gift, bercanda, atau bereaksi.`
     );
 
     if (contextAnalysis) {

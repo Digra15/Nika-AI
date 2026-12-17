@@ -12,9 +12,12 @@ describe("NineRouterClient utilities", () => {
   });
 
   it("falls back to neutral for unknown tags", () => {
-    const res = parseEmotionPrefix("[excited] Let's go!");
+    const res = parseEmotionPrefix("[hyped] Let's go!");
     expect(res.emotion).toBe("neutral");
     expect(res.cleanText).toBe("Let's go!");
+
+    const excited = parseEmotionPrefix("[excited] Let's go!");
+    expect(excited.emotion).toBe("excited");
   });
 
   it("splits streaming tokens into sentences while stripping emotion tag", () => {

@@ -23,6 +23,7 @@ interface Nika2DAvatarProps {
   gestureSignal?: { type: AvatarGestureType; seq: number } | null;
   activeTool?: string | null;
   cameraActive?: boolean;
+  transparentBackground?: boolean;
   audioPipeline: AudioPipeline;
 }
 
@@ -168,6 +169,17 @@ function getAuraColor(emotion: EmotionType, avatarState: AvatarActivityState): s
     case "happy":
     case "laugh":
       return "#c084fc";
+    case "excited":
+      return "#f59e0b";
+    case "love":
+    case "shy":
+      return "#f472b6";
+    case "smug":
+      return "#a78bfa";
+    case "sleepy":
+      return "#64748b";
+    case "confused":
+      return "#38bdf8";
     case "sad":
       return "#60a5fa";
     case "angry":
@@ -335,6 +347,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   gestureSignal,
   activeTool,
   cameraActive,
+  transparentBackground = false,
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -740,6 +753,88 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
           ctx.fill();
         }
         ctx.restore();
+      } else if (emo === "shy" || emo === "love") {
+        // Floating pink hearts + warm sparkles
+        ctx.save();
+        ctx.fillStyle = emo === "love" ? "#fb7185" : "#f472b6";
+        ctx.shadowColor = "#ec4899";
+        ctx.shadowBlur = 12;
+        ctx.font = "bold 24px sans-serif";
+        for (let i = 0; i < 3; i++) {
+          const rise = (t * 28 + i * 22) % 60;
+          ctx.globalAlpha = Math.max(0, 1 - rise / 60);
+          const hx = w * (i === 0 ? 0.24 : i === 1 ? 0.74 : 0.79) + Math.sin(t * 3 + i) * 6;
+          const hy = h * 0.16 - rise;
+          ctx.fillText("♥", hx, hy);
+        }
+        ctx.restore();
+      } else if (emo === "excited") {
+        const s1 = 18 + Math.sin(t * 7) * 5;
+        const s2 = 14 + Math.cos(t * 6) * 4;
+        drawSparkle(ctx, w * 0.23, h * 0.12 + Math.sin(t * 5) * 6, s1, "#fde047", t * 2.2);
+        drawSparkle(ctx, w * 0.76, h * 0.11 + Math.cos(t * 5) * 6, s2, "#38bdf8", -t * 2.0);
+        drawSparkle(ctx, w * 0.71, h * 0.06, 10, "#f472b6", t * 2.5);
+      } else if (emo === "smug") {
+        drawSparkle(ctx, w * 0.72, h * 0.11 + Math.sin(t * 3) * 3, 14, "#c4b5fd", t * 0.9);
+      } else if (emo === "sleepy") {
+        ctx.save();
+        ctx.fillStyle = "#94a3b8";
+        ctx.shadowColor = "#64748b";
+        ctx.shadowBlur = 8;
+        ctx.font = "bold 24px sans-serif";
+        for (let i = 0; i < 3; i++) {
+          const rise = (t * 16 + i * 20) % 54;
+          ctx.globalAlpha = Math.max(0, 1 - rise / 54);
+          ctx.fillText(i === 0 ? "z" : "Z", w * (0.71 + i * 0.03), h * 0.14 - rise);
+        }
+        ctx.restore();
+      } else if (emo === "confused") {
+        ctx.save();
+        ctx.fillStyle = "#38bdf8";
+        ctx.shadowColor = "#0ea5e9";
+        ctx.shadowBlur = 12;
+        ctx.font = "900 42px sans-serif";
+        ctx.fillText("?", w * 0.72, h * 0.13 + Math.sin(t * 4) * 5);
+        ctx.restore();
+      }
+
+      // Gift / Acting Pose Overlay Particles (heart_pose, celebrate, dance, clap, wave)
+      const activePose = spriteCtrlRef.current.gesture.getActiveGesture(performance.now());
+      if (activePose === "celebrate") {
+        ctx.save();
+        const colors = ["#f472b6", "#facc15", "#22d3ee", "#a855f7", "#4ade80"];
+        for (let i = 0; i < 14; i++) {
+          const px = w * (0.14 + ((i * 0.055 + Math.sin(t * 2 + i) * 0.04) % 0.72));
+          const py = ((t * 110 + i * 48) % (h * 0.55));
+          ctx.fillStyle = colors[i % colors.length];
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(t * 5 + i);
+          ctx.fillRect(-5, -3, 10, 6);
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (activePose === "heart_pose") {
+        ctx.save();
+        ctx.fillStyle = "#fb7185";
+        ctx.shadowColor = "#f43f5e";
+        ctx.shadowBlur = 14;
+        ctx.font = "bold 28px sans-serif";
+        for (let i = 0; i < 5; i++) {
+          const rise = (t * 45 + i * 24) % 90;
+          ctx.globalAlpha = Math.max(0, 1 - rise / 90);
+          ctx.fillText("❤", w * (0.25 + i * 0.12), h * 0.42 - rise);
+        }
+        ctx.restore();
+      } else if (activePose === "dance") {
+        ctx.save();
+        ctx.fillStyle = "#c084fc";
+        ctx.font = "bold 30px sans-serif";
+        ctx.fillText("♫", w * 0.2, h * 0.16 + Math.sin(t * 6) * 10);
+        ctx.fillText("♪", w * 0.78, h * 0.14 + Math.cos(t * 6) * 10);
+        ctx.restore();
+      } else if (activePose === "wave" || activePose === "clap" || activePose === "peace_sign") {
+        drawSparkle(ctx, w * 0.78, h * 0.32 + Math.sin(t * 8) * 6, 13, "#facc15", t * 3);
       }
     };
 
@@ -930,6 +1025,77 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         }
       }
 
+      // 3d-extra. Keshin2D Procedural Eye/Brow/Mouth Overlays for Extended Expressions
+      if (emo === "shy" || emo === "smug" || emo === "sleepy" || emo === "love" || emo === "excited" || emo === "confused") {
+        const eyeY = rig.h * 0.258;
+        const leftEyeX = rig.w * 0.408;
+        const rightEyeX = rig.w * 0.592;
+        const eyeRx = rig.w * 0.045;
+        const eyeRy = rig.h * 0.03;
+
+        if (emo === "sleepy" || emo === "smug") {
+          const coverRatio = emo === "sleepy" ? 0.72 : 0.42;
+          for (const cx of [leftEyeX, rightEyeX]) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(cx, eyeY, eyeRx, eyeRy, 0, 0, Math.PI * 2);
+            ctx.clip();
+            const lidBottom = eyeY - eyeRy + coverRatio * (eyeRy * 2);
+            ctx.beginPath();
+            ctx.rect(cx - eyeRx, eyeY - eyeRy, eyeRx * 2, lidBottom - (eyeY - eyeRy));
+            ctx.clip();
+            ctx.drawImage(rig.headBlank, 0, 0);
+            ctx.strokeStyle = "#31164d";
+            ctx.lineWidth = 4;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(cx - eyeRx * 0.85, lidBottom - 1);
+            ctx.lineTo(cx + eyeRx * 0.85, lidBottom - 1);
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else if (emo === "love" || emo === "excited") {
+          ctx.save();
+          ctx.fillStyle = emo === "love" ? "#fb7185" : "#fde047";
+          ctx.shadowColor = emo === "love" ? "#f43f5e" : "#facc15";
+          ctx.shadowBlur = 10;
+          ctx.font = "bold 18px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const sym = emo === "love" ? "♥" : "★";
+          ctx.fillText(sym, leftEyeX + anim.eyeLookX * 0.4, eyeY + anim.eyeLookY * 0.4);
+          ctx.fillText(sym, rightEyeX + anim.eyeLookX * 0.4, eyeY + anim.eyeLookY * 0.4);
+          ctx.restore();
+        } else if (emo === "shy") {
+          // Cute angled cheek blush hash marks
+          ctx.save();
+          ctx.strokeStyle = "rgba(244, 114, 182, 0.72)";
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = "round";
+          for (const bx of [rig.w * 0.39, rig.w * 0.585]) {
+            const by = rig.h * 0.298;
+            for (let k = 0; k < 3; k++) {
+              ctx.beginPath();
+              ctx.moveTo(bx + k * 7, by + 5);
+              ctx.lineTo(bx + k * 7 + 4, by - 5);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        } else if (emo === "confused") {
+          // Asymmetric raised brow cue
+          ctx.save();
+          ctx.strokeStyle = "#31164d";
+          ctx.lineWidth = 3.6;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(leftEyeX - eyeRx * 0.7, eyeY - eyeRy * 1.45);
+          ctx.quadraticCurveTo(leftEyeX, eyeY - eyeRy * 1.85, leftEyeX + eyeRx * 0.7, eyeY - eyeRy * 1.45);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
       // 3e. Natural Blink (using headBlank skin + clean curved lash UNDERNEATH bangsFront!)
       if (anim.blink > 0.05 && emo !== "laugh") {
         const eyeY = rig.h * 0.258;
@@ -1009,7 +1175,9 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: `radial-gradient(circle at 50% 48%, ${aura}30 0%, #0b0714 70%)`,
+        background: transparentBackground
+          ? "transparent"
+          : `radial-gradient(circle at 50% 48%, ${aura}30 0%, #0b0714 70%)`,
         position: "relative",
         overflow: "hidden",
         userSelect: "none"

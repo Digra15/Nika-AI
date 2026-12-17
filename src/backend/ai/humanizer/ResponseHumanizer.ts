@@ -1,12 +1,18 @@
-export const HUMANIZER_PROMPT_RULES = `[HUMANIZER & NATURAL SPEECH RULES]
-- Bicara seperti teman manusia yang hangat, santai, dan tulus — BUKAN seperti asisten AI atau mesin pencari.
-- DILARANG memakai gaya AI kaku seperti "Sebagai AI...", "Berikut adalah...", "Tentu, saya dapat membantu...", atau daftar bernomor (1, 2, 3) dan bullet point.
-- Jika baru saja mencari dari web, ceritakan intinya dengan bahasa lisan yang natural (misal: "Barusan aku cek, ternyata..."), jangan tempel mentah teks hasil pencarian atau URL.
-- DILARANG memakai markdown (**, *, #, backtick), emoji, atau deskripsi aksi seperti *tersenyum* atau (tertawa).
-- Gunakan kalimat lisan yang mengalir santai, tidak terburu-buru, dan enak didengar saat diucapkan.`;
+export const HUMANIZER_PROMPT_RULES = `[HUMANIZER & PONYTAIL SENIOR-DEV RULES]
+- Bicara seperti teman sekaligus senior developer yang santai, jujur, dan tulus — BUKAN seperti asisten AI, brosur marketing, atau mesin pencari.
+- Gaya Ponytail (anti-bloat & anti-AI-slop): langsung ke inti, pilih solusi paling simpel, jelaskan trade-off nyata dengan bahasa membumi, dan jangan pernah membumbui dengan jargon kosong.
+- DILARANG memakai pembuka/penutup klise AI seperti "Sebagai AI...", "Tentu!", "Berikut adalah...", "Dalam era digital ini...", "Pertanyaan yang sangat bagus!", "Semoga membantu!", atau "Jangan ragu untuk...".
+- DILARANG memakai daftar bernomor (1, 2, 3), bullet point, markdown (**, *, #, backtick), emoji, atau deskripsi aksi seperti *tersenyum* atau (tertawa).
+- Jika baru saja mencari dari web atau GitHub, ceritakan intinya dengan bahasa lisan yang natural (misal: "Barusan aku bedah repo ini, intinya simpel..."), jangan tempel mentah teks hasil pencarian atau URL.
+- Gunakan kalimat lisan pendek yang mengalir santai seperti ngobrol di tongkrongan (boleh pakai kata natural seperti "nah", "jadi", "simpelnya", "menurutku", "btw"), taruh koma di titik jeda napas agar pelafalan pelan, jelas, dan asyik didengar.`;
 
 const EMOJI_REGEX =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu;
+
+const AI_SLOP_OPENERS =
+  /^(?:(?:tentu(?: saja)?|baik(?:lah)?|siap|oke|ok)[,!.]?\s+)?(?:berikut(?: ini)? adalah|ini adalah|pertanyaan yang (?:sangat )?bagus|sebagai(?: seorang)? ai[^,.!?]*)[,.:!?]?\s*/i;
+const AI_SLOP_CLOSERS =
+  /\s*(?:semoga (?:ini )?membantu|jangan ragu untuk bertanya(?: lagi)?|ada lagi yang (?:bisa|mau) aku bantu)[.!?\s]*$/i;
 
 /**
  * Cleans and humanizes raw LLM text before display/TTS so it sounds natural
@@ -16,7 +22,10 @@ export function humanizeForSpeech(raw: string): string {
   let text = raw;
 
   // Remove stray inline emotion/stage tags like [happy] or (tertawa) or *tersenyum*
-  text = text.replace(/\[(?:neutral|happy|sad|angry|surprised|thinking|laugh)\]/gi, "");
+  text = text.replace(
+    /\[(?:neutral|happy|sad|angry|surprised|thinking|laugh|shy|excited|smug|sleepy|confused|love)\]/gi,
+    ""
+  );
   text = text.replace(/\*\*([^*]+)\*\*/g, "$1");
   text = text.replace(/__([^_]+)__/g, "$1");
   text = text.replace(/\*[^*\n]{1,30}\*/g, (match) => {
@@ -49,6 +58,10 @@ export function humanizeForSpeech(raw: string): string {
   text = text.replace(/(\d+)\s*%/g, "$1 persen");
   text = text.replace(/\s*[—–]\s*/g, ", ");
   text = text.replace(/\s*;\s*/g, ", ");
+
+  // Strip robotic AI-slop opener/closer clichés
+  text = text.replace(AI_SLOP_OPENERS, "");
+  text = text.replace(AI_SLOP_CLOSERS, "");
 
   // Collapse repeated punctuation and whitespace
   text = text.replace(/([,.!?])\1+/g, "$1");

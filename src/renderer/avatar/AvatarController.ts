@@ -9,7 +9,17 @@ export type AvatarGestureType =
   | "thinking_pose"
   | "bow"
   | "browsing_holo"
-  | "look_camera";
+  | "look_camera"
+  | "wave"
+  | "heart_pose"
+  | "celebrate"
+  | "salute"
+  | "shy_fidget"
+  | "dance"
+  | "shock_jump"
+  | "clap"
+  | "peace_sign"
+  | "dramatic_gasp";
 
 export interface AvatarFrameTargets {
   bodyY: number;
@@ -62,13 +72,17 @@ export class LipSyncController {
 /** 2. ExpressionManager — resolves active expression layer, blink rules, and cheek blush */
 export class ExpressionManager {
   resolveBlushIntensity(emotion: EmotionType, mood?: MoodType): number {
-    if (emotion === "laugh" || emotion === "happy" || mood === "affectionate") return 0.55;
+    if (emotion === "shy" || emotion === "love") return 0.92;
+    if (emotion === "laugh" || emotion === "happy" || emotion === "excited" || mood === "affectionate") {
+      return 0.65;
+    }
+    if (emotion === "smug") return 0.35;
     if (emotion === "surprised") return 0.35;
     return 0.1;
   }
 
   shouldBlink(emotion: EmotionType): boolean {
-    return emotion !== "laugh";
+    return emotion !== "laugh" && emotion !== "sleepy";
   }
 }
 
@@ -159,6 +173,86 @@ export class GestureController {
           leftArmRot: 0.05,
           rightArmRot: -0.05
         };
+      case "wave":
+        return {
+          headY: -3 + Math.sin(t * 4) * 2,
+          headRot: 0.07 + Math.sin(t * 4) * 0.03,
+          bodyY: -2,
+          leftArmRot: 0.04,
+          rightArmRot: 0.34 + Math.sin(t * 11) * 0.18
+        };
+      case "heart_pose":
+        return {
+          headY: -2,
+          headRot: 0.06,
+          bodyY: Math.sin(t * 4) * -3,
+          leftArmRot: -0.26 + Math.sin(t * 5) * 0.03,
+          rightArmRot: 0.26 - Math.sin(t * 5) * 0.03
+        };
+      case "celebrate":
+        return {
+          headY: Math.abs(Math.sin(t * 8)) * -10,
+          headRot: Math.sin(t * 8) * 0.07,
+          bodyY: Math.abs(Math.sin(t * 8)) * -9,
+          leftArmRot: -0.32 + Math.sin(t * 12) * 0.12,
+          rightArmRot: 0.32 - Math.sin(t * 12) * 0.12
+        };
+      case "salute":
+        return {
+          headY: -4,
+          headRot: -0.03,
+          bodyY: -3,
+          leftArmRot: 0.02,
+          rightArmRot: 0.36
+        };
+      case "shy_fidget":
+        return {
+          headY: 5 + Math.sin(t * 6) * 1.5,
+          headRot: 0.1 + Math.sin(t * 5) * 0.035,
+          bodyY: 2,
+          leftArmRot: 0.12 + Math.sin(t * 7) * 0.04,
+          rightArmRot: -0.12 - Math.sin(t * 7) * 0.04
+        };
+      case "dance":
+        return {
+          headY: Math.abs(Math.sin(t * 6)) * -6,
+          headRot: Math.sin(t * 6) * 0.09,
+          bodyY: Math.abs(Math.sin(t * 6)) * -6,
+          leftArmRot: -0.2 + Math.sin(t * 6) * 0.22,
+          rightArmRot: 0.2 + Math.sin(t * 6) * 0.22
+        };
+      case "shock_jump":
+        return {
+          headY: -12,
+          headRot: -0.08 + Math.sin(t * 24) * 0.03,
+          bodyY: -10,
+          leftArmRot: -0.25,
+          rightArmRot: 0.25
+        };
+      case "clap":
+        return {
+          headY: -2 + Math.sin(t * 10) * 1.5,
+          headRot: Math.sin(t * 5) * 0.03,
+          bodyY: -2,
+          leftArmRot: -0.22 + Math.abs(Math.sin(t * 12)) * 0.14,
+          rightArmRot: 0.22 - Math.abs(Math.sin(t * 12)) * 0.14
+        };
+      case "peace_sign":
+        return {
+          headY: -4,
+          headRot: -0.09,
+          bodyY: -3,
+          leftArmRot: -0.06,
+          rightArmRot: 0.3
+        };
+      case "dramatic_gasp":
+        return {
+          headY: -7,
+          headRot: 0.05,
+          bodyY: -4,
+          leftArmRot: 0.18,
+          rightArmRot: -0.18
+        };
       default:
         return { headY: 0, headRot: 0, bodyY: 0, leftArmRot: 0, rightArmRot: 0 };
     }
@@ -230,6 +324,22 @@ export class EmotionAnimationController {
       bodyY += Math.abs(Math.sin(t * 3.2)) * -4;
       headY += Math.abs(Math.sin(t * 3.2)) * -5;
       headRot += Math.sin(t * 3.2) * 0.03;
+    } else if (emotion === "excited" || emotion === "love") {
+      bodyY += Math.abs(Math.sin(t * 4.5)) * -6;
+      headY += Math.abs(Math.sin(t * 4.5)) * -6;
+      headRot += Math.sin(t * 4.5) * 0.045;
+    } else if (emotion === "shy") {
+      headY += 4;
+      headRot += 0.085;
+    } else if (emotion === "smug") {
+      headY += -2;
+      headRot += -0.06;
+    } else if (emotion === "sleepy") {
+      headY += 9 + Math.sin(t * 1.2) * 2.5;
+      headRot += -0.05 + Math.sin(t * 0.9) * 0.02;
+    } else if (emotion === "confused") {
+      headY += -2;
+      headRot += 0.11;
     } else if (emotion === "sad") {
       headY += 8;
       headRot += -0.035;
@@ -296,4 +406,31 @@ export class SpriteController {
   readonly expression = new ExpressionManager();
   readonly emotionAnim = new EmotionAnimationController();
   readonly gesture = new GestureController();
+}
+
+/** Maps live gift names / counts or social events to expressive acting poses & emotions */
+export function resolveGiftPoseAndEmotion(
+  giftName = "",
+  giftCount = 1
+): { gesture: AvatarGestureType; emotion: EmotionType; durationMs: number } {
+  const lower = giftName.toLowerCase();
+  if (/rose|mawar|flower|bunga|heart|love|hati|kiss/.test(lower)) {
+    return { gesture: "heart_pose", emotion: "love", durationMs: 2800 };
+  }
+  if (/galaxy|universe|lion|singa|rocket|roket|castle|yacht|dragon|crown|mahkota/.test(lower) || giftCount >= 10) {
+    return { gesture: "celebrate", emotion: "excited", durationMs: 3600 };
+  }
+  if (/gg|clap|applause|trophy|piala|star|bintang/.test(lower)) {
+    return { gesture: "clap", emotion: "happy", durationMs: 2400 };
+  }
+  if (/music|mic|dj|dance|party|disco/.test(lower)) {
+    return { gesture: "dance", emotion: "laugh", durationMs: 3200 };
+  }
+  if (/coffee|kopi|tea|teh|cake|kue|ice|donat|candy/.test(lower)) {
+    return { gesture: "shy_fidget", emotion: "shy", durationMs: 2500 };
+  }
+  if (giftCount >= 3) {
+    return { gesture: "cheer", emotion: "excited", durationMs: 2600 };
+  }
+  return { gesture: "bow", emotion: "happy", durationMs: 2200 };
 }

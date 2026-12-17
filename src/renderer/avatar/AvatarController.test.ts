@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SpriteController } from "./AvatarController.js";
+import { resolveGiftPoseAndEmotion, SpriteController } from "./AvatarController.js";
 
 describe("AvatarController (5 avatar skills)", () => {
   it("computes lip-sync stages from audio metrics", () => {
@@ -49,5 +49,33 @@ describe("AvatarController (5 avatar skills)", () => {
     });
     expect(targets.eyeLookX).toBeGreaterThan(3);
     expect(targets.browY).toBeLessThan(0);
+  });
+
+  it("supports extended expressions and gift-triggered acting poses", () => {
+    const ctrl = new SpriteController();
+    expect(ctrl.expression.resolveBlushIntensity("shy")).toBeGreaterThan(0.8);
+    expect(ctrl.expression.shouldBlink("sleepy")).toBe(false);
+
+    ctrl.gesture.trigger("celebrate", 2500);
+    const celebrateTargets = ctrl.emotionAnim.computeTargets({
+      t: 0.5,
+      emotion: "excited",
+      avatarState: "idle",
+      pointer: { x: 0, y: 0 },
+      mouth: { volume: 0, aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 },
+      lipSync: ctrl.lipSync,
+      expression: ctrl.expression,
+      gesture: ctrl.gesture,
+      nowMs: performance.now()
+    });
+    expect(Math.abs(celebrateTargets.rightArmRot)).toBeGreaterThan(0.1);
+    expect(resolveGiftPoseAndEmotion("Rose", 1)).toMatchObject({
+      gesture: "heart_pose",
+      emotion: "love"
+    });
+    expect(resolveGiftPoseAndEmotion("Galaxy", 1)).toMatchObject({
+      gesture: "celebrate",
+      emotion: "excited"
+    });
   });
 });
