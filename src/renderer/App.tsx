@@ -11,6 +11,7 @@ import {
   Shrink,
   Send,
   Settings,
+  Sparkles,
   Square,
   Trash2,
   Upload,
@@ -83,6 +84,7 @@ export default function App() {
   });
   const [avatarBase64, setAvatarBase64] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showStageDemo, setShowStageDemo] = useState(false);
   const [petMode, setPetMode] = useState(false);
   const [petChatOpen, setPetChatOpen] = useState(false);
   const [pttActive, setPttActive] = useState(false);
@@ -913,7 +915,139 @@ export default function App() {
               <Monitor size={14} />
               {liveScreenActive ? "Screen Live" : "Screen"}
             </button>
+
+            <button
+              className={`nika-btn ${showStageDemo ? "active" : ""}`}
+              onClick={() => setShowStageDemo((v) => !v)}
+              title="Panel Demo Ekspresi, Pose & Gift Langsung di Layar"
+            >
+              <Sparkles size={14} />
+              Demo
+            </button>
           </div>
+
+          {showStageDemo && (
+            <div
+              style={{
+                position: "absolute",
+                top: 14,
+                right: 14,
+                width: 240,
+                maxHeight: "74%",
+                overflowY: "auto",
+                background: "rgba(15, 10, 28, 0.84)",
+                backdropFilter: "blur(10px)",
+                border: "1px solid rgba(168, 85, 247, 0.45)",
+                borderRadius: 12,
+                padding: 10,
+                zIndex: 24,
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+                boxShadow: "0 10px 28px rgba(0,0,0,0.5)"
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: "#e9d5ff" }}>
+                  Stage Demo (Live)
+                </span>
+                <button
+                  type="button"
+                  className="nika-btn"
+                  style={{ fontSize: 10.5, padding: "2px 7px" }}
+                  onClick={() => {
+                    setEmotion("neutral");
+                    setGestureSignal({ type: "none", seq: Date.now() });
+                  }}
+                >
+                  Reset
+                </button>
+              </div>
+              <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Gift Trigger:</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                {[
+                  { label: "Rose", giftName: "Rose" },
+                  { label: "Galaxy", giftName: "Galaxy" },
+                  { label: "Music", giftName: "Music" },
+                  { label: "Coffee", giftName: "Coffee" },
+                  { label: "GG", giftName: "GG" }
+                ].map((g) => (
+                  <button
+                    key={g.label}
+                    type="button"
+                    className="nika-btn active"
+                    style={{ fontSize: 10.5, padding: "3px 7px" }}
+                    onClick={() => {
+                      const r = resolveGiftPoseAndEmotion(g.giftName, 1);
+                      setEmotion(r.emotion);
+                      setGestureSignal({ type: r.gesture, seq: Date.now() });
+                    }}
+                  >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Pose Acting:</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                {(
+                  [
+                    "browsing_holo",
+                    "wave",
+                    "heart_pose",
+                    "celebrate",
+                    "dance",
+                    "clap",
+                    "peace_sign",
+                    "salute",
+                    "shy_fidget",
+                    "shock_jump",
+                    "dramatic_gasp",
+                    "bow"
+                  ] as AvatarGestureType[]
+                ).map((pose) => (
+                  <button
+                    key={pose}
+                    type="button"
+                    className="nika-btn"
+                    style={{ fontSize: 10.5, padding: "3px 7px" }}
+                    onClick={() => setGestureSignal({ type: pose, seq: Date.now() })}
+                  >
+                    {pose}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Ekspresi:</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                {(
+                  [
+                    "neutral",
+                    "happy",
+                    "laugh",
+                    "excited",
+                    "love",
+                    "shy",
+                    "smug",
+                    "thinking",
+                    "surprised",
+                    "confused",
+                    "sleepy",
+                    "sad",
+                    "angry"
+                  ] as EmotionType[]
+                ).map((emo) => (
+                  <button
+                    key={emo}
+                    type="button"
+                    className={`nika-btn ${emotion === emo ? "active" : ""}`}
+                    style={{ fontSize: 10.5, padding: "3px 7px" }}
+                    onClick={() => setEmotion(emo)}
+                  >
+                    {emo}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {cameraError && (
             <div

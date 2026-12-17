@@ -159,11 +159,11 @@ export class GestureController {
         };
       case "browsing_holo":
         return {
-          headY: 5,
-          headRot: -0.04 + Math.sin(t * 2.4) * 0.015,
-          bodyY: 2,
-          leftArmRot: -0.24 + Math.sin(t * 10) * 0.04,
-          rightArmRot: 0.24 - Math.cos(t * 10) * 0.04
+          headY: 4 + Math.sin(t * 2.4) * 1.2,
+          headRot: -0.03 + Math.sin(t * 2.0) * 0.015,
+          bodyY: 1.5,
+          leftArmRot: 0.02 + Math.sin(t * 8) * 0.015,
+          rightArmRot: -0.02 - Math.cos(t * 8) * 0.015
         };
       case "look_camera":
         return {

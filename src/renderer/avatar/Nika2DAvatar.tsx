@@ -1,7 +1,20 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { AvatarActivityState, EmotionType, MoodType } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import { SpriteController, type AvatarGestureType } from "./AvatarController";
+
+// Auto-discover pose video loops placed in src/renderer/assets/avatar/loops/<pose>.mp4|.webm
+const POSE_VIDEO_MODULES = import.meta.glob("../assets/avatar/loops/*.{mp4,webm}", {
+  eager: true,
+  import: "default"
+}) as Record<string, string>;
+
+const POSE_VIDEO_LOOPS: Record<string, string> = {};
+for (const [modPath, url] of Object.entries(POSE_VIDEO_MODULES)) {
+  const file = modPath.split("/").pop() ?? "";
+  const key = file.replace(/\.(mp4|webm)$/i, "").toLowerCase();
+  if (key && url) POSE_VIDEO_LOOPS[key] = url;
+}
 import armsImg from "../assets/avatar/arms.jpg";
 import angryImg from "../assets/avatar/angry.jpg";
 import backHairImg from "../assets/avatar/back_hair.jpg";
@@ -354,14 +367,35 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
   const spriteCtrlRef = useRef(new SpriteController());
+  const [activeLoopVideoUrl, setActiveLoopVideoUrl] = useState<string | null>(null);
   const stateRef = useRef({ avatarState, emotion, mood, activeTool, cameraActive });
   stateRef.current = { avatarState, emotion, mood, activeTool, cameraActive };
 
   useEffect(() => {
     if (gestureSignal && gestureSignal.type !== "none") {
-      spriteCtrlRef.current.gesture.trigger(gestureSignal.type);
+      spriteCtrlRef.current.gesture.trigger(
+        gestureSignal.type,
+        gestureSignal.type === "browsing_holo" ? 3600 : 2200
+      );
+      const loopUrl = POSE_VIDEO_LOOPS[gestureSignal.type.toLowerCase()] ?? null;
+      if (loopUrl) {
+        setActiveLoopVideoUrl(loopUrl);
+        const timer = window.setTimeout(() => setActiveLoopVideoUrl(null), 3200);
+        return () => window.clearTimeout(timer);
+      }
     }
+    setActiveLoopVideoUrl(null);
+    return undefined;
   }, [gestureSignal]);
+
+  useEffect(() => {
+    if (isBrowsingTool(activeTool)) {
+      const loopUrl = POSE_VIDEO_LOOPS["browsing_holo"] ?? null;
+      setActiveLoopVideoUrl(loopUrl);
+    } else if (!gestureSignal || gestureSignal.type === "none") {
+      setActiveLoopVideoUrl(null);
+    }
+  }, [activeTool, gestureSignal]);
 
   useEffect(() => {
     if (cameraActive || activeTool === "camera_see") {
@@ -1147,9 +1181,12 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       ctx.restore();
 
-      // 4. Hologram Computer Screen when browsing / researching
+      // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)
+      const curPose = ctrl.gesture.getActiveGesture(now);
       if (isBrowsingTool(curTool) && curTool) {
         drawHologramScreen(ctx, rig.w, rig.h, anim.t, curTool);
+      } else if (curPose === "browsing_holo") {
+        drawHologramScreen(ctx, rig.w, rig.h, anim.t, "web_browse");
       }
 
       // 5. Camera-looking HUD indicator when webcam is active or camera_see runs
@@ -1183,15 +1220,33 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         userSelect: "none"
       }}
     >
-      <canvas
-        ref={canvasRef}
-        style={{
-          maxHeight: "96%",
-          maxWidth: "96%",
-          objectFit: "contain",
-          filter: `drop-shadow(0 0 26px ${aura}55)`
-        }}
-      />
+      {activeLoopVideoUrl ? (
+        <video
+          key={activeLoopVideoUrl}
+          src={activeLoopVideoUrl}
+          autoPlay
+          loop
+          muted
+          playsInline
+          style={{
+            maxHeight: "96%",
+            maxWidth: "96%",
+            objectFit: "contain",
+            borderRadius: 16,
+            filter: `drop-shadow(0 0 26px ${aura}55)`
+          }}
+        />
+      ) : (
+        <canvas
+          ref={canvasRef}
+          style={{
+            maxHeight: "96%",
+            maxWidth: "96%",
+            objectFit: "contain",
+            filter: `drop-shadow(0 0 26px ${aura}55)`
+          }}
+        />
+      )}
     </div>
   );
 };
