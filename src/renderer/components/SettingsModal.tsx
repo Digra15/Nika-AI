@@ -13,10 +13,12 @@ import { PERSONA_PRESETS } from "../../shared/personaPresets";
 import type {
   AIModelInfo,
   AppSettings,
+  EmotionType,
   MemoryItem,
   NikaMindState,
   PersonaPresetId
 } from "../../shared/types/index";
+import type { AvatarGestureType } from "../avatar/AvatarController";
 
 import type {
   TikTokLiveDemoResult,
@@ -37,6 +39,12 @@ interface SettingsModalProps {
   }>;
   onMindChange?: (mind: NikaMindState) => void;
   onRunLivePrompt?: (prompt: string) => void;
+  onPreviewAvatar?: (opts: {
+    emotion?: EmotionType;
+    gesture?: AvatarGestureType;
+    giftName?: string;
+    giftCount?: number;
+  }) => void;
 }
 
 const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
@@ -55,7 +63,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onLiveUpdate,
   onTestAndLoadModels,
   onMindChange,
-  onRunLivePrompt
+  onRunLivePrompt,
+  onPreviewAvatar
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>("ai");
   const [draft, setDraft] = useState<AppSettings>(() => structuredClone(settings));
@@ -940,6 +949,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 .join("\n");
                               onRunLivePrompt(combined);
                             }
+                            if (res.ordered[0]?.type === "gift") {
+                              onPreviewAvatar?.({
+                                giftName: res.ordered[0].giftName,
+                                giftCount: res.ordered[0].giftCount
+                              });
+                            }
                           })
                           .catch((err) =>
                             setLiveError(err instanceof Error ? err.message : String(err))
@@ -1003,6 +1018,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {(liveError || liveStatus?.lastError) && (
                     <div style={{ fontSize: 12, color: "#fda4af" }}>
                       {liveError || liveStatus?.lastError}
+                    </div>
+                  )}
+
+                  {onPreviewAvatar && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 4 }}>
+                      <span style={{ fontSize: 11.5, color: "#94a3b8", width: "100%" }}>
+                        Trigger Demo Pose Gift:
+                      </span>
+                      {[
+                        { label: "Rose", giftName: "Rose", giftCount: 1 },
+                        { label: "Galaxy", giftName: "Galaxy", giftCount: 1 },
+                        { label: "Music DJ", giftName: "Music", giftCount: 1 },
+                        { label: "Coffee", giftName: "Coffee", giftCount: 1 },
+                        { label: "GG Clap", giftName: "GG", giftCount: 1 }
+                      ].map((g) => (
+                        <button
+                          key={g.label}
+                          type="button"
+                          className="nika-btn"
+                          style={{ fontSize: 11.5, padding: "4px 9px" }}
+                          onClick={() =>
+                            onPreviewAvatar({ giftName: g.giftName, giftCount: g.giftCount })
+                          }
+                        >
+                          {g.label}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1140,6 +1182,82 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="webrtc">Browser WebRTC (getUserMedia)</option>
                   </select>
                 </label>
+
+                {onPreviewAvatar && (
+                  <div
+                    className="nika-card"
+                    style={{
+                      gridColumn: "1 / -1",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10
+                    }}
+                  >
+                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>
+                      Demo Ekspresi & Pose Acting (Keshin2D)
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {(
+                        [
+                          "neutral",
+                          "happy",
+                          "laugh",
+                          "excited",
+                          "love",
+                          "shy",
+                          "smug",
+                          "thinking",
+                          "surprised",
+                          "confused",
+                          "sleepy",
+                          "sad",
+                          "angry"
+                        ] as EmotionType[]
+                      ).map((emo) => (
+                        <button
+                          key={emo}
+                          type="button"
+                          className="nika-btn"
+                          style={{ fontSize: 11.5, padding: "4px 8px" }}
+                          onClick={() => onPreviewAvatar({ emotion: emo })}
+                        >
+                          {emo}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {(
+                        [
+                          "wave",
+                          "heart_pose",
+                          "celebrate",
+                          "dance",
+                          "clap",
+                          "peace_sign",
+                          "salute",
+                          "shy_fidget",
+                          "shock_jump",
+                          "dramatic_gasp",
+                          "nod",
+                          "tilt",
+                          "cheer",
+                          "thinking_pose",
+                          "bow"
+                        ] as AvatarGestureType[]
+                      ).map((pose) => (
+                        <button
+                          key={pose}
+                          type="button"
+                          className="nika-btn active"
+                          style={{ fontSize: 11.5, padding: "4px 8px" }}
+                          onClick={() => onPreviewAvatar({ gesture: pose })}
+                        >
+                          {pose}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

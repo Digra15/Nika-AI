@@ -1059,6 +1059,16 @@ export default function App() {
             setShowSettings(false);
             void sendPromptToNika(prompt);
           }}
+          onPreviewAvatar={(opts) => {
+            if (opts.giftName) {
+              const reaction = resolveGiftPoseAndEmotion(opts.giftName, opts.giftCount ?? 1);
+              setEmotion(reaction.emotion);
+              setGestureSignal({ type: reaction.gesture, seq: Date.now() });
+              return;
+            }
+            if (opts.emotion) setEmotion(opts.emotion);
+            if (opts.gesture) setGestureSignal({ type: opts.gesture, seq: Date.now() });
+          }}
         />
       )}
 
