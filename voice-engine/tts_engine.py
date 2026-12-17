@@ -609,8 +609,15 @@ class VoiceStudioAdapter(TTSAdapter):
         self.model = os.environ.get("NIKA_VOICESTUDIO_MODEL", "omnivoice")
         self.default_voice = os.environ.get("NIKA_VOICESTUDIO_VOICE", "nika")
         self.api_key = os.environ.get("NIKA_VOICESTUDIO_API_KEY", "")
+        self.seed = int(os.environ.get("NIKA_VOICESTUDIO_SEED", "42"))
         self._health_checked_at = 0.0
         self._healthy = False
+
+    def _resolve_voice(self, voice: str) -> str:
+        # Ignore Piper/Kokoro voice IDs passed by NIKA settings when routing to VoiceStudio
+        if not voice or voice.startswith(("id_ID-", "en_US-", "af_", "bf_", "am_")):
+            return self.default_voice
+        return voice
 
     def is_available(self) -> bool:
         import time
@@ -628,17 +635,26 @@ class VoiceStudioAdapter(TTSAdapter):
             self._healthy = False
         return self._healthy
 
-    def _request_audio(self, text: str, voice: str, speed: float, response_format: str) -> bytes:
+    def _request_audio(
+        self,
+        text: str,
+        voice: str,
+        speed: float,
+        response_format: str,
+        language: Optional[str] = None,
+    ) -> bytes:
         import json
         import urllib.request
 
         payload = json.dumps(
             {
                 "model": self.model,
-                "voice": voice or self.default_voice,
+                "voice": self._resolve_voice(voice),
                 "input": text,
                 "speed": max(0.6, min(1.6, speed)),
                 "response_format": response_format,
+                "seed": self.seed,
+                **({"language": language} if language in ("id", "en") else {}),
             }
         ).encode("utf-8")
         headers = {"Content-Type": "application/json"}
@@ -653,11 +669,13 @@ class VoiceStudioAdapter(TTSAdapter):
         with urllib.request.urlopen(req, timeout=30.0) as resp:
             return resp.read()
 
-    def synthesize_wav(self, text: str, voice: str = "", speed: float = 1.0) -> bytes:
-        return self._request_audio(text, voice or self.default_voice, speed, "wav")
+    def synthesize_wav(
+        self, text: str, voice: str = "", speed: float = 1.0, language: Optional[str] = None
+    ) -> bytes:
+        return self._request_audio(text, voice, speed, "wav", language=language)
 
     def synthesize_pcm_stream(
-        self, text: str, voice: str = "", speed: float = 1.0
+        self, text: str, voice: str = "", speed: float = 1.0, language: Optional[str] = None
     ) -> tuple[int, Iterator[bytes]]:
         import json
         import urllib.request
@@ -665,11 +683,13 @@ class VoiceStudioAdapter(TTSAdapter):
         payload = json.dumps(
             {
                 "model": self.model,
-                "voice": voice or self.default_voice,
+                "voice": self._resolve_voice(voice),
                 "input": text,
                 "speed": max(0.6, min(1.6, speed)),
                 "response_format": "pcm",
                 "stream_format": "audio",
+                "seed": self.seed,
+                **({"language": language} if language in ("id", "en") else {}),
             }
         ).encode("utf-8")
         headers = {"Content-Type": "application/json"}
@@ -735,7 +755,7 @@ class TTSManager:
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
         if engine == "voicestudio":
-            return self.voicestudio.synthesize_wav(text, voice_id, speed), "voicestudio"
+            return self.voicestudio.synthesize_wav(text, "", speed, language=lang), "voicestudio"
 
         if engine == "edge" and self.edge.is_available():
             edge_voice = "id-ID-GadisNeural" if lang == "id" else "en-US-AriaNeural"
@@ -751,10 +771,10 @@ class TTSManager:
             chosen_voice = voice_id if lang == "id" else "en_US-lessac-medium"
             return self.piper.synthesize_wav(text, chosen_voice, speed), "piper"
 
-        # Auto routing: VoiceStudio headless (if running on :3900) -> Pocket Nika Clone -> Piper
-        if lang == "id" and self.voicestudio.is_available():
+        # Auto routing: VoiceStudio headless (if running on :3900) -> Pocket Nika Clone -> Piper -> Kokoro
+        if self.voicestudio.is_available():
             try:
-                return self.voicestudio.synthesize_wav(text, "", speed), "voicestudio"
+                return self.voicestudio.synthesize_wav(text, "", speed, language=lang), "voicestudio"
             except Exception:
                 pass
 
@@ -788,7 +808,7 @@ class TTSManager:
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
         if engine == "voicestudio":
-            sr, gen = self.voicestudio.synthesize_pcm_stream(text, voice_id, speed)
+            sr, gen = self.voicestudio.synthesize_pcm_stream(text, "", speed, language=lang)
             return sr, "voicestudio", gen
 
         if engine == "edge" and self.edge.is_available():
@@ -809,9 +829,9 @@ class TTSManager:
             sr, gen = self.piper.synthesize_pcm_stream(text, chosen_voice, speed)
             return sr, "piper", gen
 
-        if lang == "id" and self.voicestudio.is_available():
+        if self.voicestudio.is_available():
             try:
-                sr, gen = self.voicestudio.synthesize_pcm_stream(text, "", speed)
+                sr, gen = self.voicestudio.synthesize_pcm_stream(text, "", speed, language=lang)
                 return sr, "voicestudio", gen
             except Exception:
                 pass
