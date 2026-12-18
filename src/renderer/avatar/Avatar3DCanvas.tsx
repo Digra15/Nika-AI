@@ -188,13 +188,17 @@ function VRMModel({
 
         if (wireframeHolo) {
           const isBustMesh = (name: string): boolean => {
-            if (/bottom|skirt|pant|shoe|sock|leg/i.test(name)) {
+            if (/bottom|skirt|pant|shoe|sock|leg|arm|hand|sleeve|glove/i.test(name)) {
               return false;
             }
             return true;
           };
 
-          const chestClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.14);
+          const bustClipPlanes = [
+            new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.14),
+            new THREE.Plane(new THREE.Vector3(1, 0, 0), 0.18),
+            new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.18)
+          ];
 
           const wireOverlayMat = new THREE.MeshBasicMaterial({
             color: 0xf472b6,
@@ -205,7 +209,7 @@ function VRMModel({
             polygonOffsetFactor: -1,
             polygonOffsetUnits: -1,
             toneMapped: false,
-            clippingPlanes: [chestClipPlane]
+            clippingPlanes: bustClipPlanes
           });
           wireMaterialsRef.current.push(wireOverlayMat);
 
@@ -220,7 +224,7 @@ function VRMModel({
               const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
               for (const m of mats) {
                 if (m) {
-                  m.clippingPlanes = [chestClipPlane];
+                  m.clippingPlanes = bustClipPlanes;
                   if ("clipping" in m) {
                     (m as THREE.ShaderMaterial).clipping = true;
                   }
@@ -364,10 +368,10 @@ function VRMModel({
       spine.rotation.x = Math.sin(t * 1.5) * 0.015;
     }
     if (leftUpperArm) {
-      leftUpperArm.rotation.z = -1.18 + Math.sin(t * 1.2) * 0.015;
+      leftUpperArm.rotation.z = 1.32;
     }
     if (rightUpperArm) {
-      rightUpperArm.rotation.z = 1.18 - Math.sin(t * 1.2) * 0.015;
+      rightUpperArm.rotation.z = -1.32;
     }
 
     if (vrm.lookAt) {
