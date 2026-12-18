@@ -140,6 +140,19 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
         if (!res.ok) {
           const errBody = await res.text();
+          if (
+            res.status === 400 &&
+            errBody.includes("Expected a JSON object") &&
+            attempt < maxRetries
+          ) {
+            // Strip optional reasoning_effort if rejected by upstream and let 9Router rotate credential
+            delete payload.reasoning_effort;
+            this.logger.warn(
+              `Upstream 400 "Expected a JSON object" on attempt ${attempt + 1}; retrying cleanly`
+            );
+            await sleep(300);
+            continue;
+          }
           if (RETRYABLE_STATUS_CODES.has(res.status) && attempt < maxRetries) {
             const delayMs = 500 * Math.pow(2, attempt);
             this.logger.warn(
