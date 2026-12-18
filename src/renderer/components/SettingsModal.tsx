@@ -660,26 +660,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </select>
                   </label>
                   <label className="nika-field">
-                    Virtual Cable Output (Stream / TikTok Studio)
-                    <select
-                      className="nika-select"
-                      value={draft.voice.virtualCableDeviceId || ""}
-                      onChange={(e) =>
-                        applyInstant({
-                          ...draft,
-                          voice: { ...draft.voice, virtualCableDeviceId: e.target.value }
-                        })
-                      }
-                    >
-                      <option value="">Nonaktif (Hanya Speaker Utama)</option>
-                      {audioOutputs.map((d) => (
-                        <option key={d.deviceId} value={d.deviceId}>
-                          {d.label || `Output ${d.deviceId.slice(0, 6)}`}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="nika-field">
                     Wake Word
                     <input
                       className="nika-input"
@@ -1289,21 +1269,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     )}
                     <label className="nika-field" style={{ marginTop: 4 }}>
-                      Audio Virtual Cable Output (Suara Nika ke TikTok Studio)
+                      Output Suara Nika (Pilih Speaker atau CABLE Input)
                       <select
                         className="nika-select"
-                        value={draft.voice.virtualCableDeviceId || ""}
+                        value={draft.voice.outputDeviceId || "default"}
                         onChange={(e) =>
                           applyInstant({
                             ...draft,
-                            voice: { ...draft.voice, virtualCableDeviceId: e.target.value }
+                            voice: { ...draft.voice, outputDeviceId: e.target.value }
                           })
                         }
                       >
-                        <option value="">Nonaktif (Hanya Speaker Utama)</option>
+                        <option value="default">System Default</option>
                         {audioOutputs.map((d) => (
                           <option key={d.deviceId} value={d.deviceId}>
-                            {d.label || `Output ${d.deviceId.slice(0, 6)}`}
+                            {d.label || `Speaker ${d.deviceId.slice(0, 6)}`}
                           </option>
                         ))}
                       </select>
