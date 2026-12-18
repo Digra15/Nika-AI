@@ -3,9 +3,11 @@ export type LiveEventType = "gift" | "comment" | "follow" | "join" | "like";
 export interface LiveEvent {
   type: LiveEventType;
   user: string;
+  avatarUrl?: string;
   text?: string;
   giftName?: string;
   giftCount?: number;
+  diamondCount?: number;
   likeCount?: number;
   totalLikes?: number;
   timestamp: number;

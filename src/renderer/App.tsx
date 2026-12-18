@@ -368,6 +368,7 @@ export default function App() {
           setLiveSpotlight({
             kind: "comment",
             user: turn.event.user,
+            avatarUrl: turn.event.avatarUrl,
             text: turn.event.text,
             seq: Date.now()
           });
@@ -375,6 +376,7 @@ export default function App() {
           setLiveSpotlight({
             kind: "gift",
             user: turn.event.user,
+            avatarUrl: turn.event.avatarUrl,
             giftName: turn.event.giftName,
             giftCount: turn.event.giftCount,
             seq: Date.now()
@@ -454,6 +456,7 @@ export default function App() {
             id: `lc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             kind: "comment",
             user: ev.user,
+            avatarUrl: ev.avatarUrl,
             text: ev.text!,
             timestamp: ev.timestamp
           }
@@ -465,6 +468,7 @@ export default function App() {
         setLiveSpotlight({
           kind: "gift",
           user: ev.user,
+          avatarUrl: ev.avatarUrl,
           giftName: ev.giftName,
           giftCount: ev.giftCount,
           seq: Date.now()
@@ -475,6 +479,7 @@ export default function App() {
             id: `lg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             kind: "gift",
             user: ev.user,
+            avatarUrl: ev.avatarUrl,
             text: `kirim ${ev.giftName ?? "Gift"} x${ev.giftCount ?? 1}`,
             timestamp: ev.timestamp
           }
@@ -486,6 +491,7 @@ export default function App() {
             id: `lj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             kind: "join",
             user: ev.user,
+            avatarUrl: ev.avatarUrl,
             text: "baru gabung",
             timestamp: ev.timestamp
           }

@@ -222,6 +222,7 @@ export interface PipelineState {
 export interface LiveSpotlightCard {
   kind: "comment" | "gift" | "like_milestone";
   user: string;
+  avatarUrl?: string;
   text?: string;
   giftName?: string;
   giftCount?: number;
@@ -233,6 +234,7 @@ export interface LiveChatFeedItem {
   id: string;
   kind: "comment" | "gift" | "join";
   user: string;
+  avatarUrl?: string;
   text: string;
   timestamp: number;
 }

@@ -45,9 +45,11 @@ export interface TikTokLiveStatusDTO {
 export interface TikTokLiveEventDTO {
   type: "gift" | "comment" | "follow" | "join" | "like";
   user: string;
+  avatarUrl?: string;
   text?: string;
   giftName?: string;
   giftCount?: number;
+  diamondCount?: number;
   likeCount?: number;
   totalLikes?: number;
   timestamp: number;

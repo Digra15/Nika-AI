@@ -20,27 +20,27 @@ export interface TikTokLiveStatus {
 }
 
 const COMMENT_STYLES = [
-  "Gaya: santai, singkat, dan apa adanya.",
-  "Gaya: ramah tapi hemat kata, langsung jawab inti.",
-  "Gaya: ekspresif ringan, celetuk natural tanpa basa-basi.",
-  "Gaya: akrab kayak teman nongkrong, tanggapan pendek aja.",
-  "Gaya: kalem tapi hangat, respon spontan.",
-  "Gaya: ceria tipis, tanggapi dengan kalimat segar."
+  "Gaya: tengil dan usil, ledek atau roast komentarnya dengan lucu tapi tetap asik.",
+  "Gaya: agak cuek dan jual mahal kayak tsundere, tanggapi singkat seolah nggak terlalu peduli tapi nyambung.",
+  "Gaya: agak sombong dan sok keren secara bercanda, balas dengan percaya diri tinggi.",
+  "Gaya: santai dan ceplas-ceplos kayak teman nongkrong, tanggapan pendek aja.",
+  "Gaya: ekspresif ringan dan suka nyindir manis, celetuk natural tanpa basa-basi.",
+  "Gaya: ramah tapi hemat kata, langsung jawab inti atau balik nge-roast tipis."
 ];
 
 const FOLLOW_STYLES = [
   "Ucapkan makasih hangat dalam 1 kalimat pendek yang beda dari biasanya.",
   "Sambut santai kayak teman baru nongkrong dalam 1 kalimat singkat.",
-  "Apresiasi singkat dan ceria dalam 1 kalimat pendek aja.",
+  "Sambut agak sombong bercanda biar dia betah di room Nika dalam 1 kalimat pendek.",
   "Celetuk terima kasih yang akrab dan natural dalam 1 kalimat pendek."
 ];
 
 const GIFT_STYLES = [
-  "Ucapkan terima kasih yang tulus & ceria dalam 1 kalimat pendek tanpa bertele-tele.",
-  "Kagum ringan & ucapkan makasih hangat dalam 1 kalimat pendek.",
-  "Respon spontan yang akrab untuk apresiasi gift ini dalam 1 kalimat pendek.",
-  "Terima kasih singkat dengan gaya santai dan senang dalam 1 kalimat pendek.",
-  "Puji kebaikan pengirimnya secara natural dalam 1 kalimat pendek aja."
+  "Sebutkan nama gift aslinya! Kalau gift-nya kecil/receh (misalnya Mawar/TikTok 1 koin), roast ringan dengan gaya tengil atau sok jual mahal (tapi tetap lucu).",
+  "Sebutkan nama gift aslinya! Sok sombong bercanda pas nerima gift-nya dan godain pengirimnya dalam 1 kalimat pendek.",
+  "Sebutkan nama gift aslinya! Tanggapi gift dengan gaya agak cuek tsundere tapi sebenernya seneng dalam 1 kalimat pendek.",
+  "Sebutkan nama gift aslinya! Kalau gift-nya mahal/gede langsung kagum heboh, kalau receh cukup sindir manis dalam 1 kalimat pendek.",
+  "Sebutkan nama gift aslinya! Respon spontan yang akrab dan sedikit tengil untuk apresiasi gift ini dalam 1 kalimat pendek."
 ];
 
 const JOIN_STYLES = [
@@ -78,6 +78,16 @@ function extractUser(data: any): string {
   ).trim();
 }
 
+function extractAvatarUrl(data: any): string | undefined {
+  const url =
+    data?.user?.profilePictureUrl ||
+    data?.profilePictureUrl ||
+    data?.user?.avatarThumb?.urlList?.[0] ||
+    data?.avatarThumb?.urlList?.[0] ||
+    data?.user?.profilePicture?.url?.[0];
+  return typeof url === "string" && url.startsWith("http") ? url : undefined;
+}
+
 export class TikTokLiveConnectorService {
   readonly host: ZytheraLiveHostService;
   private readonly callbacks: TikTokLiveConnectorCallbacks;
@@ -101,7 +111,10 @@ export class TikTokLiveConnectorService {
   private readonly usedFollowStyles = new Set<number>();
   private readonly usedGiftStyles = new Set<number>();
   private readonly usedJoinStyles = new Set<number>();
-  private pendingGiftSummary = new Map<string, { user: string; giftName: string; count: number }>();
+  private pendingGiftSummary = new Map<
+    string,
+    { user: string; giftName: string; count: number; diamondCount: number }
+  >();
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleInFlight = false;
 
@@ -230,6 +243,7 @@ export class TikTokLiveConnectorService {
       this.pushEvent({
         type: "comment",
         user: extractUser(data),
+        avatarUrl: extractAvatarUrl(data),
         text,
         timestamp: Date.now()
       });
@@ -239,17 +253,36 @@ export class TikTokLiveConnectorService {
       // Wait for final streak count on repeatable gifts
       if (data?.giftType === 1 && !data?.repeatEnd) return;
       const user = extractUser(data);
-      const giftName = String(data?.giftDetails?.giftName || data?.giftName || "Gift");
+      const giftName = String(
+        data?.giftDetails?.giftName ||
+          data?.gift?.name ||
+          data?.giftName ||
+          data?.extendedGiftInfo?.name ||
+          "Gift"
+      );
       const giftCount = Number(data?.repeatCount || 1);
+      const diamondCount = Number(
+        data?.giftDetails?.diamondCount ??
+          data?.diamondCount ??
+          data?.gift?.diamondCount ??
+          data?.extendedGiftInfo?.diamondCount ??
+          0
+      );
       const key = `${user}::${giftName}`;
       const prev = this.pendingGiftSummary.get(key);
-      if (prev) prev.count += giftCount;
-      else this.pendingGiftSummary.set(key, { user, giftName, count: giftCount });
+      if (prev) {
+        prev.count += giftCount;
+        if (diamondCount > prev.diamondCount) prev.diamondCount = diamondCount;
+      } else {
+        this.pendingGiftSummary.set(key, { user, giftName, count: giftCount, diamondCount });
+      }
       this.pushEvent({
         type: "gift",
         user,
+        avatarUrl: extractAvatarUrl(data),
         giftName,
         giftCount,
+        diamondCount,
         timestamp: Date.now()
       });
     });
@@ -258,6 +291,7 @@ export class TikTokLiveConnectorService {
       this.pushEvent({
         type: "follow",
         user: extractUser(data),
+        avatarUrl: extractAvatarUrl(data),
         timestamp: Date.now()
       });
     });
@@ -266,6 +300,7 @@ export class TikTokLiveConnectorService {
       this.pushEvent({
         type: "join",
         user: extractUser(data),
+        avatarUrl: extractAvatarUrl(data),
         timestamp: Date.now()
       });
     });
@@ -391,7 +426,11 @@ export class TikTokLiveConnectorService {
       if (this.pendingGiftSummary.size === 0) return "";
       const list = Array.from(this.pendingGiftSummary.values())
         .slice(0, 5)
-        .map((x) => `@${x.user} (${x.giftName} x${x.count})`)
+        .map((x) => {
+          const totalCoins = x.diamondCount > 0 ? x.diamondCount * x.count : 0;
+          const coinTag = totalCoins > 0 ? `, ~${totalCoins} koin` : "";
+          return `@${x.user} (gift: ${x.giftName} x${x.count}${coinTag})`;
+        })
         .join(", ");
       this.pendingGiftSummary.clear();
       return list;

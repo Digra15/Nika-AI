@@ -270,7 +270,7 @@ export const OverlayView: React.FC = () => {
                 <div
                   key={item.id}
                   style={{
-                    padding: "5px 9px",
+                    padding: "6px 9px",
                     borderRadius: 10,
                     background: "rgba(9, 13, 30, 0.72)",
                     border: "1px solid rgba(56, 239, 255, 0.28)",
@@ -278,23 +278,62 @@ export const OverlayView: React.FC = () => {
                     fontSize: 11.5,
                     lineHeight: 1.3,
                     color: "#f8fafc",
-                    boxShadow: "0 4px 12px rgba(0,0,0,0.28)"
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.28)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 7
                   }}
                 >
-                  <span
-                    style={{
-                      fontWeight: 700,
-                      color:
-                        item.kind === "gift"
-                          ? "#fde047"
-                          : item.kind === "join"
-                            ? "#67e8f9"
-                            : "#c084fc"
-                    }}
-                  >
-                    @{item.user}
-                  </span>{" "}
-                  <span style={{ opacity: 0.92 }}>{item.text}</span>
+                  {item.avatarUrl ? (
+                    <img
+                      src={item.avatarUrl}
+                      alt={item.user}
+                      referrerPolicy="no-referrer"
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: "50%",
+                        objectFit: "cover",
+                        flexShrink: 0,
+                        border: "1px solid rgba(192, 132, 252, 0.6)"
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: "50%",
+                        flexShrink: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 10,
+                        fontWeight: 800,
+                        background: "rgba(168, 85, 247, 0.35)",
+                        border: "1px solid rgba(192, 132, 252, 0.6)",
+                        color: "#f3e8ff"
+                      }}
+                    >
+                      {(item.user || "?").slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                  <div style={{ minWidth: 0 }}>
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color:
+                          item.kind === "gift"
+                            ? "#fde047"
+                            : item.kind === "join"
+                              ? "#67e8f9"
+                              : "#c084fc"
+                      }}
+                    >
+                      @{item.user}
+                    </span>{" "}
+                    <span style={{ opacity: 0.92 }}>{item.text}</span>
+                  </div>
                 </div>
               ))}
             </div>
