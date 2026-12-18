@@ -530,10 +530,20 @@ export class TikTokLiveConnectorService {
         this.hostTurnCount += 1;
         this.emitStatus();
         const giftStyle = this.pickFreshStyle(GIFT_STYLES, this.usedGiftStyles);
+        const gName = lastGiftEv?.giftName ?? "Gift";
+        const gCoins = (lastGiftEv?.diamondCount ?? 0) * Math.max(1, lastGiftEv?.giftCount ?? 1);
+        let miniGameHint = "\nMini-game aktif di layar: TEBAK ANGKA 1-10! Ajak penonton cepet-cepetan nebak angka 1-10 di chat.";
+        if (gCoins >= 50 || /singa|lion|universe|whale|paus|dragon|naga|rocket|roket|castle|istana|crown|mahkota|planet/i.test(gName)) {
+          miniGameHint = "\nMini-game aktif di layar: CYBER BOSS RAID! Suruh penonton spam komen buat nyerang Boss sampai kalah.";
+        } else if (/disco|confetti|panda|music|musik|party|gg/i.test(gName)) {
+          miniGameHint = "\nMini-game aktif di layar: CYBER DANCE FEVER! Bilang Nika lagi mode joget dan ajak penonton naikin combo.";
+        } else if (gCoins >= 10 || /topi|cap|glasses|kacamata|mic|parfum|perfume|kopi|coffee|heart|hati|cinta/i.test(gName)) {
+          miniGameHint = "\nMini-game aktif di layar: TRUTH OR ROAST! Jawab tantangan Truth/Roast buat pengirim gift dengan gaya tengil atau jujur lucu.";
+        }
         rememberTurn([lastGiftEv?.user ?? ""], `gift ${summary}`);
         return {
           event: lastGiftEv ?? { type: "gift", user: "penonton", timestamp: now },
-          prompt: `[TikTok Live - Rangkuman Gift]\nGift masuk: ${summary}.\n${giftStyle}${contextHint}`
+          prompt: `[TikTok Live - Rangkuman Gift]\nGift masuk: ${summary}.${miniGameHint}\n${giftStyle}${contextHint}`
         };
       }
     }
