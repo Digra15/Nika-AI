@@ -180,18 +180,25 @@ export default function App() {
           if (!activeRequestIdRef.current || signal.aborted) return;
           if (shouldStreamImmediately) {
             const spokenSub = clean.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
-            if (spokenSub) {
-              const estMs = Math.max(1100, spokenSub.split(/\s+/).length * 340);
-              setSubtitleText(spokenSub);
-              setSubtitleStartedAt(Date.now());
-              setSubtitleDurationMs(estMs);
-            }
+            const estMs = Math.max(1100, spokenSub.split(/\s+/).length * 340);
             await pipeline.streamSpeech({
               text: clean,
               config: voiceCfg,
               language: langHint,
               signal,
-              hasMoreQueued: () => pendingTtsCountRef.current > 1
+              hasMoreQueued: () => pendingTtsCountRef.current > 1,
+              onAudioStart: (delayMs) => {
+                if (!spokenSub || signal.aborted) return;
+                setSubtitleText(spokenSub);
+                setSubtitleStartedAt(Date.now() + delayMs);
+                setSubtitleDurationMs(estMs);
+              },
+              onDurationUpdate: (totalDurationMs) => {
+                if (!spokenSub || signal.aborted) return;
+                if (totalDurationMs > 300) {
+                  setSubtitleDurationMs(Math.max(totalDurationMs, estMs * 0.6));
+                }
+              }
             });
             return;
           }

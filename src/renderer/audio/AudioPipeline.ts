@@ -711,6 +711,8 @@ export class AudioPipeline {
     language?: string;
     signal?: AbortSignal;
     hasMoreQueued?: () => boolean;
+    onAudioStart?: (delayMs: number) => void;
+    onDurationUpdate?: (totalDurationMs: number) => void;
   }): Promise<void> {
     const ctx = this.ensurePlaybackContext();
     if (ctx.state === "suspended") {
@@ -759,6 +761,7 @@ export class AudioPipeline {
     let isFirstChunk = true;
     let isStreamingChunks = true;
     let lastChannel: Float32Array | null = null;
+    let totalDurationMs = 0;
 
     while (true) {
       if (params.signal?.aborted) {
@@ -815,7 +818,12 @@ export class AudioPipeline {
           this.playSoftBreathInhale(ctx, breathVol, Math.max(ctx.currentTime + 0.01, startAt - 0.14));
           startAt = Math.max(startAt, ctx.currentTime + 0.16);
         }
+        const startDelayMs = Math.max(0, Math.round((startAt - ctx.currentTime) * 1000));
+        params.onAudioStart?.(startDelayMs);
       }
+
+      totalDurationMs += Math.round(audioBuf.duration * 1000);
+      params.onDurationUpdate?.(totalDurationMs);
 
       this.nextScheduleTime = startAt + audioBuf.duration;
       sentenceEndTime = this.nextScheduleTime;
