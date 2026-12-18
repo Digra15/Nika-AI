@@ -7,6 +7,7 @@ import type {
 } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import { SpriteController, type AvatarGestureType } from "./AvatarController";
+import { NikaWireframeRenderer } from "./NikaWireframeRenderer";
 
 // Auto-discover pose video loops placed in src/renderer/assets/avatar/loops/<pose>.mp4|.webm
 const POSE_VIDEO_MODULES = import.meta.glob("../assets/avatar/loops/*.{mp4,webm}", {
@@ -47,6 +48,7 @@ interface Nika2DAvatarProps {
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
+  avatarStyle?: "anime" | "wireframe";
   audioPipeline: AudioPipeline;
 }
 
@@ -977,6 +979,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   subtitleStartedAt = 0,
   subtitleDurationMs = 0,
   liveSpotlight = null,
+  avatarStyle = "anime",
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -995,7 +998,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
-    liveSpotlight
+    liveSpotlight,
+    avatarStyle
   });
   stateRef.current = {
     avatarState,
@@ -1007,7 +1011,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
-    liveSpotlight
+    liveSpotlight,
+    avatarStyle
   };
 
   useEffect(() => {
@@ -1297,6 +1302,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     let camPanX = 0;
     let camPanY = 0;
     let vcamCanvas: HTMLCanvasElement | null = null;
+    let wireframeRenderer: NikaWireframeRenderer | null = null;
 
     const anim = {
       t: 0,
@@ -1683,7 +1689,34 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
 
-      // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
+      if (stateRef.current.avatarStyle === "wireframe") {
+        if (!wireframeRenderer) {
+          wireframeRenderer = new NikaWireframeRenderer(480, 560);
+        }
+        wireframeRenderer.render({
+          t: anim.t,
+          blink: anim.blink,
+          headRot: anim.headRot,
+          headX: anim.headX,
+          headY: anim.headY,
+          eyeLookX: anim.eyeLookX,
+          eyeLookY: anim.eyeLookY,
+          talkMix: anim.talkMix,
+          happyMix: anim.happyMix,
+          emotion: emo,
+          hue1: holoPal.hue1,
+          hue2: holoPal.hue2,
+          mouth
+        });
+        ctx.drawImage(
+          wireframeRenderer.canvas,
+          rig.w * 0.06,
+          rig.h * 0.04,
+          rig.w * 0.88,
+          rig.h * 0.72
+        );
+      } else {
+        // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
       ctx.save();
       ctx.translate(neckPivotX + anim.headX, neckPivotY + anim.headY);
       ctx.rotate(anim.headRot);
@@ -1916,6 +1949,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       drawHeadAccents(ctx, rig.w, rig.h, anim.t, emo, act);
 
       ctx.restore();
+      }
 
       // 3h. Cyberpunk Hologram FX around Nika (emotion-reactive + anti-loop live motion)
       drawNikaHologramFX(ctx, rig.w, rig.h, anim.t, mouth.volume, holoPal.hue1, holoPal.hue2);
@@ -1978,7 +2012,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     };
 
     rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      wireframeRenderer?.dispose();
+    };
   }, [audioPipeline]);
 
   const aura = getAuraColor(emotion, avatarState);

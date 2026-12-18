@@ -96,6 +96,10 @@ export const OverlayView: React.FC = () => {
   const [showHud, setShowHud] = useState<boolean>(
     () => localStorage.getItem("nika_overlay_show_hud") !== "0"
   );
+  const [avatarStyle, setAvatarStyle] = useState<"wireframe" | "anime">(() => {
+    const saved = localStorage.getItem("nika_overlay_avatar_style");
+    return saved === "anime" ? "anime" : "wireframe";
+  });
   const [controlsOpen, setControlsOpen] = useState(false);
 
   const mouthMetricsRef = useRef({ volume: 0, aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
@@ -127,6 +131,10 @@ export const OverlayView: React.FC = () => {
   useEffect(() => {
     localStorage.setItem("nika_overlay_show_hud", showHud ? "1" : "0");
   }, [showHud]);
+
+  useEffect(() => {
+    localStorage.setItem("nika_overlay_avatar_style", avatarStyle);
+  }, [avatarStyle]);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -308,6 +316,7 @@ export const OverlayView: React.FC = () => {
           subtitleStartedAt={state.subtitleStartedAt}
           subtitleDurationMs={state.subtitleDurationMs}
           liveSpotlight={state.liveSpotlight}
+          avatarStyle={avatarStyle}
           audioPipeline={stubAudioPipeline}
         />
       </div>
@@ -395,6 +404,19 @@ export const OverlayView: React.FC = () => {
               onClick={() => setShowHud((v) => !v)}
             >
               {showHud ? "Sembunyikan HUD" : "Tampilkan HUD"}
+            </button>
+
+            <button
+              type="button"
+              className="nika-btn"
+              style={{
+                fontSize: 11.5,
+                padding: "4px 8px",
+                borderColor: avatarStyle === "wireframe" ? "#f472b6" : "#a855f7"
+              }}
+              onClick={() => setAvatarStyle((s) => (s === "wireframe" ? "anime" : "wireframe"))}
+            >
+              {avatarStyle === "wireframe" ? "🌐 Avatar: Wireframe 3D" : "🎀 Avatar: Anime 2D"}
             </button>
           </div>
         ) : (
