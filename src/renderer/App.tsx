@@ -199,9 +199,9 @@ export default function App() {
         .finally(() => {
           pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
           if (pendingTtsCountRef.current === 0) {
-            liveCooldownUntilRef.current = Date.now() + 4500;
+            liveCooldownUntilRef.current = Date.now() + 1000;
             if (liveConnectedRef.current) {
-              scheduleLiveTurnRef.current?.(4500);
+              scheduleLiveTurnRef.current?.(1000);
             }
           }
         });
@@ -377,7 +377,7 @@ export default function App() {
   }, [sendPromptToNika]);
 
   const scheduleLiveTurn = useCallback(
-    (delayMs = 450) => {
+    (delayMs = 100) => {
       // Do not reset an already-pending timer; crowded streams would starve forever
       if (liveTurnTimerRef.current !== null) {
         return;
@@ -400,7 +400,7 @@ export default function App() {
         viewerCount: status?.viewerCount ?? 0
       });
       if (status?.connected && (status.queueSize ?? 0) > 0) {
-        scheduleLiveTurn(250);
+        scheduleLiveTurn(80);
       }
     });
     const offStatus = window.nikaAPI?.onTikTokLiveStatus?.((status) => {
@@ -411,7 +411,7 @@ export default function App() {
         viewerCount: status?.viewerCount ?? 0
       });
       if (status?.connected && (status.queueSize ?? 0) > 0) {
-        scheduleLiveTurn(250);
+        scheduleLiveTurn(80);
       }
     });
     const offIdle = window.nikaAPI?.onTikTokLiveIdleTurn?.((turn) => {

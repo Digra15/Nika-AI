@@ -108,8 +108,8 @@ export class TikTokLiveConnectorService {
   constructor(options: TikTokLiveConnectorOptions = {}) {
     this.host = options.host ?? new ZytheraLiveHostService();
     this.callbacks = options.callbacks ?? {};
-    this.idleMs = options.idleMs ?? 22_000;
-    this.pollIntervalMs = options.pollIntervalMs ?? 5_000;
+    this.idleMs = options.idleMs ?? 14_000;
+    this.pollIntervalMs = options.pollIntervalMs ?? 3_000;
   }
 
   private pickFreshStyle(pool: string[], used: Set<number>): string {
@@ -325,7 +325,7 @@ export class TikTokLiveConnectorService {
           kind: "qa_prompt",
           prompt: `[Live Baru Dimulai] Kamu baru saja terhubung ke siaran langsung TikTok @${this.username}. Sapa pembukaan yang santai, hangat, dan natural dalam 1 kalimat pendek (jangan bahas coding/AI dan jangan mengarang nama penonton).`
         });
-      }, 900);
+      }, 400);
       return this.getStatus();
     } catch (err) {
       this.connected = false;
