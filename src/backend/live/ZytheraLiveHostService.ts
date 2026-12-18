@@ -99,6 +99,10 @@ export class ZytheraLiveHostService {
   private readonly queue: Array<LiveEvent & { priority: number }> = [];
   private readonly viewerLastSeen = new Map<string, number>();
   private readonly viewerGreetedAt = new Map<string, number>();
+  private readonly viewerProfiles = new Map<
+    string,
+    { comments: string[]; gifts: string[]; lastSeen: number }
+  >();
   private cachedRepos: TrendingRepo[] = [];
   private reposFetchedAt = 0;
   private repoCursor = 0;
@@ -115,9 +119,23 @@ export class ZytheraLiveHostService {
     this.queue.length = 0;
     this.viewerLastSeen.clear();
     this.viewerGreetedAt.clear();
+    this.viewerProfiles.clear();
     this.usedQaIndices.clear();
     this.usedTopicIndices.clear();
     this.idleStep = 0;
+  }
+
+  getViewerMemoryNote(username: string): string {
+    const profile = this.viewerProfiles.get(username.trim());
+    if (!profile) return "";
+    const parts: string[] = [];
+    if (profile.comments.length > 0) {
+      parts.push(`pernah komentar: "${profile.comments.slice(-2).join('" | "')}"`);
+    }
+    if (profile.gifts.length > 0) {
+      parts.push(`pernah kirim gift: ${profile.gifts.slice(-2).join(", ")}`);
+    }
+    return parts.length > 0 ? `Ingatan tentang @${username}: ${parts.join("; ")}.` : "";
   }
 
   private pickFreshItem(pool: string[], used: Set<number>): string {
@@ -197,6 +215,26 @@ export class ZytheraLiveHostService {
     }
     if (event.type === "comment" && this.isSpam(event.text)) {
       return false;
+    }
+    if (event.user && event.user.toLowerCase() !== "penonton") {
+      const key = event.user.trim();
+      let prof = this.viewerProfiles.get(key);
+      if (!prof) {
+        if (this.viewerProfiles.size >= 150) {
+          const oldest = this.viewerProfiles.keys().next().value;
+          if (oldest) this.viewerProfiles.delete(oldest);
+        }
+        prof = { comments: [], gifts: [], lastSeen: event.timestamp };
+        this.viewerProfiles.set(key, prof);
+      }
+      prof.lastSeen = event.timestamp;
+      if (event.type === "comment" && event.text) {
+        prof.comments.push(event.text.slice(0, 80));
+        if (prof.comments.length > 4) prof.comments = prof.comments.slice(-4);
+      } else if (event.type === "gift") {
+        prof.gifts.push(`${event.giftName ?? "Gift"} x${event.giftCount ?? 1}`);
+        if (prof.gifts.length > 4) prof.gifts = prof.gifts.slice(-4);
+      }
     }
     // Keep queue bounded with balanced slots so gift/join storms never starve comments
     if (this.queue.length >= 60) {
@@ -363,7 +401,7 @@ export class ZytheraLiveHostService {
       return {
         kind: "repo_teardown",
         repo,
-        prompt: `Sebagai Nika dari Zythera, lempar celetukan santai 1 kalimat pendek yang unik soal "${topic}" dengan gaya teman nongkrong, jangan bahas coding atau AI.${viewerRosterNote}`
+        prompt: `[Situasi Live] Suasana chat lagi tenang (Nika Zythera). Lanjutkan obrolan santai secara natural seperti host manusia (inspirasi ringan kalau pas: "${topic}", jangan terasa seperti membaca skrip atau perintah, dan jangan bahas coding/AI).${viewerRosterNote}`
       };
     }
 
@@ -374,7 +412,7 @@ export class ZytheraLiveHostService {
         return {
           kind: "greet_viewers",
           viewers,
-          prompt: `Sapa santai ${names} dalam 1 kalimat pendek yang akrab, natural, dan tidak kaku seperti absen (jangan bahas coding atau AI, dan jangan mengarang nama lain).`
+          prompt: `[Situasi Live] Penonton aktif ${names} ada di room. Sapa mereka dengan hangat dan segar (mereka belum tentu mengikuti obrolan sebelumnya, jadi jangan bawa topik penonton lain).`
         };
       }
     }
@@ -384,7 +422,7 @@ export class ZytheraLiveHostService {
       this.qaCursor += 1;
       return {
         kind: "qa_prompt",
-        prompt: `Celetuk santai 1 kalimat pendek ke penonton dengan pertanyaan ringan ini (pakai gaya bahasa berbeda tiap kali, jangan bahas coding atau AI): "${q}"${viewerRosterNote}`
+        prompt: `[Situasi Live] Suasana live lagi santai. Ngobrol mengalir atau lempar obrolan ringan yang terinspirasi dari: "${q}" (natural seperti teman nongkrong, jangan bahas coding/AI).${viewerRosterNote}`
       };
     }
 
@@ -392,7 +430,7 @@ export class ZytheraLiveHostService {
     this.topicCursor += 1;
     return {
       kind: "zythera_topic",
-      prompt: `Ngobrol santai 1 kalimat pendek dengan gaya unik soal "${topic}", jangan bahas coding, AI, atau promosi.${viewerRosterNote}`
+      prompt: `[Situasi Live] Chat lagi agak kalem, kamu bisa cerita santai 1 kalimat singkat yang terinspirasi dari "${topic}" secara alami tanpa nada promosi atau bahas coding/AI.${viewerRosterNote}`
     };
   }
 }

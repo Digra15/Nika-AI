@@ -612,8 +612,13 @@ function registerIpcHandlers(): void {
       });
 
       if (isLiveTurn) {
+        const liveStatus = tiktokLive.getStatus();
+        const activeList =
+          liveStatus.activeViewers && liveStatus.activeViewers.length > 0
+            ? liveStatus.activeViewers.join(", ")
+            : "belum ada nama terdeteksi";
         systemPromptOverride +=
-          "\n\n[LIVE GUARDRAILS]\nKamu sedang siaran langsung. Jawab santai, singkat (maksimal 1-2 kalimat pendek), jangan mengarang nama penonton yang tidak ada di prompt, jangan menyebut link/URL/medsos luar, dan jangan memanggil tool apa pun.";
+          `\n\n[STATUS LIVE & MEMORI BERJALAN]\nKamu sedang LIVE di TikTok (${liveStatus.username ? `@${liveStatus.username}` : "room aktif"} | Penonton saat ini: ${liveStatus.viewerCount} | Penonton aktif: ${activeList}).\nAturan natural host:\n- Ingat terus konteks obrolanmu selama sesi live ini agar terasa hidup seperti manusia, bukan skrip.\n- Jika ada penonton yang baru masuk/join/follow, JANGAN membawa-bawa topik obrolanmu dengan penonton sebelumnya karena mereka baru datang.\n- Jawab singkat 1 kalimat santai saja, jangan mengarang nama penonton yang tidak ada di daftar, jangan menyebut link/URL/medsos luar, dan jangan memanggil tool apa pun.`;
       } else if (liveVisionState.camera || liveVisionState.screen) {
         systemPromptOverride += `\n\n[LIVE VISION STATUS]\nLive Camera: ${liveVisionState.camera ? "ON (panggil camera_see jika ditanya atau ingin melihat pengguna/sekitar)" : "OFF"} | Live Screen: ${liveVisionState.screen ? "ON (panggil screen_understand untuk melihat layar desktop saat ini)" : "OFF"}`;
       }

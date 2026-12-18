@@ -269,12 +269,12 @@ function drawLiveSpotlightCard(
 ): void {
   if (!card) return;
   ctx.save();
-  const boxW = Math.min(w * 0.42, 245);
-  const padX = 12;
-  const padY = 9;
+  const boxW = Math.min(w * 0.56, 360);
+  const padX = 16;
+  const padY = 12;
   const maxTextW = boxW - padX * 2;
-  const titleFont = `900 11px "Orbitron", "Plus Jakarta Sans", sans-serif`;
-  const bodyFont = `700 13px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
+  const titleFont = `900 13px "Orbitron", "Plus Jakarta Sans", sans-serif`;
+  const bodyFont = `800 16.5px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
 
   let badgeLabel = "💬 KOMENTAR";
   let bodyText = card.text?.trim() || "";
@@ -300,23 +300,24 @@ function drawLiveSpotlightCard(
     }
   }
   if (cur) lines.push(cur);
-  const visibleLines = lines.slice(0, 2);
+  const visibleLines = lines.slice(0, 3);
 
-  const boxH = padY * 2 + 34 + visibleLines.length * 17;
-  const boxX = w - boxW - w * 0.04;
-  const boxY = h * 0.075 + Math.sin(t * 1.4) * 3;
+  const lineStep = 22;
+  const boxH = padY * 2 + 44 + visibleLines.length * lineStep;
+  const boxX = w - boxW - w * 0.035;
+  const boxY = h * 0.07 + Math.sin(t * 1.4) * 3;
 
   const borderGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
   borderGrad.addColorStop(0, `hsla(${pal.hue1}, 95%, 68%, 0.92)`);
   borderGrad.addColorStop(1, `hsla(${pal.hue2}, 95%, 68%, 0.92)`);
 
-  ctx.fillStyle = "rgba(9, 13, 30, 0.84)";
+  ctx.fillStyle = "rgba(9, 13, 30, 0.88)";
   ctx.strokeStyle = borderGrad;
-  ctx.lineWidth = 1.8;
-  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 62%, 0.48)`;
-  ctx.shadowBlur = 14;
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 62%, 0.52)`;
+  ctx.shadowBlur = 16;
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 14);
   ctx.fill();
   ctx.stroke();
 
@@ -327,14 +328,14 @@ function drawLiveSpotlightCard(
   ctx.textBaseline = "top";
   ctx.fillText(badgeLabel, boxX + padX, boxY + padY);
 
-  ctx.font = `800 12.5px "Plus Jakarta Sans", sans-serif`;
+  ctx.font = `900 15.5px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = "#fde047";
-  ctx.fillText(`@${card.user}`, boxX + padX, boxY + padY + 15);
+  ctx.fillText(`@${card.user}`, boxX + padX, boxY + padY + 19);
 
   ctx.font = bodyFont;
   ctx.fillStyle = "#f8fafc";
   visibleLines.forEach((line, idx) => {
-    ctx.fillText(line, boxX + padX, boxY + padY + 34 + idx * 17);
+    ctx.fillText(line, boxX + padX, boxY + padY + 43 + idx * lineStep);
   });
   ctx.restore();
 }

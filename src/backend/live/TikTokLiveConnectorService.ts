@@ -317,6 +317,15 @@ export class TikTokLiveConnectorService {
       this.roomId = state?.roomId ? String(state.roomId) : this.roomId;
       this.startIdleLoop();
       this.emitStatus();
+      // Immediately let Nika know she just went LIVE so she opens naturally
+      setTimeout(() => {
+        if (!this.connected || this.hostTurnCount > 0) return;
+        this.lastActivityAt = Date.now();
+        this.callbacks.onIdleTurn?.({
+          kind: "qa_prompt",
+          prompt: `[Live Baru Dimulai] Kamu baru saja terhubung ke siaran langsung TikTok @${this.username}. Sapa pembukaan yang santai, hangat, dan natural dalam 1 kalimat pendek (jangan bahas coding/AI dan jangan mengarang nama penonton).`
+        });
+      }, 900);
       return this.getStatus();
     } catch (err) {
       this.connected = false;
@@ -438,6 +447,8 @@ export class TikTokLiveConnectorService {
       }
 
       const commentList = comments.map((c) => `@${c.user}: "${c.text}"`).join(" | ");
+      const viewerMem = this.host.getViewerMemoryNote(comments[0].user);
+      const memNote = viewerMem ? `\n${viewerMem}` : "";
       rememberTurn(
         comments.map((c) => c.user),
         `${comments[0].user}: ${comments[0].text ?? ""}`
@@ -456,7 +467,7 @@ export class TikTokLiveConnectorService {
 
       return {
         event: comments[0],
-        prompt: `[TikTok Live - Smart Host]\nKomentar: ${commentList}${giftNote}${socialNote}${rosterLine}${contextHint}\n${vibe}\nJawab singkat seadanya dalam 1 kalimat pendek saja (maksimal 15 kata), langsung ke inti tanpa basa-basi.`
+        prompt: `[Chat Live] ${commentList}${memNote}${giftNote}${socialNote}${rosterLine}${contextHint}\n${vibe} Jawab singkat 1 kalimat pendek (maksimal 15 kata).`
       };
     }
 
@@ -470,7 +481,7 @@ export class TikTokLiveConnectorService {
         this.pendingGiftSummary.size > 0 ? ` Sekalian makasih singkat untuk gift: ${flushGiftSummary()}.` : "";
       return {
         event: follow,
-        prompt: `[TikTok Live - Smart Host] @${follow.user} baru follow! ${followStyle}${giftNote}${rosterLine}`
+        prompt: `[Event Live] @${follow.user} baru follow (belum tahu obrolan sebelumnya). ${followStyle}${giftNote}${rosterLine}`
       };
     }
 
@@ -520,7 +531,7 @@ export class TikTokLiveConnectorService {
         rememberTurn(joinedUsers, `join ${joinList}`);
         return {
           event: join,
-          prompt: `[TikTok Live - Smart Host] ${joinList} baru gabung. ${joinStyle}${rosterLine}${contextHint}`
+          prompt: `[Penonton Baru Masuk] ${joinList} baru saja masuk ke room (mereka BELUM mendengar obrolanmu sebelumnya dengan penonton lain, jadi sapa segar tanpa membawa-bawa topik barusan). ${joinStyle}${rosterLine}`
         };
       }
     }

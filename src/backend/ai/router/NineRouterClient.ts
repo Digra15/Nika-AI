@@ -142,7 +142,7 @@ export class NineRouterClient {
   private recentLiveSentences: string[] = [];
   private activeAbortController: AbortController | null = null;
   private readonly maxHistoryMessages = 30;
-  private readonly maxLiveHistoryMessages = 10;
+  private readonly maxLiveHistoryMessages = 24;
 
   constructor(provider?: LLMProvider) {
     this.provider = provider ?? new OpenAICompatibleProvider();
