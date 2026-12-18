@@ -58,6 +58,8 @@ export class TikTokLiveConnectorService {
   private lastError: string | null = null;
   private lastActivityAt = 0;
   private lastJoinGreetAt = 0;
+  private hostTurnCount = 0;
+  private pendingGiftSummary = new Map<string, { user: string; giftName: string; count: number }>();
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleInFlight = false;
 
@@ -159,7 +161,7 @@ export class TikTokLiveConnectorService {
     });
 
     conn.on(WebcastEvent.CHAT, (data: any) => {
-      const text = String(data?.comment ?? "").trim();
+      const text = String(data?.comment ?? data?.content ?? data?.text ?? "").trim();
       if (!text) return;
       this.pushEvent({
         type: "comment",
@@ -172,11 +174,18 @@ export class TikTokLiveConnectorService {
     conn.on(WebcastEvent.GIFT, (data: any) => {
       // Wait for final streak count on repeatable gifts
       if (data?.giftType === 1 && !data?.repeatEnd) return;
+      const user = extractUser(data);
+      const giftName = String(data?.giftDetails?.giftName || data?.giftName || "Gift");
+      const giftCount = Number(data?.repeatCount || 1);
+      const key = `${user}::${giftName}`;
+      const prev = this.pendingGiftSummary.get(key);
+      if (prev) prev.count += giftCount;
+      else this.pendingGiftSummary.set(key, { user, giftName, count: giftCount });
       this.pushEvent({
         type: "gift",
-        user: extractUser(data),
-        giftName: String(data?.giftDetails?.giftName || data?.giftName || "Gift"),
-        giftCount: Number(data?.repeatCount || 1),
+        user,
+        giftName,
+        giftCount,
         timestamp: Date.now()
       });
     });
@@ -261,15 +270,18 @@ export class TikTokLiveConnectorService {
   }
 
   consumeNextTurnPrompt(now = Date.now()): { prompt: string; event: LiveEvent } | null {
-    // Drain up to 4 gifts and aggregate by user+gift so gift storms don't block chat
-    const gifts: LiveEvent[] = [];
-    for (let i = 0; i < 4; i++) {
+    // Drain gift & like events from queue so gifts only trigger pose/emotion + summarized shoutouts
+    let lastGiftEv: LiveEvent | null = null;
+    while (true) {
       const g = this.host.nextEventOfType("gift", true);
       if (!g) break;
-      gifts.push(g);
+      lastGiftEv = g;
+    }
+    while (this.host.nextEventOfType("like") !== null) {
+      // drained
     }
 
-    // Always grab up to 2 recent/priority comments so chat is read even when gifts are crowded
+    // 1. Always prioritize reading viewer comments first!
     const comments: LiveEvent[] = [];
     for (let i = 0; i < 2; i++) {
       const c = this.host.nextEventOfType("comment", true);
@@ -277,58 +289,63 @@ export class TikTokLiveConnectorService {
       if (c.text) comments.push(c);
     }
 
-    // Discard like spam
-    while (this.host.nextEventOfType("like") !== null) {
-      // drained
-    }
+    const hostVibes = [
+      "Gaya: akrab, ekspresif, dan lempar pertanyaan balik ke penonton biar chat makin ramai.",
+      "Gaya: antusias, kasih komentar atau reaksi lucu/cerdas yang bikin obrolan hidup.",
+      "Gaya: hangat dan interaktif, panggil nama pengirimnya dan ajak penonton lain setuju/komen.",
+      "Gaya: santai tapi energik kayak VTuber pro, kasih opini singkat yang memancing diskusi."
+    ];
+    const vibe = hostVibes[this.hostTurnCount % hostVibes.length];
 
-    if (gifts.length > 0 || comments.length > 0) {
+    const flushGiftSummary = (): string => {
+      if (this.pendingGiftSummary.size === 0) return "";
+      const list = Array.from(this.pendingGiftSummary.values())
+        .slice(0, 5)
+        .map((x) => `@${x.user} (${x.giftName} x${x.count})`)
+        .join(", ");
+      this.pendingGiftSummary.clear();
+      return list;
+    };
+
+    if (comments.length > 0) {
+      this.hostTurnCount += 1;
       this.emitStatus();
-      const parts: string[] = [];
-
-      if (gifts.length > 0) {
-        const giftMap = new Map<string, { user: string; giftName: string; count: number }>();
-        for (const g of gifts) {
-          const giftName = g.giftName ?? "Gift";
-          const key = `${g.user}::${giftName}`;
-          const prev = giftMap.get(key);
-          const add = g.giftCount ?? 1;
-          if (prev) prev.count += add;
-          else giftMap.set(key, { user: g.user, giftName, count: add });
-        }
-        const giftList = Array.from(giftMap.values())
-          .map((x) => `@${x.user} (${x.giftName} x${x.count})`)
-          .join(", ");
-        parts.push(`Gift masuk: ${giftList}`);
-      }
-
-      if (comments.length > 0) {
-        const commentList = comments
-          .map((c) => `@${c.user}: "${c.text}"`)
-          .join(" | ");
-        parts.push(`Komentar penonton: ${commentList}`);
-      }
-
-      const instruction =
-        gifts.length > 0 && comments.length > 0
-          ? "Apresiasi pemberi gift dengan antusias lalu langsung jawab/tanggapi komentar penonton di atas secara hidup, akrab, dan singkat (maksimal 2-3 kalimat)."
-          : gifts.length > 0
-            ? "Ucapkan terima kasih ke semua pemberi gift di atas dengan antusias dan singkat, lalu pancing penonton lain untuk ikut komen atau tanya di chat."
-            : "Jawab/tanggapi komentar penonton di atas secara langsung, hidup, ramah, dan singkat (1-2 kalimat) seperti host live yang seru.";
+      const commentList = comments.map((c) => `@${c.user}: "${c.text}"`).join(" | ");
+      // Summarize accumulated gifts briefly every 3 turns alongside the comment reply
+      const giftNote =
+        this.pendingGiftSummary.size > 0 && this.hostTurnCount % 3 === 0
+          ? `\nRangkuman gift masuk (sebut singkat di akhir): ${flushGiftSummary()}`
+          : "";
 
       return {
-        event: comments[0] ?? gifts[0],
-        prompt: `[TikTok Live]\n${parts.join("\n")}\n${instruction}`
+        event: comments[0],
+        prompt: `[TikTok Live - Prioritas Komentar]\nKomentar penonton: ${commentList}${giftNote}\n${vibe}\nFokus jawab komentar penonton di atas secara natural dan singkat (1-2 kalimat, jangan kaku seperti template).`
       };
     }
 
     const follow = this.host.nextEventOfType("follow");
     if (follow) {
+      this.hostTurnCount += 1;
       this.emitStatus();
+      const giftNote =
+        this.pendingGiftSummary.size > 0 ? ` Sekalian ucapkan makasih singkat untuk gift: ${flushGiftSummary()}.` : "";
       return {
         event: follow,
-        prompt: `[TikTok Live] @${follow.user} baru saja follow! Sapa dan ucapkan terima kasih dengan ceria dan singkat.`
+        prompt: `[TikTok Live] @${follow.user} baru saja follow! Sapa dengan ceria dan ajak ngobrol di kolom komentar.${giftNote}`
       };
+    }
+
+    // Only do a standalone gift summary turn if there are NO comments/follows waiting
+    if (this.pendingGiftSummary.size > 0 || lastGiftEv) {
+      const summary = flushGiftSummary();
+      if (summary) {
+        this.hostTurnCount += 1;
+        this.emitStatus();
+        return {
+          event: lastGiftEv ?? { type: "gift", user: "penonton", timestamp: now },
+          prompt: `[TikTok Live - Rangkuman Gift]\nGift yang baru masuk: ${summary}.\nUcapkan terima kasih secara rangkuman yang seru & hangat (jangan disebut satu-satu kaku), lalu lempar satu topik/pertanyaan seru ke penonton biar chat ramai!`
+        };
+      }
     }
 
     const join = this.host.nextEventOfType("join", true);
@@ -336,9 +353,10 @@ export class TikTokLiveConnectorService {
       this.emitStatus();
       if (now - this.lastJoinGreetAt >= 20_000) {
         this.lastJoinGreetAt = now;
+        this.hostTurnCount += 1;
         return {
           event: join,
-          prompt: `[TikTok Live] @${join.user} baru bergabung ke live! Sapa ramah dan ajak ngobrol di kolom komentar.`
+          prompt: `[TikTok Live] @${join.user} baru bergabung ke live! Sapa ramah dan lempar pertanyaan pemancing obrolan.`
         };
       }
     }

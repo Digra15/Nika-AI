@@ -980,25 +980,26 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       anim.rightArmRot = lerp(anim.rightArmRot, targets.rightArmRot, delta * 7);
 
       const activeGesture = ctrl.gesture.getActiveGesture(now);
-      let targetLeftForearm = 0.18 + Math.sin(anim.t * 1.4) * 0.04;
-      let targetRightForearm = -0.18 - Math.sin(anim.t * 1.4 + 0.5) * 0.04;
+      // In Canvas 2D: negative leftForearmRot bends left forearm INWARD/UP; positive rightForearmRot bends right forearm INWARD/UP
+      let targetLeftForearm = -0.58 - Math.sin(anim.t * 1.6) * 0.06;
+      let targetRightForearm = 0.58 + Math.sin(anim.t * 1.6 + 0.5) * 0.06;
       if (act === "talking" || anim.volume > 0.03) {
-        const talkGesture = Math.min(0.45, anim.volume * 0.75);
-        targetLeftForearm += 0.22 + Math.sin(anim.t * 5.2) * talkGesture;
-        targetRightForearm -= 0.24 + Math.cos(anim.t * 4.6) * talkGesture;
+        const talkGesture = Math.min(0.48, 0.14 + anim.volume * 0.85);
+        targetLeftForearm -= 0.22 + Math.sin(anim.t * 5.4) * talkGesture;
+        targetRightForearm += 0.24 + Math.cos(anim.t * 4.8) * talkGesture;
       }
       if (activeGesture === "wave") {
-        targetRightForearm = -0.95 + Math.sin(anim.t * 9.5) * 0.34;
+        targetRightForearm = 1.25 + Math.sin(anim.t * 9.5) * 0.36;
       } else if (activeGesture === "heart_pose" || activeGesture === "clap") {
-        targetLeftForearm = 0.85 + Math.sin(anim.t * 6) * 0.08;
-        targetRightForearm = -0.85 - Math.sin(anim.t * 6) * 0.08;
+        targetLeftForearm = -1.25 - Math.sin(anim.t * 6) * 0.12;
+        targetRightForearm = 1.25 + Math.sin(anim.t * 6) * 0.12;
       } else if (activeGesture === "celebrate" || activeGesture === "dance" || activeGesture === "cheer") {
-        targetLeftForearm = 0.65 + Math.sin(anim.t * 7.5) * 0.28;
-        targetRightForearm = -0.65 - Math.sin(anim.t * 7.5) * 0.28;
+        targetLeftForearm = -1.05 - Math.sin(anim.t * 7.5) * 0.32;
+        targetRightForearm = 1.05 + Math.sin(anim.t * 7.5) * 0.32;
       } else if (activeGesture === "peace_sign" || activeGesture === "salute") {
-        targetRightForearm = -0.78 + Math.sin(anim.t * 3.5) * 0.06;
+        targetRightForearm = 1.18 + Math.sin(anim.t * 3.5) * 0.08;
       } else if (activeGesture === "thinking_pose" || emo === "thinking" || act === "thinking") {
-        targetRightForearm = -0.72;
+        targetRightForearm = 1.12;
       }
       anim.leftForearmRot = lerp(anim.leftForearmRot, targetLeftForearm, delta * 9);
       anim.rightForearmRot = lerp(anim.rightForearmRot, targetRightForearm, delta * 9);
@@ -1012,11 +1013,11 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       ctx.clearRect(0, 0, rig.w, rig.h);
 
-      // Half-body (waist-up) VTuber framing
+      // True Half-Body (Waist-Up) Keshin2D-style VTuber framing (head-to-waist)
       ctx.save();
-      ctx.translate(rig.w * 0.5, rig.h * 0.96);
-      ctx.scale(1.16, 1.16);
-      ctx.translate(-rig.w * 0.5, -rig.h * 0.87);
+      ctx.translate(rig.w * 0.5, rig.h * 0.95);
+      ctx.scale(1.42, 1.42);
+      ctx.translate(-rig.w * 0.5, -rig.h * 0.72);
 
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
