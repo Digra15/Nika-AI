@@ -18,6 +18,8 @@ interface OverlayState {
   saweriaToast: { donator: string; formattedAmount: string; message: string } | null;
   saweriaLeaderboard: Array<{ donator: string; formattedTotal: string; count: number }>;
   subtitleText?: string;
+  subtitleStartedAt?: number;
+  subtitleDurationMs?: number;
 }
 
 type BgPresetId = "cyber" | "dark" | "green" | "blue" | "transparent" | "custom-color" | "custom-image";
@@ -224,6 +226,8 @@ export const OverlayView: React.FC = () => {
           cameraActive={state.cameraActive}
           petMode={true}
           subtitleText={state.subtitleText}
+          subtitleStartedAt={state.subtitleStartedAt}
+          subtitleDurationMs={state.subtitleDurationMs}
           audioPipeline={stubAudioPipeline}
         />
       </div>

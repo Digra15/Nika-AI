@@ -475,18 +475,27 @@ export class TikTokLiveConnectorService {
       }
     }
 
-    const join = maybeJoin ?? this.host.nextEventOfType("join", true);
+    const join = maybeJoin ?? this.host.nextEventOfType("join", false);
     if (join) {
       this.emitStatus();
-      // More sensitive when chat is quiet (8s cooldown instead of 30s)
-      if (now - this.lastJoinGreetAt >= 8_000) {
+      // Greet all newly joined viewers together (up to 4) with a short 4s cooldown
+      if (now - this.lastJoinGreetAt >= 4_000) {
         this.lastJoinGreetAt = now;
         this.hostTurnCount += 1;
+        const joinedUsers = [join.user];
+        for (let i = 0; i < 3; i += 1) {
+          const extra = this.host.nextEventOfType("join", false);
+          if (!extra) break;
+          if (!joinedUsers.includes(extra.user)) {
+            joinedUsers.push(extra.user);
+          }
+        }
+        const joinList = joinedUsers.map((u) => `@${u}`).join(", ");
         const joinStyle = this.pickFreshStyle(JOIN_STYLES, this.usedJoinStyles);
-        rememberTurn([join.user], `join @${join.user}`);
+        rememberTurn(joinedUsers, `join ${joinList}`);
         return {
           event: join,
-          prompt: `[TikTok Live - Smart Host] @${join.user} baru gabung. ${joinStyle}${rosterLine}${contextHint}`
+          prompt: `[TikTok Live - Smart Host] ${joinList} baru gabung. ${joinStyle}${rosterLine}${contextHint}`
         };
       }
     }

@@ -17,6 +17,8 @@ interface AvatarSceneProps {
   petMode?: boolean;
   virtualCamActive?: boolean;
   subtitleText?: string;
+  subtitleStartedAt?: number;
+  subtitleDurationMs?: number;
   audioPipeline: AudioPipeline;
 }
 
@@ -33,6 +35,8 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
         transparentBackground={props.petMode}
         virtualCamActive={props.virtualCamActive}
         subtitleText={props.subtitleText}
+        subtitleStartedAt={props.subtitleStartedAt}
+        subtitleDurationMs={props.subtitleDurationMs}
         audioPipeline={props.audioPipeline}
       />
     );
@@ -51,6 +55,8 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
           transparentBackground={props.petMode}
           virtualCamActive={props.virtualCamActive}
           subtitleText={props.subtitleText}
+          subtitleStartedAt={props.subtitleStartedAt}
+          subtitleDurationMs={props.subtitleDurationMs}
           audioPipeline={props.audioPipeline}
         />
       }

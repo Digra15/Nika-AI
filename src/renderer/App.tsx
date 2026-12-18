@@ -55,6 +55,8 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streamingText, setStreamingText] = useState("");
   const [subtitleText, setSubtitleText] = useState("");
+  const [subtitleStartedAt, setSubtitleStartedAt] = useState(0);
+  const [subtitleDurationMs, setSubtitleDurationMs] = useState(0);
   const [partialTranscript, setPartialTranscript] = useState("");
   const [inputText, setInputText] = useState("");
 
@@ -172,7 +174,13 @@ export default function App() {
           const fetched = await fetchPromise;
           if (!fetched || !activeRequestIdRef.current || signal.aborted) return;
           const spokenSub = clean.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
-          if (spokenSub) setSubtitleText(spokenSub);
+          const totalSamples = fetched.chunks.reduce((acc, ch) => acc + ch.length, 0);
+          const durMs = Math.max(1100, Math.round((totalSamples / Math.max(8000, fetched.sampleRate)) * 1000));
+          if (spokenSub) {
+            setSubtitleText(spokenSub);
+            setSubtitleStartedAt(Date.now());
+            setSubtitleDurationMs(durMs);
+          }
           await pipeline.playSpeechBuffer(fetched, {
             text: clean,
             config: voiceCfg,
@@ -205,7 +213,12 @@ export default function App() {
           language: langHint
         });
         const spokenSub = clean.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
-        if (spokenSub) setSubtitleText(spokenSub);
+        if (spokenSub) {
+          const estMs = Math.max(1400, spokenSub.split(/\s+/).length * 360);
+          setSubtitleText(spokenSub);
+          setSubtitleStartedAt(Date.now());
+          setSubtitleDurationMs(estMs);
+        }
         await audioPipelineRef.current?.enqueueWavBase64(audioBase64);
       })
       .catch((err) => {
@@ -681,6 +694,8 @@ export default function App() {
       saweriaToast,
       saweriaLeaderboard,
       subtitleText,
+      subtitleStartedAt,
+      subtitleDurationMs,
       mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
       mouthMetrics: isSpeaking
         ? audioPipelineRef.current?.getMouthMetrics()
@@ -697,6 +712,8 @@ export default function App() {
     saweriaToast,
     saweriaLeaderboard,
     subtitleText,
+    subtitleStartedAt,
+    subtitleDurationMs,
     isSpeaking
   ]);
 
@@ -1242,6 +1259,8 @@ export default function App() {
               petMode={petMode}
               virtualCamActive={virtualCamActive}
               subtitleText={subtitleText}
+              subtitleStartedAt={subtitleStartedAt}
+              subtitleDurationMs={subtitleDurationMs}
               audioPipeline={audioPipelineRef.current}
             />
           )}

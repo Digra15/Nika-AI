@@ -39,6 +39,8 @@ interface Nika2DAvatarProps {
   transparentBackground?: boolean;
   virtualCamActive?: boolean;
   subtitleText?: string;
+  subtitleStartedAt?: number;
+  subtitleDurationMs?: number;
   audioPipeline: AudioPipeline;
 }
 
@@ -317,7 +319,9 @@ function drawHologramSubtitle(
   w: number,
   h: number,
   rawText: string,
-  t: number
+  t: number,
+  startedAt = 0,
+  durationMs = 0
 ): void {
   const clean = rawText
     .replace(/\[[^\]]+\]/g, " ")
@@ -326,33 +330,59 @@ function drawHologramSubtitle(
   if (!clean) return;
 
   ctx.save();
-  const fontSize = Math.max(16, Math.round(w * 0.027));
-  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Poppins", "Trebuchet MS", sans-serif`;
-  const maxBoxW = w * 0.86;
+  const fontSize = Math.max(17, Math.round(w * 0.029));
+  const subtitleFont = `900 ${fontSize}px "Plus Jakarta Sans", "Orbitron", "Arial Black", sans-serif`;
+  ctx.font = subtitleFont;
+  const maxBoxW = w * 0.88;
   const padX = 20;
   const padY = 12;
   const maxTextW = maxBoxW - padX * 2;
 
   const words = clean.split(" ");
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxTextW) {
-      current = candidate;
+  const spaceW = ctx.measureText(" ").width;
+
+  // Build wrapped lines keeping exact global word indices for karaoke sync
+  const lines: Array<{ words: Array<{ text: string; idx: number; w: number }>; totalW: number }> = [];
+  let curWords: Array<{ text: string; idx: number; w: number }> = [];
+  let curW = 0;
+
+  for (let i = 0; i < words.length; i++) {
+    const wordText = words[i];
+    const wordW = ctx.measureText(wordText).width;
+    const nextW = curWords.length > 0 ? curW + spaceW + wordW : wordW;
+    if (nextW <= maxTextW || curWords.length === 0) {
+      curWords.push({ text: wordText, idx: i, w: wordW });
+      curW = nextW;
     } else {
-      if (current) lines.push(current);
-      current = word;
+      lines.push({ words: curWords, totalW: curW });
+      curWords = [{ text: wordText, idx: i, w: wordW }];
+      curW = wordW;
     }
   }
-  if (current) lines.push(current);
+  if (curWords.length > 0) {
+    lines.push({ words: curWords, totalW: curW });
+  }
 
-  const visibleLines = lines.slice(-2);
-  const lineHeight = Math.round(fontSize * 1.34);
-  const widestLine = visibleLines.reduce(
-    (max, line) => Math.max(max, ctx.measureText(line).width),
-    0
-  );
+  // Compute karaoke progress across the spoken sentence
+  const elapsed = startedAt > 0 ? Math.max(0, Date.now() - startedAt) : 0;
+  const progress = durationMs > 0 ? Math.min(1, elapsed / durationMs) : 1;
+  const activeWordIdx = Math.min(words.length - 1, Math.floor(progress * words.length));
+
+  // Find which wrapped line holds the active karaoke word, then show its 2-line page
+  let activeLineIdx = 0;
+  for (let li = 0; li < lines.length; li++) {
+    const lastInLine = lines[li].words[lines[li].words.length - 1]?.idx ?? 0;
+    if (activeWordIdx <= lastInLine) {
+      activeLineIdx = li;
+      break;
+    }
+    activeLineIdx = li;
+  }
+  const pageStart = Math.floor(activeLineIdx / 2) * 2;
+  const visibleLines = lines.slice(pageStart, pageStart + 2);
+
+  const lineHeight = Math.round(fontSize * 1.36);
+  const widestLine = visibleLines.reduce((max, line) => Math.max(max, line.totalW), 0);
   const boxW = Math.min(maxBoxW, Math.max(w * 0.36, widestLine + padX * 2));
   const boxH = visibleLines.length * lineHeight + padY * 2;
   const boxX = (w - boxW) * 0.5;
@@ -360,14 +390,14 @@ function drawHologramSubtitle(
 
   const hue = (t * 45) % 360;
   const borderGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-  borderGrad.addColorStop(0, `hsla(${hue}, 92%, 68%, 0.85)`);
-  borderGrad.addColorStop(1, `hsla(${(hue + 80) % 360}, 92%, 68%, 0.85)`);
+  borderGrad.addColorStop(0, `hsla(${hue}, 92%, 68%, 0.88)`);
+  borderGrad.addColorStop(1, `hsla(${(hue + 80) % 360}, 92%, 68%, 0.88)`);
 
   // Holographic glass subtitle backdrop
-  ctx.fillStyle = "rgba(9, 13, 30, 0.82)";
+  ctx.fillStyle = "rgba(9, 13, 30, 0.84)";
   ctx.strokeStyle = borderGrad;
-  ctx.lineWidth = 2;
-  ctx.shadowColor = `hsla(${hue}, 92%, 62%, 0.42)`;
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = `hsla(${hue}, 92%, 62%, 0.45)`;
   ctx.shadowBlur = 16;
   ctx.beginPath();
   ctx.roundRect(boxX, boxY, boxW, boxH, 14);
@@ -376,8 +406,8 @@ function drawHologramSubtitle(
 
   // Stylish "NIKA" speaker pill on top-left corner of subtitle box
   ctx.shadowBlur = 8;
-  ctx.font = `800 ${Math.max(10, Math.round(fontSize * 0.56))}px "Orbitron", sans-serif`;
-  const tagW = 54;
+  ctx.font = `900 ${Math.max(10, Math.round(fontSize * 0.54))}px "Orbitron", sans-serif`;
+  const tagW = 56;
   const tagH = 18;
   ctx.fillStyle = borderGrad;
   ctx.beginPath();
@@ -388,19 +418,35 @@ function drawHologramSubtitle(
   ctx.textBaseline = "middle";
   ctx.fillText("NIKA", boxX + 14 + tagW * 0.5, boxY - tagH * 0.55 + tagH * 0.53);
 
-  // Stylish crisp subtitle text with dark outline + subtle glow
-  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Poppins", "Trebuchet MS", sans-serif`;
-  ctx.shadowColor = "rgba(34, 211, 238, 0.45)";
-  ctx.shadowBlur = 6;
-  ctx.strokeStyle = "rgba(6, 9, 22, 0.92)";
-  ctx.lineWidth = 3.5;
-  ctx.fillStyle = "#f8fafc";
-  ctx.textAlign = "center";
+  // Thick bold karaoke words
+  ctx.font = subtitleFont;
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  visibleLines.forEach((line, idx) => {
-    const ly = boxY + padY + lineHeight * (idx + 0.52);
-    ctx.strokeText(line, w * 0.5, ly);
-    ctx.fillText(line, w * 0.5, ly);
+  ctx.strokeStyle = "rgba(5, 8, 20, 0.96)";
+  ctx.lineWidth = 4.5;
+
+  visibleLines.forEach((line, li) => {
+    const ly = boxY + padY + lineHeight * (li + 0.52);
+    let cursorX = w * 0.5 - line.totalW * 0.5;
+    for (let wi = 0; wi < line.words.length; wi++) {
+      const item = line.words[wi];
+      if (item.idx < activeWordIdx) {
+        ctx.fillStyle = "#67e8f9";
+        ctx.shadowColor = "rgba(34, 211, 238, 0.55)";
+        ctx.shadowBlur = 8;
+      } else if (item.idx === activeWordIdx) {
+        ctx.fillStyle = "#fde047";
+        ctx.shadowColor = "rgba(250, 204, 21, 0.85)";
+        ctx.shadowBlur = 14;
+      } else {
+        ctx.fillStyle = "rgba(248, 250, 252, 0.62)";
+        ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+        ctx.shadowBlur = 4;
+      }
+      ctx.strokeText(item.text, cursorX, ly);
+      ctx.fillText(item.text, cursorX, ly);
+      cursorX += item.w + spaceW;
+    }
   });
   ctx.restore();
 }
@@ -626,6 +672,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   transparentBackground = false,
   virtualCamActive = false,
   subtitleText = "",
+  subtitleStartedAt = 0,
+  subtitleDurationMs = 0,
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -641,7 +689,9 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     activeTool,
     cameraActive,
     virtualCamActive,
-    subtitleText
+    subtitleText,
+    subtitleStartedAt,
+    subtitleDurationMs
   });
   stateRef.current = {
     avatarState,
@@ -650,7 +700,9 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     activeTool,
     cameraActive,
     virtualCamActive,
-    subtitleText
+    subtitleText,
+    subtitleStartedAt,
+    subtitleDurationMs
   };
 
   useEffect(() => {
@@ -1557,7 +1609,15 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       // 7. Live subtitle overlay (synced to Electron, Browser Overlay, and Virtual Cam)
       if (stateRef.current.subtitleText) {
-        drawHologramSubtitle(ctx, rig.w, rig.h, stateRef.current.subtitleText, anim.t);
+        drawHologramSubtitle(
+          ctx,
+          rig.w,
+          rig.h,
+          stateRef.current.subtitleText,
+          anim.t,
+          stateRef.current.subtitleStartedAt,
+          stateRef.current.subtitleDurationMs
+        );
       }
 
       if (stateRef.current.virtualCamActive && now - lastVcamAt >= 41) {
