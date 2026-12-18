@@ -18,6 +18,31 @@ interface OverlayState {
   saweriaLeaderboard: Array<{ donator: string; formattedTotal: string; count: number }>;
 }
 
+type BgPresetId = "cyber" | "dark" | "green" | "blue" | "transparent" | "custom-color" | "custom-image";
+
+const BG_PRESETS: Record<Exclude<BgPresetId, "custom-color" | "custom-image">, { label: string; css: string }> = {
+  cyber: {
+    label: "Cyber Neon",
+    css: "radial-gradient(circle at 50% 40%, #3b0764 0%, #1e1b4b 45%, #090612 100%)"
+  },
+  dark: {
+    label: "Studio Dark",
+    css: "radial-gradient(circle at 50% 45%, #1e293b 0%, #09090b 85%)"
+  },
+  green: {
+    label: "Chroma Green",
+    css: "#00ff00"
+  },
+  blue: {
+    label: "Chroma Blue",
+    css: "#0047bb"
+  },
+  transparent: {
+    label: "Transparan",
+    css: "transparent"
+  }
+};
+
 export const OverlayView: React.FC = () => {
   const [state, setState] = useState<OverlayState>({
     avatarState: "idle",
@@ -32,6 +57,21 @@ export const OverlayView: React.FC = () => {
     saweriaToast: null,
     saweriaLeaderboard: []
   });
+
+  const [bgPreset, setBgPreset] = useState<BgPresetId>(() => {
+    const saved = localStorage.getItem("nika_overlay_bg_preset") as BgPresetId | null;
+    return saved || "cyber";
+  });
+  const [customColor, setCustomColor] = useState<string>(
+    () => localStorage.getItem("nika_overlay_bg_color") || "#1a1033"
+  );
+  const [customImage, setCustomImage] = useState<string>(
+    () => localStorage.getItem("nika_overlay_bg_image") || ""
+  );
+  const [showHud, setShowHud] = useState<boolean>(
+    () => localStorage.getItem("nika_overlay_show_hud") !== "0"
+  );
+  const [controlsOpen, setControlsOpen] = useState(false);
 
   const mouthVolumeRef = useRef(0);
   mouthVolumeRef.current = state.mouthVolume;
@@ -48,11 +88,23 @@ export const OverlayView: React.FC = () => {
   );
 
   useEffect(() => {
+    localStorage.setItem("nika_overlay_bg_preset", bgPreset);
+  }, [bgPreset]);
+
+  useEffect(() => {
+    localStorage.setItem("nika_overlay_bg_color", customColor);
+  }, [customColor]);
+
+  useEffect(() => {
+    localStorage.setItem("nika_overlay_show_hud", showHud ? "1" : "0");
+  }, [showHud]);
+
+  useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
     document.body.style.overflow = "hidden";
 
-    const es = new EventSource("http://127.0.0.1:3950/events");
+    const es = new EventSource("http://localhost:3950/events");
     es.onmessage = (ev) => {
       try {
         const data = JSON.parse(ev.data) as Partial<OverlayState>;
@@ -64,74 +116,211 @@ export const OverlayView: React.FC = () => {
     return () => es.close();
   }, []);
 
+  const backgroundStyle: React.CSSProperties =
+    bgPreset === "custom-image" && customImage
+      ? {
+          backgroundImage: `url(${customImage})`,
+          backgroundSize: "cover",
+          backgroundPosition: "center"
+        }
+      : bgPreset === "custom-color"
+        ? { background: customColor }
+        : { background: BG_PRESETS[bgPreset === "custom-image" ? "cyber" : bgPreset].css };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!dataUrl) return;
+      try {
+        localStorage.setItem("nika_overlay_bg_image", dataUrl);
+      } catch {
+        // Ignore quota exceeded for very large images
+      }
+      setCustomImage(dataUrl);
+      setBgPreset("custom-image");
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
     <div
       style={{
         width: "100vw",
         height: "100vh",
         position: "relative",
-        background: "transparent",
-        overflow: "hidden"
+        overflow: "hidden",
+        ...backgroundStyle
       }}
     >
-      <div className="nika-hud-top-left">
-        {state.liveStatus.connected && (
-          <span className="nika-pill live">
-            <span className="nika-hud-dot live" />
-            LIVE {state.liveStatus.username ? `@${state.liveStatus.username}` : ""} · 👥{" "}
-            {state.liveStatus.viewerCount}
-          </span>
-        )}
-        <span className="nika-pill bio">🔗 zythera.web.id</span>
-      </div>
-
-      {state.saweriaToast && (
-        <div className="nika-saweria-toast">
-          <div style={{ fontSize: 12, fontWeight: 700, color: "#fde68a" }}>
-            💖 SAWERIA · {state.saweriaToast.donator} · {state.saweriaToast.formattedAmount}
+      {showHud && (
+        <>
+          <div className="nika-hud-top-left">
+            {state.liveStatus.connected && (
+              <span className="nika-pill live">
+                <span className="nika-hud-dot live" />
+                LIVE {state.liveStatus.username ? `@${state.liveStatus.username}` : ""} · 👥{" "}
+                {state.liveStatus.viewerCount}
+              </span>
+            )}
+            <span className="nika-pill bio">🔗 zythera.web.id</span>
           </div>
-          {state.saweriaToast.message && (
-            <div style={{ fontSize: 12.5, marginTop: 3, color: "#ffffff" }}>
-              “{state.saweriaToast.message}”
+
+          {state.saweriaToast && (
+            <div className="nika-saweria-toast">
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#fde68a" }}>
+                💖 SAWERIA · {state.saweriaToast.donator} · {state.saweriaToast.formattedAmount}
+              </div>
+              {state.saweriaToast.message && (
+                <div style={{ fontSize: 12.5, marginTop: 3, color: "#ffffff" }}>
+                  “{state.saweriaToast.message}”
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      {state.saweriaLeaderboard.length > 0 && (
-        <div className="nika-saweria-board">
-          <div style={{ fontWeight: 700, color: "#fde68a", marginBottom: 5 }}>
-            🏆 Top Sawer
-          </div>
-          <div style={{ display: "grid", gap: 4 }}>
-            {state.saweriaLeaderboard.slice(0, 3).map((entry, idx) => (
-              <div
-                key={entry.donator}
-                style={{ display: "flex", justifyContent: "space-between", gap: 6 }}
-              >
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {idx === 0 ? "🥇" : idx === 1 ? "🥈" : "🥉"} {entry.donator}
-                </span>
-                <span style={{ color: "#fcd34d", fontWeight: 600, flexShrink: 0 }}>
-                  {entry.formattedTotal}
-                </span>
+          {state.saweriaLeaderboard.length > 0 && (
+            <div className="nika-saweria-board">
+              <div style={{ fontWeight: 700, color: "#fde68a", marginBottom: 5 }}>
+                🏆 Top Sawer
               </div>
-            ))}
-          </div>
-        </div>
+              <div style={{ display: "grid", gap: 4 }}>
+                {state.saweriaLeaderboard.slice(0, 3).map((entry, idx) => (
+                  <div
+                    key={entry.donator}
+                    style={{ display: "flex", justifyContent: "space-between", gap: 6 }}
+                  >
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {idx === 0 ? "🥇" : idx === 1 ? "🥈" : "🥉"} {entry.donator}
+                    </span>
+                    <span style={{ color: "#fcd34d", fontWeight: 600, flexShrink: 0 }}>
+                      {entry.formattedTotal}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
-      <AvatarScene
-        avatarBase64={null}
-        avatarState={state.avatarState}
-        emotion={state.emotion}
-        mood={state.mood}
-        gestureSignal={state.gestureSignal}
-        activeTool={state.activeTool}
-        cameraActive={state.cameraActive}
-        petMode={true}
-        audioPipeline={stubAudioPipeline}
-      />
+      <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <AvatarScene
+          avatarBase64={null}
+          avatarState={state.avatarState}
+          emotion={state.emotion}
+          mood={state.mood}
+          gestureSignal={state.gestureSignal}
+          activeTool={state.activeTool}
+          cameraActive={state.cameraActive}
+          petMode={true}
+          audioPipeline={stubAudioPipeline}
+        />
+      </div>
+
+      {/* Hover-revealed Browser Background Customizer */}
+      <div
+        onMouseEnter={() => setControlsOpen(true)}
+        onMouseLeave={() => setControlsOpen(false)}
+        style={{
+          position: "absolute",
+          bottom: 12,
+          left: 12,
+          zIndex: 30,
+          display: "flex",
+          flexDirection: "column",
+          gap: 6
+        }}
+      >
+        {controlsOpen ? (
+          <div
+            style={{
+              padding: "10px 12px",
+              borderRadius: 12,
+              background: "rgba(15, 12, 28, 0.86)",
+              border: "1px solid rgba(255,255,255,0.16)",
+              backdropFilter: "blur(14px)",
+              color: "#e2e8f0",
+              fontSize: 12,
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 6,
+              maxWidth: 460
+            }}
+          >
+            {(Object.keys(BG_PRESETS) as Array<keyof typeof BG_PRESETS>).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className="nika-btn"
+                style={{
+                  fontSize: 11.5,
+                  padding: "4px 8px",
+                  borderColor: bgPreset === key ? "#a855f7" : undefined
+                }}
+                onClick={() => setBgPreset(key)}
+              >
+                {BG_PRESETS[key].label}
+              </button>
+            ))}
+
+            <label
+              className="nika-btn"
+              style={{ fontSize: 11.5, padding: "3px 8px", display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer" }}
+            >
+              Warna
+              <input
+                type="color"
+                value={customColor}
+                onChange={(e) => {
+                  setCustomColor(e.target.value);
+                  setBgPreset("custom-color");
+                }}
+                style={{ width: 20, height: 18, border: "none", background: "none", padding: 0, cursor: "pointer" }}
+              />
+            </label>
+
+            <label
+              className="nika-btn"
+              style={{ fontSize: 11.5, padding: "4px 8px", cursor: "pointer" }}
+            >
+              Upload BG
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                style={{ display: "none" }}
+              />
+            </label>
+
+            <button
+              type="button"
+              className="nika-btn"
+              style={{ fontSize: 11.5, padding: "4px 8px" }}
+              onClick={() => setShowHud((v) => !v)}
+            >
+              {showHud ? "Sembunyikan HUD" : "Tampilkan HUD"}
+            </button>
+          </div>
+        ) : (
+          <div
+            style={{
+              padding: "4px 9px",
+              borderRadius: 999,
+              background: "rgba(15, 12, 28, 0.38)",
+              border: "1px solid rgba(255,255,255,0.12)",
+              color: "rgba(255,255,255,0.65)",
+              fontSize: 11,
+              cursor: "pointer"
+            }}
+          >
+            🎨 BG & HUD
+          </div>
+        )}
+      </div>
     </div>
   );
 };

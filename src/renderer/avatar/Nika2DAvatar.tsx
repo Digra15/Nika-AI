@@ -929,6 +929,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         rafId = requestAnimationFrame(renderFrame);
         return;
       }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
 
       const { avatarState: act, emotion: emo, mood: currentMood } = stateRef.current;
       const mouth = audioPipeline.getMouthMetrics();
