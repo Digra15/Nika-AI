@@ -15,6 +15,20 @@ async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function normalizeToolArguments(raw?: string): string {
+  const trimmed = raw?.trim();
+  if (!trimmed) return "{}";
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return trimmed;
+    }
+  } catch {
+    // Fall through to empty JSON object
+  }
+  return "{}";
+}
+
 export class OpenAICompatibleProvider implements LLMProvider {
   readonly name = "openai-compatible";
   private readonly logger = new Logger("OpenAICompatibleProvider");
@@ -92,7 +106,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
                 ...tc,
                 function: {
                   ...tc.function,
-                  arguments: tc.function?.arguments?.trim() ? tc.function.arguments : "{}"
+                  arguments: normalizeToolArguments(tc.function?.arguments)
                 }
               }))
             }

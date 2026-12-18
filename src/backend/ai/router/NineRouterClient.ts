@@ -206,6 +206,7 @@ export class NineRouterClient {
       model: effectiveModel
     };
 
+    const historyCheckpoint = this.history.length;
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       role: "user",
@@ -231,7 +232,8 @@ export class NineRouterClient {
     let finalAssistantMsg: ChatMessage | null = null;
     const recentCallSignatures: string[] = [];
 
-    for (let step = 0; step < maxToolSteps; step++) {
+    try {
+      for (let step = 0; step < maxToolSteps; step++) {
       this.history = this.sanitizeHistory(this.history);
       const chunker = new SentenceChunker(140);
       let detectedEmotion: EmotionType = "neutral";
@@ -364,10 +366,15 @@ export class NineRouterClient {
       this.history.push(finalAssistantMsg);
       this.trimHistory();
       break;
-    }
-
-    if (this.activeAbortController === abortController) {
-      this.activeAbortController = null;
+      }
+    } catch (err) {
+      // Roll back failed turn (including dangling user/tool_call messages) so it never poisons future turns
+      this.history.length = Math.min(this.history.length, historyCheckpoint);
+      throw err;
+    } finally {
+      if (this.activeAbortController === abortController) {
+        this.activeAbortController = null;
+      }
     }
 
     if (!finalAssistantMsg) {
