@@ -27,19 +27,37 @@ export interface IdleHostTurn {
 const SPAM_REGEX = /(?:slot\s*gacor|judi|maxwin|pinjol|klik\s+link\s+bio|wa\.me\/|t\.me\/(?!zythera))/i;
 
 const ZYTHERA_TOPICS = [
-  "Hermes dari Nous Research untuk workflow agent otonom",
-  "9Router untuk routing multi-model LLM biar hemat dan stabil",
-  "DeepSeek Harness untuk eksperimen agent lokal",
-  "REA MCP buat reverse engineering praktis",
-  "n8n plus Gemini untuk bikin bot WhatsApp AI tanpa ribet",
-  "FFmpeg Skill buat otomasi editing video cepat"
+  "lagi muter playlist santai biar suasana live adem",
+  "cemilan paling enak buat nemenin nongkrong sore atau malem",
+  "minuman favorit pas lagi santai, kopi, teh, atau es coklat",
+  "film atau series yang lagi seru ditonton akhir-akhir ini",
+  "game santai yang cocok dimainin pas lagi pengen rileks",
+  "momen paling bikin mood naik pas hari lagi capek",
+  "rencana santai buat akhir pekan nanti, di rumah aja atau keluar",
+  "lagu nostalgia yang tiba-tiba kepikiran hari ini",
+  "cuaca hari ini yang enaknya buat rebahan atau jalan santai",
+  "kebiasaan unik pas lagi begadang atau nunggu ngantuk",
+  "makanan yang paling sering bikin lapar tengah malam",
+  "hal receh yang hari ini bikin senyum-senyum sendiri"
 ];
 
 const QA_PROMPTS = [
   "Kalian lagi santai ngapain nih, udah ngopi atau belum?",
   "Hari ini lagi dengerin lagu apa atau main game apa?",
-  "Tim rebahan atau tim masih produktif nih?",
-  "Ada yang mau request obrolan atau nanya apa aja? Bebas ya."
+  "Tim rebahan atau tim masih sibuk di luar nih?",
+  "Lagi pengen ngemil apa jam segini?",
+  "Cuaca di tempat kalian lagi adem, hujan, atau panas?",
+  "Film atau tontonan apa yang belakangan ini bikin betah nonton?",
+  "Lebih suka kopi susu, teh manis, atau air putih dingin?",
+  "Hari ini capek banget atau masih aman tenaganya?",
+  "Kalau lagi gabut paling sering buka apa di HP?",
+  "Ada lagu wajib yang selalu kalian puter pas lagi santai?",
+  "Tim tidur cepet atau tim begadang nih di sini?",
+  "Makanan favorit kalian pas lagi pengen yang hangat-hangat apa?",
+  "Lagi pada nongkrong di kamar, di kosan, atau di jalan?",
+  "Weekend nanti ada rencana jalan atau mau full istirahat?",
+  "Pilih mana, makan pedes banget atau makan manis banget?",
+  "Ada yang mau request obrolan ringan atau cerita random hari ini?"
 ];
 
 const FALLBACK_REPOS: TrendingRepo[] = [
@@ -85,6 +103,8 @@ export class ZytheraLiveHostService {
   private idleStep = 0;
   private qaCursor = 0;
   private topicCursor = 0;
+  private readonly usedQaIndices = new Set<number>();
+  private readonly usedTopicIndices = new Set<number>();
 
   private readonly viewerGreetCooldownMs = 5 * 60 * 1000;
   private readonly repoCacheTtlMs = 30 * 60 * 1000;
@@ -93,6 +113,22 @@ export class ZytheraLiveHostService {
     this.queue.length = 0;
     this.viewerLastSeen.clear();
     this.viewerGreetedAt.clear();
+    this.usedQaIndices.clear();
+    this.usedTopicIndices.clear();
+    this.idleStep = 0;
+  }
+
+  private pickFreshItem(pool: string[], used: Set<number>): string {
+    if (used.size >= pool.length) {
+      used.clear();
+    }
+    const available: number[] = [];
+    for (let i = 0; i < pool.length; i += 1) {
+      if (!used.has(i)) available.push(i);
+    }
+    const chosenIdx = available[Math.floor(Math.random() * available.length)] ?? 0;
+    used.add(chosenIdx);
+    return pool[chosenIdx];
   }
 
   registerViewer(username: string, now = Date.now()): void {
@@ -279,13 +315,13 @@ export class ZytheraLiveHostService {
     this.idleStep += 1;
 
     if (slot === 0) {
-      const repos = await this.fetchTrendingRepos(5, now);
-      const repo = repos[this.repoCursor % repos.length];
+      const repo = FALLBACK_REPOS[this.repoCursor % FALLBACK_REPOS.length];
       this.repoCursor += 1;
+      const topic = this.pickFreshItem(ZYTHERA_TOPICS, this.usedTopicIndices);
       return {
         kind: "repo_teardown",
         repo,
-        prompt: `Sebagai Nika dari Zythera, ngobrol santai 1 kalimat pendek tentang repo ${repo.fullName} (${repo.description}) dengan gaya kasual seperti teman nongkrong, tanpa nada template.`
+        prompt: `Sebagai Nika dari Zythera, lempar celetukan santai 1 kalimat pendek soal "${topic}" dengan gaya teman nongkrong, jangan bahas coding atau AI.`
       };
     }
 
@@ -296,25 +332,25 @@ export class ZytheraLiveHostService {
         return {
           kind: "greet_viewers",
           viewers,
-          prompt: `Sapa santai ${names} dalam 1 kalimat pendek yang akrab dan natural, tanpa kaku atau memaksa komentar.`
+          prompt: `Sapa santai ${names} dalam 1 kalimat pendek yang akrab dan natural, tanpa bahas coding atau AI.`
         };
       }
     }
 
     if (slot === 2) {
-      const q = QA_PROMPTS[this.qaCursor % QA_PROMPTS.length];
+      const q = this.pickFreshItem(QA_PROMPTS, this.usedQaIndices);
       this.qaCursor += 1;
       return {
         kind: "qa_prompt",
-        prompt: `Celetuk santai 1 kalimat pendek ke penonton dengan pertanyaan ringan ini: "${q}"`
+        prompt: `Celetuk santai 1 kalimat pendek ke penonton dengan pertanyaan ringan ini (jangan bahas coding atau AI): "${q}"`
       };
     }
 
-    const topic = ZYTHERA_TOPICS[this.topicCursor % ZYTHERA_TOPICS.length];
+    const topic = this.pickFreshItem(ZYTHERA_TOPICS, this.usedTopicIndices);
     this.topicCursor += 1;
     return {
       kind: "zythera_topic",
-      prompt: `Ceritakan santai 1 kalimat pendek soal "${topic}" dari zythera.ai.id dengan gaya ngobrol kasual, tanpa gaya promosi.`
+      prompt: `Ngobrol santai 1 kalimat pendek soal "${topic}" dengan gaya kasual seperti teman nongkrong, jangan bahas coding, AI, atau promosi.`
     };
   }
 }
