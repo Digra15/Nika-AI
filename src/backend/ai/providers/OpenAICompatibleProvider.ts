@@ -15,6 +15,14 @@ async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function sanitizeUtf16(text: string): string {
+  const fn = (text as string & { toWellFormed?: () => string }).toWellFormed;
+  if (typeof fn === "function") {
+    return fn.call(text);
+  }
+  return text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+}
+
 function normalizeToolArguments(raw?: string): string {
   const trimmed = raw?.trim();
   if (!trimmed) return "{}";
@@ -99,7 +107,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
       max_tokens: config.maxTokens,
       messages: messages.map((m) => ({
         role: m.role,
-        content: m.role === "assistant" && m.toolCalls?.length && !m.content ? null : m.content,
+        content:
+          m.role === "assistant" && m.toolCalls?.length && !m.content
+            ? null
+            : typeof m.content === "string"
+              ? sanitizeUtf16(m.content)
+              : m.content,
         ...(m.toolCalls?.length
           ? {
               tool_calls: m.toolCalls.map((tc) => ({

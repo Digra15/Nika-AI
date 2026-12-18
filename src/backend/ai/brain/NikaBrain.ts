@@ -119,12 +119,12 @@ export class NikaBrain {
     const lastUserTopics = params.recentHistory
       .filter((m) => m.role === "user")
       .slice(-2)
-      .map((m) => m.content.slice(0, 60));
+      .map((m) => Array.from(m.content).slice(0, 60).join(""));
 
     const topic =
       lastUserTopics.length > 0
-        ? `${text.slice(0, 80)} (konteks sebelumnya: ${lastUserTopics.join(" -> ")})`
-        : text.slice(0, 80);
+        ? `${Array.from(text).slice(0, 80).join("")} (konteks sebelumnya: ${lastUserTopics.join(" -> ")})`
+        : Array.from(text).slice(0, 80).join("");
 
     return {
       intent,
