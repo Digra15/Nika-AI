@@ -25,7 +25,6 @@ interface AvatarSceneProps {
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
-  avatarStyle?: "anime" | "jarvis";
   audioPipeline: AudioPipeline;
 }
 
@@ -45,7 +44,6 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
         subtitleStartedAt={props.subtitleStartedAt}
         subtitleDurationMs={props.subtitleDurationMs}
         liveSpotlight={props.liveSpotlight}
-        avatarStyle={props.avatarStyle}
         audioPipeline={props.audioPipeline}
       />
     );

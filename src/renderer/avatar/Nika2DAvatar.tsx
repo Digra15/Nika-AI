@@ -47,7 +47,6 @@ interface Nika2DAvatarProps {
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
-  avatarStyle?: "anime" | "jarvis";
   audioPipeline: AudioPipeline;
 }
 
@@ -375,106 +374,6 @@ function drawLiveSpotlightCard(
   ctx.textAlign = "right";
   ctx.textBaseline = "bottom";
   ctx.fillText("▼", boxX + boxW - 14, boxY + boxH - 10);
-
-  ctx.restore();
-}
-
-let cachedHoloSampleAt = 0;
-let cachedHoloPts: Array<{ x: number; y: number; s: number; tier: 0 | 1 | 2; seed: number }> = [];
-
-function drawNikaParticleHologram(
-  ctx: CanvasRenderingContext2D,
-  charCanvas: HTMLCanvasElement,
-  sampleCanvas: HTMLCanvasElement,
-  w: number,
-  h: number,
-  t: number,
-  voiceEnergy: number,
-  pal: { hue1: number; hue2: number }
-): void {
-  const boost = Math.min(1, voiceEnergy * 1.6);
-  const nowMs = performance.now();
-
-  // Re-sample silhouette at ~8 Hz (every 120ms) on a tiny 90x120 grid to avoid GPU->CPU stalls
-  if (nowMs - cachedHoloSampleAt >= 120 || cachedHoloPts.length === 0) {
-    cachedHoloSampleAt = nowMs;
-    const sw = sampleCanvas.width;
-    const sh = sampleCanvas.height;
-    const sCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
-    if (sCtx) {
-      sCtx.clearRect(0, 0, sw, sh);
-      sCtx.drawImage(charCanvas, 0, 0, sw, sh);
-      const img = sCtx.getImageData(0, 0, sw, sh).data;
-      const scaleX = w / sw;
-      const scaleY = h / sh;
-      const nextPts: typeof cachedHoloPts = [];
-      const step = 3;
-
-      for (let sy = 1; sy < sh - 1; sy += step) {
-        for (let sx = 1; sx < sw - 1; sx += step) {
-          const idx = (sy * sw + sx) * 4;
-          const a = img[idx + 3];
-          if (a < 50) continue;
-
-          const luma = (0.299 * img[idx] + 0.587 * img[idx + 1] + 0.114 * img[idx + 2]) / 255;
-          const aRight = img[(sy * sw + (sx + 1)) * 4 + 3];
-          const aDown = img[((sy + 1) * sw + sx) * 4 + 3];
-          const isEdge = aRight < 50 || aDown < 50;
-
-          const tier: 0 | 1 | 2 = isEdge || luma > 0.72 ? 2 : (sx + sy) % 2 === 0 ? 1 : 0;
-          nextPts.push({
-            x: sx * scaleX,
-            y: sy * scaleY,
-            s: isEdge ? 2.8 : 2.0 + luma * 1.1,
-            tier,
-            seed: sx * 0.37 + sy * 0.71
-          });
-        }
-      }
-      cachedHoloPts = nextPts;
-    }
-  }
-
-  ctx.save();
-  // 1. Fast holographic Nika base (no expensive ctx.filter)
-  ctx.globalAlpha = 0.42 + boost * 0.12;
-  ctx.drawImage(charCanvas, 0, 0, w, h);
-
-  // Fast cyan/emotion hologram tint pass
-  ctx.globalCompositeOperation = "screen";
-  ctx.globalAlpha = 0.24;
-  ctx.fillStyle = `hsl(${pal.hue1}, 95%, 60%)`;
-  ctx.fillRect(0, 0, w, h);
-  ctx.globalAlpha = 1;
-
-  // 2. Render cached JARVIS silhouette particles with ZERO shadowBlur (60 FPS)
-  ctx.fillStyle = `hsla(${pal.hue1}, 98%, 74%, 0.68)`;
-  for (let i = 0; i < cachedHoloPts.length; i++) {
-    const p = cachedHoloPts[i];
-    if (p.tier !== 0) continue;
-    const dx = Math.sin(t * 4.2 + p.seed) * (1.0 + boost * 2.8);
-    const dy = Math.cos(t * 3.6 + p.seed) * (0.9 + boost * 2.2);
-    ctx.fillRect(p.x + dx, p.y + dy, p.s, p.s);
-  }
-
-  ctx.fillStyle = `hsla(${pal.hue2}, 96%, 72%, 0.76)`;
-  for (let i = 0; i < cachedHoloPts.length; i++) {
-    const p = cachedHoloPts[i];
-    if (p.tier !== 1) continue;
-    const dx = Math.sin(t * 4.2 + p.seed) * (1.0 + boost * 2.8);
-    const dy = Math.cos(t * 3.6 + p.seed) * (0.9 + boost * 2.2);
-    ctx.fillRect(p.x + dx, p.y + dy, p.s, p.s);
-  }
-
-  ctx.fillStyle = `hsla(${pal.hue1}, 100%, 88%, 0.92)`;
-  for (let i = 0; i < cachedHoloPts.length; i++) {
-    const p = cachedHoloPts[i];
-    if (p.tier !== 2) continue;
-    const dx = Math.sin(t * 4.2 + p.seed) * (1.0 + boost * 2.8);
-    const dy = Math.cos(t * 3.6 + p.seed) * (0.9 + boost * 2.2);
-    const sz = p.s + boost * 0.9;
-    ctx.fillRect(p.x + dx, p.y + dy, sz, sz);
-  }
 
   ctx.restore();
 }
@@ -1078,7 +977,6 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   subtitleStartedAt = 0,
   subtitleDurationMs = 0,
   liveSpotlight = null,
-  avatarStyle = "anime",
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1097,8 +995,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
-    liveSpotlight,
-    avatarStyle
+    liveSpotlight
   });
   stateRef.current = {
     avatarState,
@@ -1110,8 +1007,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
-    liveSpotlight,
-    avatarStyle
+    liveSpotlight
   };
 
   useEffect(() => {
@@ -1401,8 +1297,6 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     let camPanX = 0;
     let camPanY = 0;
     let vcamCanvas: HTMLCanvasElement | null = null;
-    let charCanvas: HTMLCanvasElement | null = null;
-    let sampleCanvas: HTMLCanvasElement | null = null;
 
     const anim = {
       t: 0,
@@ -1696,12 +1590,11 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         canvas.height = rig.h;
       }
 
-      const mainCtx = canvas.getContext("2d");
-      if (!mainCtx) {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
         rafId = requestAnimationFrame(renderFrame);
         return;
       }
-      let ctx: CanvasRenderingContext2D = mainCtx;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
 
@@ -1789,20 +1682,6 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
-
-      const isJarvis = stateRef.current.avatarStyle === "jarvis";
-      if (isJarvis) {
-        if (!charCanvas || charCanvas.width !== rig.w || charCanvas.height !== rig.h) {
-          charCanvas = document.createElement("canvas");
-          charCanvas.width = rig.w;
-          charCanvas.height = rig.h;
-        }
-        const cCtx = charCanvas.getContext("2d");
-        if (cCtx) {
-          cCtx.clearRect(0, 0, rig.w, rig.h);
-          ctx = cCtx;
-        }
-      }
 
       // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
       ctx.save();
@@ -2037,25 +1916,6 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       drawHeadAccents(ctx, rig.w, rig.h, anim.t, emo, act);
 
       ctx.restore();
-
-      if (isJarvis && charCanvas) {
-        ctx = mainCtx;
-        if (!sampleCanvas) {
-          sampleCanvas = document.createElement("canvas");
-          sampleCanvas.width = 90;
-          sampleCanvas.height = 120;
-        }
-        drawNikaParticleHologram(
-          ctx,
-          charCanvas,
-          sampleCanvas,
-          rig.w,
-          rig.h,
-          anim.t,
-          mouth.volume,
-          holoPal
-        );
-      }
 
       // 3h. Cyberpunk Hologram FX around Nika (emotion-reactive + anti-loop live motion)
       drawNikaHologramFX(ctx, rig.w, rig.h, anim.t, mouth.volume, holoPal.hue1, holoPal.hue2);
