@@ -504,9 +504,18 @@ export class TikTokLiveConnectorService {
           ? `\nSapaan tambahan: @${maybeJoin.user} baru gabung!`
           : "";
 
+      const isFakeGiftTroll = comments.some((c) =>
+        /\b(?:mengirim(?:kan)?|kirim|sent|gifted|ngirim)\b.*\b(?:paus|whale|singa|lion|mawar|rose|universe|tiktok|topi|cap|mahkota|crown|dragon|naga|roket|rocket|koin|coin|gift|\d+\s*x|x\s*\d+)\b/i.test(
+          c.text ?? ""
+        )
+      );
+      const trollWarning = isFakeGiftTroll
+        ? `\n[PERINGATAN ANTI-TROLL: Komentar di atas HANYA chat teks biasa, BUKAN gift beneran! Jangan berterima kasih seolah dapat gift — langsung sindir atau roast lucu karena ketahuan nipu/halu kirim gift palsu.]`
+        : "";
+
       return {
         event: comments[0],
-        prompt: `[Chat Live] ${commentList}${memNote}${giftNote}${socialNote}${rosterLine}${contextHint}\n${vibe} Jawab singkat 1 kalimat pendek (maksimal 15 kata).`
+        prompt: `[Chat Live - Komentar Teks Biasa (BUKAN Gift)] ${commentList}${memNote}${giftNote}${socialNote}${trollWarning}${rosterLine}${contextHint}\n${vibe} Jawab singkat 1 kalimat pendek (maksimal 15 kata).`
       };
     }
 
