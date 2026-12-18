@@ -63,7 +63,8 @@ export class ConfigManager {
         listeningMode: "auto",
         wakeWord: process.env.NIKA_VAD_WAKE_WORD || "nika",
         inputDeviceId: "default",
-        outputDeviceId: "default"
+        outputDeviceId: "default",
+        virtualCableDeviceId: ""
       },
       ui: {
         alwaysOnTop: process.env.NIKA_ALWAYS_ON_TOP === "true",

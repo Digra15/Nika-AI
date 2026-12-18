@@ -99,6 +99,7 @@ export interface VoiceConfig {
   wakeWord: string;
   inputDeviceId: string;
   outputDeviceId: string;
+  virtualCableDeviceId?: string;
 }
 
 export type PersonaPresetId =

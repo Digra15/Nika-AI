@@ -42,7 +42,11 @@ export class AudioPipeline {
   private bargeInEnabled = true;
   private ownerOnlyMode = false;
   private outputDeviceId = "default";
+  private virtualCableDeviceId = "";
   private outputDevicePromise: Promise<void> | null = null;
+  private outputGain: GainNode | null = null;
+  private streamDest: MediaStreamAudioDestinationNode | null = null;
+  private streamAudioEl: HTMLAudioElement | null = null;
   private wakeWindowUntil = 0;
   private pttPressed = false;
   private reconnectTimer: number | null = null;
@@ -63,9 +67,16 @@ export class AudioPipeline {
       this.outputDeviceId = nextOut;
       void this.applyOutputDevice();
     }
+    const nextCable = config.virtualCableDeviceId || "";
+    if (nextCable !== this.virtualCableDeviceId) {
+      this.virtualCableDeviceId = nextCable;
+      void this.applyVirtualCableDevice();
+    }
     this.outputDeviceId = config.outputDeviceId || "default";
+    this.virtualCableDeviceId = config.virtualCableDeviceId || "";
     this.ensurePlaybackContext();
     void this.applyOutputDevice();
+    void this.applyVirtualCableDevice();
     this.connectWebSocket(config);
     await this.startMicrophone(config.inputDeviceId);
   }
@@ -79,6 +90,11 @@ export class AudioPipeline {
     if (nextOut !== this.outputDeviceId) {
       this.outputDeviceId = nextOut;
       void this.applyOutputDevice();
+    }
+    const nextCable = config.virtualCableDeviceId || "";
+    if (nextCable !== this.virtualCableDeviceId) {
+      this.virtualCableDeviceId = nextCable;
+      void this.applyVirtualCableDevice();
     }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(
@@ -129,9 +145,11 @@ export class AudioPipeline {
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
       const outputGain = this.playbackContext.createGain();
       outputGain.gain.value = 1.5;
+      this.outputGain = outputGain;
       this.analyser.connect(outputGain);
       outputGain.connect(this.playbackContext.destination);
       this.outputDevicePromise = this.applyOutputDevice();
+      void this.applyVirtualCableDevice();
     }
     if (this.playbackContext.state === "suspended") {
       void this.playbackContext.resume();
@@ -150,6 +168,49 @@ export class AudioPipeline {
       await ctxWithSink.setSinkId(sinkId);
     } catch (err) {
       console.warn("Failed to switch audio output device:", err);
+    }
+  }
+
+  private async applyVirtualCableDevice(): Promise<void> {
+    if (!this.virtualCableDeviceId) {
+      if (this.streamAudioEl) {
+        this.streamAudioEl.pause();
+        this.streamAudioEl.srcObject = null;
+        this.streamAudioEl = null;
+      }
+      if (this.streamDest && this.outputGain) {
+        try {
+          this.outputGain.disconnect(this.streamDest);
+        } catch {
+          // Ignore disconnect error
+        }
+      }
+      this.streamDest = null;
+      return;
+    }
+
+    if (!this.playbackContext || !this.outputGain) return;
+
+    if (!this.streamDest) {
+      this.streamDest = this.playbackContext.createMediaStreamDestination();
+      this.outputGain.connect(this.streamDest);
+    }
+    if (!this.streamAudioEl) {
+      const audio = new Audio();
+      audio.srcObject = this.streamDest.stream;
+      this.streamAudioEl = audio;
+    }
+
+    const elWithSink = this.streamAudioEl as HTMLAudioElement & {
+      setSinkId?: (sinkId: string) => Promise<void>;
+    };
+    try {
+      if (typeof elWithSink.setSinkId === "function") {
+        await elWithSink.setSinkId(this.virtualCableDeviceId);
+      }
+      await this.streamAudioEl.play().catch(() => {});
+    } catch (err) {
+      console.warn("Failed to route audio to Virtual Cable:", err);
     }
   }
 
@@ -1001,6 +1062,13 @@ export class AudioPipeline {
     this.stopMicrophone();
     this.ws?.close();
     this.ws = null;
+    if (this.streamAudioEl) {
+      this.streamAudioEl.pause();
+      this.streamAudioEl.srcObject = null;
+      this.streamAudioEl = null;
+    }
+    this.streamDest = null;
+    this.outputGain = null;
     void this.playbackContext?.close();
     this.playbackContext = null;
   }
