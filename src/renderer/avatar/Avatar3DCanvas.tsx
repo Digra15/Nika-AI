@@ -147,6 +147,8 @@ function VRMModel({
   const smoothMouth = useRef({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
   const wireMaterialsRef = useRef<THREE.MeshBasicMaterial[]>([]);
   const eyeGlowSpritesRef = useRef<THREE.Sprite[]>([]);
+  const lookTargetRef = useRef<THREE.Object3D>(new THREE.Object3D());
+  const headBaseYRef = useRef<number>(1.45);
 
   useEffect(() => {
     if (!avatarBase64 && !avatarUrl) {
@@ -187,15 +189,31 @@ function VRMModel({
             return /face|head|hair|eye|brow|lash|mouth|tongue|teeth|ear|accessory/i.test(name);
           };
 
-          const makeHoloMat = (matName: string): THREE.MeshBasicMaterial => {
-            const isIris = /eyeiris|eyehighlight|iris|pupil/i.test(matName);
+          const makeHoloMat = (origMat: THREE.Material | undefined, fallbackName: string): THREE.MeshBasicMaterial => {
+            const matName = origMat?.name || fallbackName;
+            const isHighlight = /eyehighlight|highlight/i.test(matName);
+            const isIris = !isHighlight && /eyeiris|iris|pupil/i.test(matName);
             const isEyeWhite = /eyewhite|sclera/i.test(matName);
+            const isEyeline = /eyeline|lash/i.test(matName);
             const isMouth = /mouth|lip/i.test(matName);
+            const origMap = (origMat as THREE.MeshStandardMaterial | undefined)?.map ?? null;
+
             const mat = new THREE.MeshBasicMaterial({
-              color: isIris ? 0x67e8f9 : isMouth ? 0xfb7185 : isEyeWhite ? 0x1e1b4b : 0xf472b6,
-              wireframe: !isIris && !isMouth,
+              color: isHighlight
+                ? 0xffffff
+                : isIris
+                  ? 0x38bdf8
+                  : isMouth
+                    ? 0xfb7185
+                    : isEyeline
+                      ? 0x1e1b4b
+                      : isEyeWhite
+                        ? 0x0f172a
+                        : 0xf472b6,
+              map: isIris || isHighlight ? origMap : null,
+              wireframe: !isIris && !isHighlight && !isMouth && !isEyeline,
               transparent: true,
-              opacity: isIris ? 1.0 : isEyeWhite ? 0.35 : isMouth ? 0.92 : 0.78,
+              opacity: isHighlight ? 1.0 : isIris ? 0.98 : isEyeline ? 0.85 : isEyeWhite ? 0.45 : isMouth ? 0.92 : 0.78,
               toneMapped: false
             });
             wireMaterialsRef.current.push(mat);
@@ -210,9 +228,9 @@ function VRMModel({
                 return;
               }
               if (Array.isArray(mesh.material)) {
-                mesh.material = mesh.material.map((m) => makeHoloMat(m?.name || mesh.name));
+                mesh.material = mesh.material.map((m) => makeHoloMat(m, mesh.name));
               } else {
-                mesh.material = makeHoloMat(mesh.material?.name || mesh.name);
+                mesh.material = makeHoloMat(mesh.material, mesh.name);
               }
             }
           });
@@ -222,8 +240,15 @@ function VRMModel({
           VRMUtils.removeUnnecessaryVertices(gltf.scene);
           VRMUtils.combineSkeletons(gltf.scene);
           loadedVrm.scene.rotation.y = Math.PI;
+          loadedVrm.scene.updateMatrixWorld(true);
+          const headBone = loadedVrm.humanoid?.getNormalizedBoneNode("head");
+          if (headBone) {
+            const wp = new THREE.Vector3();
+            headBone.getWorldPosition(wp);
+            headBaseYRef.current = wp.y;
+          }
 
-          // Attach additive neon glow sprites to left & right eyes when in wireframeHolo mode
+          // Attach subtle additive neon glow sprites to left & right eyes without washing out iris detail
           eyeGlowSpritesRef.current = [];
           if (wireframeHolo) {
             const glowCanvas = document.createElement("canvas");
@@ -232,9 +257,8 @@ function VRMModel({
             const gCtx = glowCanvas.getContext("2d");
             if (gCtx) {
               const grad = gCtx.createRadialGradient(32, 32, 2, 32, 32, 32);
-              grad.addColorStop(0, "rgba(255, 255, 255, 1)");
-              grad.addColorStop(0.28, "rgba(103, 232, 249, 0.92)");
-              grad.addColorStop(0.6, "rgba(244, 114, 182, 0.4)");
+              grad.addColorStop(0, "rgba(125, 211, 252, 0.75)");
+              grad.addColorStop(0.45, "rgba(56, 189, 248, 0.35)");
               grad.addColorStop(1, "rgba(0, 0, 0, 0)");
               gCtx.fillStyle = grad;
               gCtx.fillRect(0, 0, 64, 64);
@@ -246,15 +270,15 @@ function VRMModel({
                 const sprite = new THREE.Sprite(
                   new THREE.SpriteMaterial({
                     map: glowTex,
-                    color: 0x67e8f9,
+                    color: 0x38bdf8,
                     transparent: true,
-                    opacity: 0.85,
+                    opacity: 0.42,
                     blending: THREE.AdditiveBlending,
                     depthWrite: false
                   })
                 );
                 sprite.position.set(0, 0, 0.032);
-                sprite.scale.set(0.075, 0.075, 1);
+                sprite.scale.set(0.048, 0.048, 1);
                 eyeBone.add(sprite);
                 eyeGlowSpritesRef.current.push(sprite);
               }
@@ -323,8 +347,8 @@ function VRMModel({
       }
       exp.setValue("blink", blinkVal);
       for (const sp of eyeGlowSpritesRef.current) {
-        const sy = Math.max(0.008, 0.075 * (1 - blinkVal * 0.92));
-        sp.scale.set(0.075, sy, 1);
+        const sy = Math.max(0.005, 0.048 * (1 - blinkVal * 0.92));
+        sp.scale.set(0.048, sy, 1);
       }
 
       // 3. Emotion expression
@@ -351,14 +375,24 @@ function VRMModel({
     }
 
     if (vrm.lookAt) {
-      vrm.lookAt.target = state.camera;
+      // Lively natural micro-saccades + pointer tracking so eyes feel alive
+      const saccadeX = Math.sin(t * 1.15) * 0.14 + Math.sin(t * 2.9) * 0.05 + state.pointer.x * 0.28;
+      const saccadeY = 1.46 + Math.cos(t * 0.85) * 0.06 + state.pointer.y * 0.12;
+      lookTargetRef.current.position.set(saccadeX, saccadeY, 0.65);
+      vrm.lookAt.target = lookTargetRef.current;
     }
 
     vrm.update(delta);
   });
 
   if (vrm) {
-    return <primitive object={vrm.scene} position={[0, -0.1, 0]} />;
+    const yOffset = wireframeHolo ? 1.42 - headBaseYRef.current : -0.1;
+    return (
+      <>
+        <primitive object={lookTargetRef.current} />
+        <primitive object={vrm.scene} position={[0, yOffset, 0]} />
+      </>
+    );
   }
   if (rawGroup) {
     return <primitive object={rawGroup} position={[0, -0.1, 0]} />;
@@ -373,8 +407,8 @@ function VRMModel({
 }
 
 const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
-  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.47, 0.56] : [0, 1.35, 1.8];
-  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.44, 0] : [0, 1.2, 0];
+  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.46, 0.6] : [0, 1.35, 1.8];
+  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.46, 0] : [0, 1.2, 0];
 
   return (
     <Canvas
