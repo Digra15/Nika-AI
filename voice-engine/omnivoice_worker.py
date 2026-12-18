@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import base64
+import json
+import os
+from pathlib import Path
+import sys
+import numpy as np
+import torch
+
+
+def _resolve_model_dir() -> str:
+    env_dir = os.environ.get("NIKA_OMNIVOICE_MODEL_DIR", "").strip()
+    if env_dir and Path(env_dir).exists():
+        return env_dir
+    snap_root = Path(r"D:\VoiceStudio\models\models--k2-fsa--OmniVoice\snapshots")
+    if snap_root.exists():
+        snaps = sorted([p for p in snap_root.iterdir() if p.is_dir()])
+        if snaps:
+            return str(snaps[-1])
+    return "k2-fsa/OmniVoice"
+
+
+def _resolve_ref_wav() -> str:
+    env_wav = os.environ.get("NIKA_OMNIVOICE_REF_WAV", "").strip()
+    if env_wav and Path(env_wav).exists():
+        return env_wav
+    local_wav = Path(__file__).resolve().parent / "models" / "pocket-tts" / "nika_voice.wav"
+    if local_wav.exists():
+        return str(local_wav)
+    vs_wav = Path(r"D:\VoiceStudio\data\voices\4dc4340a.wav")
+    if vs_wav.exists():
+        return str(vs_wav)
+    return ""
+
+
+def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+
+    hf_home = os.environ.get("NIKA_OMNIVOICE_HF_HOME", r"D:\VoiceStudio\models")
+    if Path(hf_home).exists():
+        os.environ.setdefault("HF_HOME", hf_home)
+
+    from omnivoice import OmniVoice  # type: ignore
+
+    model_dir = _resolve_model_dir()
+    ref_wav = _resolve_ref_wav()
+    ref_text = os.environ.get("NIKA_OMNIVOICE_REF_TEXT", "")
+    use_cuda = torch.cuda.is_available() and os.environ.get("NIKA_STT_DEVICE", "auto") != "cpu"
+    device_map = "cuda:0" if use_cuda else "cpu"
+    dtype = torch.float16 if use_cuda else torch.float32
+
+    model = OmniVoice.from_pretrained(
+        model_dir,
+        device_map=device_map,
+        dtype=dtype,
+        load_asr=False,
+        local_files_only=Path(model_dir).exists(),
+    )
+
+    cached_prompt = None
+    if ref_wav:
+        cached_prompt = model.create_voice_clone_prompt(
+            ref_audio=ref_wav,
+            ref_text=ref_text,
+            preprocess_prompt=True,
+        )
+
+    sys.stdout.write(
+        json.dumps({"ready": True, "device": device_map, "model_dir": model_dir, "ref_wav": ref_wav})
+        + "\n"
+    )
+    sys.stdout.flush()
+
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+            text = str(req.get("text", "")).strip()
+            if not text:
+                raise ValueError("Empty text")
+            lang_code = req.get("language")
+            language = (
+                "Indonesian"
+                if lang_code == "id"
+                else "English"
+                if lang_code == "en"
+                else None
+            )
+            speed = float(req.get("speed", 1.0))
+            seed = int(req.get("seed", 42))
+            num_step = int(req.get("num_step", 16))
+            guidance_scale = float(req.get("guidance_scale", 2.0))
+
+            torch.manual_seed(seed)
+            if use_cuda:
+                torch.cuda.manual_seed_all(seed)
+
+            tensors = model.generate(
+                text=text,
+                language=language,
+                voice_clone_prompt=cached_prompt,
+                speed=max(0.5, min(1.8, speed)),
+                seed=seed,
+                num_step=num_step,
+                guidance_scale=guidance_scale,
+            )
+            wav_tensor = tensors[0].detach().float().cpu().numpy().squeeze()
+            peak = float(np.max(np.abs(wav_tensor))) if wav_tensor.size else 0.0
+            if peak > 1.0:
+                wav_tensor = wav_tensor / peak
+            pcm16 = (np.clip(wav_tensor, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+            b64 = base64.b64encode(pcm16).decode("ascii")
+            sys.stdout.write(json.dumps({"ok": True, "sample_rate": 24000, "pcm_b64": b64}) + "\n")
+        except Exception as exc:
+            sys.stdout.write(json.dumps({"ok": False, "error": str(exc)}) + "\n")
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    main()

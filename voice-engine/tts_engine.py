@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import base64
 import io
+import json
 import os
 import re
+import subprocess
+import sys
+import threading
 import wave
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -723,11 +728,162 @@ class VoiceStudioAdapter(TTSAdapter):
         return sample_rate, _gen()
 
 
+class LocalOmniVoiceAdapter(TTSAdapter):
+    """Persistent headless OmniVoice worker running directly on local GPU without VoiceStudio."""
+
+    name = "omnivoice-local"
+
+    def __init__(self) -> None:
+        self.worker_script = Path(__file__).resolve().parent / "omnivoice_worker.py"
+        self.python_exe = os.environ.get(
+            "NIKA_OMNIVOICE_PYTHON",
+            r"D:\VoiceStudio\project\.venv\Scripts\python.exe",
+        )
+        self.model_dir = os.environ.get(
+            "NIKA_OMNIVOICE_MODEL_DIR",
+            r"D:\VoiceStudio\models\models--k2-fsa--OmniVoice\snapshots\c5fdb5ccb189668d56333f77ba2629f4cd7535f4",
+        )
+        self.seed = int(os.environ.get("NIKA_OMNIVOICE_SEED", "42"))
+        self._lock = threading.Lock()
+        self._proc: Optional[subprocess.Popen[str]] = None
+
+    def is_available(self) -> bool:
+        return (
+            self.worker_script.exists()
+            and Path(self.python_exe).exists()
+            and Path(self.model_dir).exists()
+        )
+
+    def _ensure_worker_locked(self) -> subprocess.Popen[str]:
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+
+        if not self.is_available():
+            raise RuntimeError("Local OmniVoice worker, Python venv, or model directory not found")
+
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.Popen(
+            [self.python_exe, str(self.worker_script)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            creationflags=creationflags,
+        )
+        assert proc.stdout is not None
+
+        while True:
+            line = proc.stdout.readline()
+            if not line:
+                rc = proc.poll()
+                raise RuntimeError(f"Local OmniVoice worker exited during startup (code={rc})")
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                payload = json.loads(line)
+            except Exception:
+                continue
+            if payload.get("ready"):
+                self._proc = proc
+                return proc
+            if payload.get("error"):
+                proc.terminate()
+                raise RuntimeError(f"Local OmniVoice worker failed: {payload['error']}")
+
+    def load(self) -> None:
+        with self._lock:
+            self._ensure_worker_locked()
+
+    def stop(self) -> None:
+        with self._lock:
+            proc = self._proc
+            self._proc = None
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+
+    def _synthesize_pcm(self, text: str, speed: float = 1.0, language: str = "id") -> tuple[int, bytes]:
+        req_line = json.dumps(
+            {
+                "text": text,
+                "language": language,
+                "speed": max(0.5, min(2.0, float(speed))),
+                "seed": self.seed,
+            },
+            ensure_ascii=False,
+        ) + "\n"
+
+        with self._lock:
+            for attempt in range(2):
+                proc = self._ensure_worker_locked()
+                assert proc.stdin is not None and proc.stdout is not None
+                try:
+                    proc.stdin.write(req_line)
+                    proc.stdin.flush()
+                    while True:
+                        line = proc.stdout.readline()
+                        if not line:
+                            raise EOFError("Local OmniVoice worker closed stdout")
+                        line = line.strip()
+                        if not line.startswith("{"):
+                            continue
+                        resp = json.loads(line)
+                        if not resp.get("ok"):
+                            raise RuntimeError(resp.get("error", "Local OmniVoice synthesis error"))
+                        sr = int(resp.get("sample_rate", 24000))
+                        pcm_bytes = base64.b64decode(resp["pcm_b64"])
+                        return sr, pcm_bytes
+                except (BrokenPipeError, EOFError, OSError) as exc:
+                    self._proc = None
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                    if attempt == 1:
+                        raise RuntimeError(f"Local OmniVoice worker communication failed: {exc}") from exc
+
+        raise RuntimeError("Local OmniVoice synthesis failed")
+
+    def synthesize_wav(
+        self, text: str, voice_id: str = "", speed: float = 1.0, language: str = "id"
+    ) -> bytes:
+        sample_rate, pcm_bytes = self._synthesize_pcm(text, speed=speed, language=language)
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm_bytes)
+        return buf.getvalue()
+
+    def synthesize_pcm_stream(
+        self, text: str, voice_id: str = "", speed: float = 1.0, language: str = "id"
+    ) -> tuple[int, Iterator[bytes]]:
+        sample_rate, pcm_bytes = self._synthesize_pcm(text, speed=speed, language=language)
+
+        def _gen() -> Iterator[bytes]:
+            step = 4096
+            for i in range(0, len(pcm_bytes), step):
+                yield pcm_bytes[i : i + step]
+
+        return sample_rate, _gen()
+
+
 class TTSManager:
     """Manages local TTS adapters with automatic language-aware routing."""
 
     def __init__(self, device: str = "cpu") -> None:
         use_cuda = device == "cuda"
+        self.omnivoice_local = LocalOmniVoiceAdapter()
         self.voicestudio = VoiceStudioAdapter()
         self.edge = EdgeTTSAdapter()
         self.pocket = PocketTTSAdapter(device=device)
@@ -736,6 +892,8 @@ class TTSManager:
 
     def active_engines(self) -> list[str]:
         engines: list[str] = []
+        if self.omnivoice_local.is_available():
+            engines.append("omnivoice-local")
         if self.voicestudio.is_available():
             engines.append("voicestudio")
         if self.edge.is_available():
@@ -762,6 +920,12 @@ class TTSManager:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
+        if engine == "omnivoice-local":
+            try:
+                return self.omnivoice_local.synthesize_wav(text, "", speed, language=lang), "omnivoice-local"
+            except Exception as exc:
+                print(f"[TTSManager] Local OmniVoice failed ({exc}), falling back.", flush=True)
+
         if engine == "voicestudio":
             try:
                 return self.voicestudio.synthesize_wav(text, "", speed, language=lang), "voicestudio"
@@ -782,7 +946,13 @@ class TTSManager:
             chosen_voice = voice_id if lang == "id" else "en_US-lessac-medium"
             return self.piper.synthesize_wav(text, chosen_voice, speed), "piper"
 
-        # Auto routing: VoiceStudio headless (if running on :3900) -> Pocket Nika Clone -> Piper -> Kokoro
+        # Auto routing: Local OmniVoice -> VoiceStudio headless -> Pocket Nika Clone -> Piper -> Kokoro
+        if self.omnivoice_local.is_available():
+            try:
+                return self.omnivoice_local.synthesize_wav(text, "", speed, language=lang), "omnivoice-local"
+            except Exception as exc:
+                print(f"[TTSManager] Auto Local OmniVoice failed ({exc}), falling back.", flush=True)
+
         if self.voicestudio.is_available():
             try:
                 return self.voicestudio.synthesize_wav(text, "", speed, language=lang), "voicestudio"
@@ -818,6 +988,13 @@ class TTSManager:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
+        if engine == "omnivoice-local":
+            try:
+                sr, gen = self.omnivoice_local.synthesize_pcm_stream(text, "", speed, language=lang)
+                return sr, "omnivoice-local", gen
+            except Exception as exc:
+                print(f"[TTSManager] Local OmniVoice stream failed ({exc}), falling back.", flush=True)
+
         if engine == "voicestudio":
             try:
                 sr, gen = self.voicestudio.synthesize_pcm_stream(text, "", speed, language=lang)
@@ -842,6 +1019,13 @@ class TTSManager:
             chosen_voice = voice_id if lang == "id" else "en_US-lessac-medium"
             sr, gen = self.piper.synthesize_pcm_stream(text, chosen_voice, speed)
             return sr, "piper", gen
+
+        if self.omnivoice_local.is_available():
+            try:
+                sr, gen = self.omnivoice_local.synthesize_pcm_stream(text, "", speed, language=lang)
+                return sr, "omnivoice-local", gen
+            except Exception as exc:
+                print(f"[TTSManager] Auto Local OmniVoice stream failed ({exc}), falling back.", flush=True)
 
         if self.voicestudio.is_available():
             try:

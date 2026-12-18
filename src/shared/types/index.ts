@@ -22,7 +22,7 @@ export type AvatarActivityState =
 
 export type ListeningMode = "auto" | "push-to-talk" | "wake-word" | "muted";
 
-export type TTSEngineType = "auto" | "voicestudio" | "edge" | "pocket" | "piper" | "kokoro";
+export type TTSEngineType = "auto" | "omnivoice-local" | "voicestudio" | "edge" | "pocket" | "piper" | "kokoro";
 export type STTEngineType = "faster-whisper";
 
 export interface AIModelCapabilities {

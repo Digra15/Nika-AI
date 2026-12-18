@@ -115,6 +115,13 @@ async def _load_models():
             print(f"[voice-sidecar] Failed to load STT model '{stt_engine.model_name}': {exc}", flush=True)
 
     async def load_tts():
+        if tts_manager.omnivoice_local.is_available():
+            try:
+                print("[voice-sidecar] Loading Local OmniVoice (GPU CUDA)...", flush=True)
+                await asyncio.to_thread(tts_manager.omnivoice_local.load)
+                print("[voice-sidecar] Local OmniVoice ready", flush=True)
+            except Exception as exc:
+                print(f"[voice-sidecar] Failed to load Local OmniVoice: {exc}", flush=True)
         if tts_manager.pocket.is_available():
             try:
                 print("[voice-sidecar] Loading Pocket TTS (Nika voice clone)...", flush=True)
@@ -123,7 +130,7 @@ async def _load_models():
             except Exception as exc:
                 print(f"[voice-sidecar] Failed to load Pocket TTS: {exc}", flush=True)
 
-    # Load Silero VAD, primary Sherpa STT, and Pocket TTS in parallel for fast startup
+    # Load Silero VAD, primary Sherpa STT, and TTS in parallel for fast startup
     await asyncio.gather(load_vad(), load_primary_stt(), load_tts())
 
     # Defer Whisper fallback loading in background (critical fallback when Sherpa returns empty text)
@@ -138,7 +145,10 @@ async def _load_models():
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     asyncio.create_task(_load_models())
-    yield
+    try:
+        yield
+    finally:
+        tts_manager.omnivoice_local.stop()
 
 
 app = FastAPI(title="NIKA Local Voice Engine", version="0.1.0", lifespan=lifespan)
