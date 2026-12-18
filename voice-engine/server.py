@@ -115,6 +115,18 @@ def _register_tts_pcm_voiceprint(pcm_bytes: bytes, sr: int) -> None:
 
 
 async def _load_models():
+    # Start Local OmniVoice (GPU CUDA) warmup immediately at startup without blocking VAD/STT/Pocket
+    if tts_manager.omnivoice_local.is_available():
+        async def _warm_omnivoice():
+            try:
+                print("[voice-sidecar] Loading Local OmniVoice (GPU CUDA)...", flush=True)
+                await asyncio.to_thread(tts_manager.omnivoice_local.load)
+                print("[voice-sidecar] Local OmniVoice ready", flush=True)
+            except Exception as exc:
+                print(f"[voice-sidecar] Failed to load Local OmniVoice: {exc}", flush=True)
+
+        asyncio.create_task(_warm_omnivoice())
+
     async def load_vad():
         try:
             print("[voice-sidecar] Loading Silero VAD...", flush=True)
@@ -142,18 +154,6 @@ async def _load_models():
 
     # Load Silero VAD, primary Sherpa STT, and fast Pocket TTS fallback in parallel
     await asyncio.gather(load_vad(), load_primary_stt(), load_tts())
-
-    # Warm up Local OmniVoice (GPU CUDA) in the background so startup & first speech never block
-    if tts_manager.omnivoice_local.is_available():
-        async def _warm_omnivoice():
-            try:
-                print("[voice-sidecar] Loading Local OmniVoice (GPU CUDA)...", flush=True)
-                await asyncio.to_thread(tts_manager.omnivoice_local.load)
-                print("[voice-sidecar] Local OmniVoice ready", flush=True)
-            except Exception as exc:
-                print(f"[voice-sidecar] Failed to load Local OmniVoice: {exc}", flush=True)
-
-        asyncio.create_task(_warm_omnivoice())
 
     # Defer Whisper fallback loading in background (critical fallback when Sherpa returns empty text)
     if stt_engine is sherpa_stt and os.getenv("NIKA_LOAD_WHISPER_FALLBACK", "1") != "0":

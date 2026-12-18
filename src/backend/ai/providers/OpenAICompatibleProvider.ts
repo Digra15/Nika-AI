@@ -86,7 +86,17 @@ export class OpenAICompatibleProvider implements LLMProvider {
       messages: messages.map((m) => ({
         role: m.role,
         content: m.role === "assistant" && m.toolCalls?.length && !m.content ? null : m.content,
-        ...(m.toolCalls?.length ? { tool_calls: m.toolCalls } : {}),
+        ...(m.toolCalls?.length
+          ? {
+              tool_calls: m.toolCalls.map((tc) => ({
+                ...tc,
+                function: {
+                  ...tc.function,
+                  arguments: tc.function?.arguments?.trim() ? tc.function.arguments : "{}"
+                }
+              }))
+            }
+          : {}),
         ...(m.toolCallId ? { tool_call_id: m.toolCallId } : {})
       }))
     };
