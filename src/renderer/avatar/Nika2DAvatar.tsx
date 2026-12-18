@@ -47,6 +47,7 @@ interface Nika2DAvatarProps {
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
+  avatarStyle?: "anime" | "jarvis";
   audioPipeline: AudioPipeline;
 }
 
@@ -374,6 +375,201 @@ function drawLiveSpotlightCard(
   ctx.textAlign = "right";
   ctx.textBaseline = "bottom";
   ctx.fillText("▼", boxX + boxW - 14, boxY + boxH - 10);
+
+  ctx.restore();
+}
+
+function drawJarvisCore(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  mouth: { volume: number; aa: number; ih: number; ou: number; ee: number; oh: number },
+  emo: EmotionType,
+  act: AvatarActivityState,
+  pal: { hue1: number; hue2: number }
+): void {
+  const cx = w * 0.5;
+  const cy = h * 0.42;
+  const baseR = Math.min(w, h) * 0.21;
+  const energy = Math.min(
+    1,
+    Math.max(mouth.volume, (mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh) * 0.4)
+  );
+  const speaking = act === "talking" || act === "laughing" || energy > 0.03;
+  const speedMul = speaking ? 1.85 + energy * 1.4 : act === "thinking" ? 1.45 : 1.0;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // 1. Ambient outer core glow
+  const haloGrad = ctx.createRadialGradient(0, 0, baseR * 0.15, 0, 0, baseR * 1.85);
+  haloGrad.addColorStop(0, `hsla(${pal.hue1}, 98%, 74%, ${(0.34 + energy * 0.28).toFixed(3)})`);
+  haloGrad.addColorStop(0.45, `hsla(${pal.hue2}, 94%, 60%, ${(0.14 + energy * 0.14).toFixed(3)})`);
+  haloGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = haloGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, baseR * 1.85, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Outer calibrated degree-tick HUD ring
+  ctx.save();
+  ctx.rotate(t * 0.22 * speedMul);
+  const outerR = baseR * 1.48;
+  ctx.strokeStyle = `hsla(${pal.hue1}, 95%, 70%, 0.42)`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const ticks = 48;
+  for (let i = 0; i < ticks; i++) {
+    const a = (i / ticks) * Math.PI * 2;
+    const isMajor = i % 4 === 0;
+    const r0 = outerR - (isMajor ? 9 : 4);
+    const r1 = outerR + (isMajor ? 4 : 1);
+    ctx.strokeStyle = isMajor
+      ? `hsla(${pal.hue1}, 98%, 76%, 0.82)`
+      : `hsla(${pal.hue2}, 92%, 68%, 0.42)`;
+    ctx.lineWidth = isMajor ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 3. Counter-rotating segmented arc rings (JARVIS gyroscope)
+  const arcConfigs = [
+    { r: baseR * 1.28, speed: -0.55, width: 4.2, hue: pal.hue1, dashes: [42, 16, 18, 16] },
+    { r: baseR * 1.12, speed: 0.82, width: 3.0, hue: pal.hue2, dashes: [26, 22, 54, 22] },
+    { r: baseR * 0.94, speed: -1.15, width: 2.2, hue: pal.hue1, dashes: [18, 12] }
+  ];
+  for (const cfg of arcConfigs) {
+    ctx.save();
+    ctx.rotate(t * cfg.speed * speedMul);
+    ctx.strokeStyle = `hsla(${cfg.hue}, 96%, 70%, ${(0.62 + energy * 0.3).toFixed(3)})`;
+    ctx.lineWidth = cfg.width;
+    ctx.shadowColor = `hsla(${cfg.hue}, 96%, 64%, 0.85)`;
+    ctx.shadowBlur = 12;
+    ctx.setLineDash(cfg.dashes);
+    ctx.beginPath();
+    ctx.arc(0, 0, cfg.r + energy * 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 4. 3D-tilted elliptical orbital rings + orbiting data satellites
+  for (let e = 0; e < 2; e++) {
+    ctx.save();
+    ctx.rotate((e === 0 ? 0.45 : -0.45) + Math.sin(t * 0.5 + e) * 0.14);
+    ctx.scale(1, 0.36);
+    const orbitR = baseR * (1.56 + e * 0.12);
+    ctx.strokeStyle = `hsla(${e === 0 ? pal.hue1 : pal.hue2}, 94%, 72%, 0.42)`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, orbitR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const satAngle = t * (1.3 + e * 0.5) * speedMul + e * 2.1;
+    const sx = Math.cos(satAngle) * orbitR;
+    const sy = Math.sin(satAngle) * orbitR;
+    ctx.fillStyle = "#f8fafc";
+    ctx.shadowColor = `hsla(${pal.hue1}, 100%, 75%, 0.95)`;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 5. Audio-reactive circular waveform corona around the plasma core
+  const wavePts = 64;
+  const waveBaseR = baseR * 0.72 + energy * 10;
+  ctx.save();
+  ctx.strokeStyle = `hsla(${pal.hue1}, 100%, 78%, 0.92)`;
+  ctx.lineWidth = 2.4;
+  ctx.shadowColor = `hsla(${pal.hue1}, 100%, 70%, 0.9)`;
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  for (let i = 0; i <= wavePts; i++) {
+    const a = (i / wavePts) * Math.PI * 2;
+    const harmonic =
+      Math.sin(a * 6 + t * 9) * (3 + energy * 18) +
+      Math.cos(a * 11 - t * 6) * (2 + energy * 11);
+    const rr = waveBaseR + harmonic;
+    const x = Math.cos(a) * rr;
+    const y = Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+
+  // 5b. 3D Rotating Hologram Particle Sphere (Fibonacci sphere projection)
+  const particleCount = 110;
+  const sphereR = baseR * (0.64 + energy * 0.16);
+  const rotY = t * 0.72 * speedMul;
+  const rotX = t * 0.34;
+  const cosY = Math.cos(rotY);
+  const sinY = Math.sin(rotY);
+  const cosX = Math.cos(rotX);
+  const sinX = Math.sin(rotX);
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+  for (let i = 0; i < particleCount; i++) {
+    const py0 = 1 - (i / (particleCount - 1)) * 2;
+    const radAtY = Math.sqrt(Math.max(0, 1 - py0 * py0));
+    const theta = goldenAngle * i;
+    const px0 = Math.cos(theta) * radAtY;
+    const pz0 = Math.sin(theta) * radAtY;
+
+    // Rotate around Y then X
+    const x1 = px0 * cosY - pz0 * sinY;
+    const z1 = px0 * sinY + pz0 * cosY;
+    const y2 = py0 * cosX - z1 * sinX;
+    const z2 = py0 * sinX + z1 * cosX;
+
+    const jitter = 1 + Math.sin(t * 6 + i * 0.9) * (0.04 + energy * 0.18);
+    const sx = x1 * sphereR * jitter;
+    const sy = y2 * sphereR * jitter;
+    const depth = (z2 + 1) * 0.5; // 0 (back) -> 1 (front)
+    const pSize = 1.1 + depth * (2.1 + energy * 1.4);
+    const pAlpha = 0.2 + depth * 0.75;
+    const pHue = i % 3 === 0 ? pal.hue2 : pal.hue1;
+
+    ctx.fillStyle = `hsla(${pHue}, 98%, ${62 + depth * 26}%, ${pAlpha.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, pSize, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 6. Inner glowing JARVIS energy core + status text
+  const coreR = baseR * (0.48 + energy * 0.14);
+  const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, coreR);
+  coreGrad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+  coreGrad.addColorStop(0.45, `hsla(${pal.hue1}, 98%, 70%, 0.92)`);
+  coreGrad.addColorStop(0.85, `hsla(${pal.hue2}, 94%, 56%, 0.55)`);
+  coreGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle status readout right below the core
+  ctx.font = `900 ${Math.max(11, Math.round(w * 0.021))}px "Orbitron", sans-serif`;
+  ctx.fillStyle = `hsla(${pal.hue1}, 98%, 82%, 0.9)`;
+  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 60%, 0.8)`;
+  ctx.shadowBlur = 8;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const statusTag = speaking
+    ? "NIKA // VOICE ACTIVE"
+    : act === "thinking"
+      ? "NIKA // PROCESSING"
+      : `NIKA // ${emo.toUpperCase()}`;
+  ctx.fillText(statusTag, 0, outerR + 24);
 
   ctx.restore();
 }
@@ -977,6 +1173,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   subtitleStartedAt = 0,
   subtitleDurationMs = 0,
   liveSpotlight = null,
+  avatarStyle = "anime",
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -995,7 +1192,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
-    liveSpotlight
+    liveSpotlight,
+    avatarStyle
   });
   stateRef.current = {
     avatarState,
@@ -1007,7 +1205,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
-    liveSpotlight
+    liveSpotlight,
+    avatarStyle
   };
 
   useEffect(() => {
@@ -1683,7 +1882,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
 
-      // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
+      if (stateRef.current.avatarStyle === "jarvis") {
+        drawJarvisCore(ctx, rig.w, rig.h, anim.t, mouth, emo, act, holoPal);
+      } else {
+        // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
       ctx.save();
       ctx.translate(neckPivotX + anim.headX, neckPivotY + anim.headY);
       ctx.rotate(anim.headRot);
@@ -1919,6 +2121,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       // 3h. Cyberpunk Hologram FX around Nika (emotion-reactive + anti-loop live motion)
       drawNikaHologramFX(ctx, rig.w, rig.h, anim.t, mouth.volume, holoPal.hue1, holoPal.hue2);
+      }
 
       // End dynamic virtual camera framing transform
       ctx.restore();
