@@ -804,8 +804,8 @@ export class AudioPipeline {
       source.buffer = audioBuf;
       source.connect(this.analyser);
 
-      // Use 140ms lead buffer so the opening syllable never clips on CPU spikes or audio device wakeup
-      const minStart = ctx.currentTime + (isFirstChunk ? 0.14 : 0.05);
+      // Use a tight 60ms lead buffer for fast TTS startup without clipping
+      const minStart = ctx.currentTime + (isFirstChunk ? 0.06 : 0.025);
       let startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
 
       // Schedule breath inhale RIGHT before the first word actually starts (not needed for VoiceStudio which handles prosody natively)

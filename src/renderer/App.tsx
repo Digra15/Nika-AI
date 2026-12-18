@@ -163,18 +163,39 @@ export default function App() {
       }
       const signal = ttsAbortRef.current.signal;
       const pipeline = audioPipelineRef.current;
-      // Prefetch TTS audio immediately so the next sentence generates while the current one plays
-      const fetchPromise = pipeline.fetchSpeechBuffer({
-        text: clean,
-        config: voiceCfg,
-        language: langHint,
-        signal
-      });
+      const shouldStreamImmediately = pendingTtsCountRef.current === 0;
+      // Stream the first sentence chunk-by-chunk immediately; prefetch subsequent ones in parallel
+      const fetchPromise = shouldStreamImmediately
+        ? null
+        : pipeline.fetchSpeechBuffer({
+            text: clean,
+            config: voiceCfg,
+            language: langHint,
+            signal
+          });
 
       pendingTtsCountRef.current += 1;
       ttsQueueRef.current = ttsQueueRef.current
         .then(async () => {
           if (!activeRequestIdRef.current || signal.aborted) return;
+          if (shouldStreamImmediately) {
+            const spokenSub = clean.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
+            if (spokenSub) {
+              const estMs = Math.max(1100, spokenSub.split(/\s+/).length * 340);
+              setSubtitleText(spokenSub);
+              setSubtitleStartedAt(Date.now());
+              setSubtitleDurationMs(estMs);
+            }
+            await pipeline.streamSpeech({
+              text: clean,
+              config: voiceCfg,
+              language: langHint,
+              signal,
+              hasMoreQueued: () => pendingTtsCountRef.current > 1
+            });
+            return;
+          }
+
           const fetched = await fetchPromise;
           if (!fetched || !activeRequestIdRef.current || signal.aborted) return;
           const spokenSub = clean.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
