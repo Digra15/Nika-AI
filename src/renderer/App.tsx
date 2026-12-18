@@ -167,6 +167,12 @@ export default function App() {
         })
         .finally(() => {
           pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
+          if (pendingTtsCountRef.current === 0) {
+            liveCooldownUntilRef.current = Date.now() + 1500;
+            if (liveConnectedRef.current) {
+              scheduleLiveTurnRef.current?.(1500);
+            }
+          }
         });
       return;
     }
@@ -187,6 +193,12 @@ export default function App() {
       })
       .finally(() => {
         pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
+        if (pendingTtsCountRef.current === 0) {
+          liveCooldownUntilRef.current = Date.now() + 1500;
+          if (liveConnectedRef.current) {
+            scheduleLiveTurnRef.current?.(1500);
+          }
+        }
       });
   }, []);
 
@@ -241,20 +253,35 @@ export default function App() {
 
   const liveConnectedRef = useRef(false);
   const liveTurnPendingRef = useRef(false);
+  const liveCooldownUntilRef = useRef(0);
+  const liveTurnTimerRef = useRef<number | null>(null);
+  const scheduleLiveTurnRef = useRef<((delayMs?: number) => void) | null>(null);
 
   const triggerNextLiveTurn = useCallback(async () => {
     if (
       !liveConnectedRef.current ||
       isGeneratingRef.current ||
       isSpeakingRef.current ||
+      pendingTtsCountRef.current > 0 ||
       liveTurnPendingRef.current
     ) {
+      return;
+    }
+    const waitMs = liveCooldownUntilRef.current - Date.now();
+    if (waitMs > 0) {
+      scheduleLiveTurnRef.current?.(waitMs);
       return;
     }
     liveTurnPendingRef.current = true;
     try {
       const turn = await window.nikaAPI?.consumeTikTokLiveTurn?.();
-      if (turn?.prompt && !isGeneratingRef.current && !isSpeakingRef.current) {
+      if (
+        turn?.prompt &&
+        !isGeneratingRef.current &&
+        !isSpeakingRef.current &&
+        pendingTtsCountRef.current === 0
+      ) {
+        isGeneratingRef.current = true;
         await sendPromptToNika(turn.prompt);
       }
     } finally {
@@ -262,21 +289,42 @@ export default function App() {
     }
   }, [sendPromptToNika]);
 
+  const scheduleLiveTurn = useCallback(
+    (delayMs = 450) => {
+      if (liveTurnTimerRef.current !== null) {
+        window.clearTimeout(liveTurnTimerRef.current);
+      }
+      liveTurnTimerRef.current = window.setTimeout(() => {
+        liveTurnTimerRef.current = null;
+        void triggerNextLiveTurn();
+      }, delayMs);
+    },
+    [triggerNextLiveTurn]
+  );
+  scheduleLiveTurnRef.current = scheduleLiveTurn;
+
   useEffect(() => {
     void window.nikaAPI?.getTikTokLiveStatus?.().then((status) => {
       liveConnectedRef.current = Boolean(status?.connected);
       if (status?.connected && (status.queueSize ?? 0) > 0) {
-        void triggerNextLiveTurn();
+        scheduleLiveTurn(250);
       }
     });
     const offStatus = window.nikaAPI?.onTikTokLiveStatus?.((status) => {
       liveConnectedRef.current = Boolean(status?.connected);
       if (status?.connected && (status.queueSize ?? 0) > 0) {
-        void triggerNextLiveTurn();
+        scheduleLiveTurn(250);
       }
     });
     const offIdle = window.nikaAPI?.onTikTokLiveIdleTurn?.((turn) => {
-      if (isGeneratingRef.current || isSpeakingRef.current) return;
+      if (
+        isGeneratingRef.current ||
+        isSpeakingRef.current ||
+        pendingTtsCountRef.current > 0
+      ) {
+        return;
+      }
+      isGeneratingRef.current = true;
       void sendPromptToNika(turn.prompt);
     });
     const offLiveEv = window.nikaAPI?.onTikTokLiveEvent?.((ev) => {
@@ -289,21 +337,25 @@ export default function App() {
         setGestureSignal({ type: "wave", seq: Date.now() });
       }
       if (ev.type !== "like") {
-        void triggerNextLiveTurn();
+        scheduleLiveTurn(450);
       }
     });
     return () => {
+      if (liveTurnTimerRef.current !== null) {
+        window.clearTimeout(liveTurnTimerRef.current);
+        liveTurnTimerRef.current = null;
+      }
       offStatus?.();
       offIdle?.();
       offLiveEv?.();
     };
-  }, [sendPromptToNika, triggerNextLiveTurn]);
+  }, [sendPromptToNika, scheduleLiveTurn]);
 
   useEffect(() => {
-    if (!isGenerating && !isSpeaking && liveConnectedRef.current) {
-      void triggerNextLiveTurn();
+    if (!isGenerating && !isSpeaking && pendingTtsCountRef.current === 0 && liveConnectedRef.current) {
+      scheduleLiveTurn(500);
     }
-  }, [isGenerating, isSpeaking, triggerNextLiveTurn]);
+  }, [isGenerating, isSpeaking, scheduleLiveTurn]);
 
   const audioPipelineRef = useRef<AudioPipeline | null>(null);
   if (!audioPipelineRef.current) {

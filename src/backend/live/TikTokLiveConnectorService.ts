@@ -57,6 +57,7 @@ export class TikTokLiveConnectorService {
   private viewerCount = 0;
   private lastError: string | null = null;
   private lastActivityAt = 0;
+  private lastJoinGreetAt = 0;
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleInFlight = false;
 
@@ -259,11 +260,23 @@ export class TikTokLiveConnectorService {
     return event;
   }
 
-  consumeNextTurnPrompt(): { prompt: string; event: LiveEvent } | null {
+  consumeNextTurnPrompt(now = Date.now()): { prompt: string; event: LiveEvent } | null {
     while (true) {
       const ev = this.nextEvent();
       if (!ev) return null;
       if (ev.type === "like") continue;
+
+      if (ev.type === "join") {
+        // In crowded streams, greet joins at most once every 20s so comments/gifts are never starved
+        if (now - this.lastJoinGreetAt < 20_000) {
+          continue;
+        }
+        this.lastJoinGreetAt = now;
+        return {
+          event: ev,
+          prompt: `[TikTok Live] @${ev.user} baru bergabung ke live! Sapa dengan ramah dan singkat.`
+        };
+      }
 
       if (ev.type === "gift") {
         const count = ev.giftCount ?? 1;
@@ -283,12 +296,6 @@ export class TikTokLiveConnectorService {
         return {
           event: ev,
           prompt: `[TikTok Live] @${ev.user} baru saja follow! Sapa dan ucapkan terima kasih dengan singkat.`
-        };
-      }
-      if (ev.type === "join") {
-        return {
-          event: ev,
-          prompt: `[TikTok Live] @${ev.user} baru bergabung ke live! Sapa dengan ramah dan singkat.`
         };
       }
     }
