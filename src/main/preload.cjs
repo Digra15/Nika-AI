@@ -18,6 +18,13 @@ contextBridge.exposeInMainWorld("nikaAPI", {
   synthesizeSpeech: (payload) => ipcRenderer.invoke("nika:tts-synthesize", payload),
   pickAvatarFile: () => ipcRenderer.invoke("nika:pick-avatar"),
   toggleAlwaysOnTop: () => ipcRenderer.invoke("nika:toggle-always-on-top"),
+  setPetMode: (enabled) => ipcRenderer.invoke("nika:set-pet-mode", enabled),
+  hideWindow: () => ipcRenderer.invoke("nika:window-hide"),
+  onPetModeChange: (callback) => {
+    const listener = (_event, enabled) => callback(Boolean(enabled));
+    ipcRenderer.on("nika:pet-mode-changed", listener);
+    return () => ipcRenderer.removeListener("nika:pet-mode-changed", listener);
+  },
   updateCameraFrame: (base64) => ipcRenderer.invoke("nika:vision-update-camera", base64),
   setLiveVision: (state) => ipcRenderer.invoke("nika:vision-set-live", state),
   startNativeCamera: (opts) => ipcRenderer.invoke("nika:vision-start-native-camera", opts),
@@ -37,5 +44,25 @@ contextBridge.exposeInMainWorld("nikaAPI", {
     const listener = (_event, data) => callback(data);
     ipcRenderer.on("nika:chat-stream", listener);
     return () => ipcRenderer.removeListener("nika:chat-stream", listener);
+  },
+  connectTikTokLive: (username) => ipcRenderer.invoke("nika:live-connect", username),
+  disconnectTikTokLive: () => ipcRenderer.invoke("nika:live-disconnect"),
+  getTikTokLiveStatus: () => ipcRenderer.invoke("nika:live-status"),
+  consumeTikTokLiveTurn: () => ipcRenderer.invoke("nika:live-next-turn"),
+  runTikTokLiveDemo: () => ipcRenderer.invoke("nika:live-demo"),
+  onTikTokLiveStatus: (callback) => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on("nika:live-status", listener);
+    return () => ipcRenderer.removeListener("nika:live-status", listener);
+  },
+  onTikTokLiveEvent: (callback) => {
+    const listener = (_event, ev) => callback(ev);
+    ipcRenderer.on("nika:live-event", listener);
+    return () => ipcRenderer.removeListener("nika:live-event", listener);
+  },
+  onTikTokLiveIdleTurn: (callback) => {
+    const listener = (_event, turn) => callback(turn);
+    ipcRenderer.on("nika:live-idle-turn", listener);
+    return () => ipcRenderer.removeListener("nika:live-idle-turn", listener);
   }
 });

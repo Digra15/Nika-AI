@@ -33,6 +33,35 @@ export type ChatStreamEvent =
   | { requestId: string; type: "tool"; tool: { name: string; status: "running" | "done" } }
   | { requestId: string; type: "done"; message: ChatMessage };
 
+export interface TikTokLiveStatusDTO {
+  connected: boolean;
+  username: string | null;
+  roomId: string | null;
+  viewerCount: number;
+  queueSize: number;
+  lastError: string | null;
+}
+
+export interface TikTokLiveEventDTO {
+  type: "gift" | "comment" | "follow" | "join" | "like";
+  user: string;
+  text?: string;
+  giftName?: string;
+  giftCount?: number;
+  timestamp: number;
+}
+
+export interface TikTokLiveDemoResult {
+  accepted: Array<{ user: string; type: string; accepted: boolean; detail: string }>;
+  ordered: TikTokLiveEventDTO[];
+  idleTurn: {
+    kind: "repo_teardown" | "greet_viewers" | "qa_prompt" | "zythera_topic";
+    prompt: string;
+    repo?: { fullName: string; language: string; stars: number; url: string };
+    viewers?: string[];
+  };
+}
+
 export interface NikaAPI {
   getSettings: () => Promise<AppSettings>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
@@ -69,6 +98,9 @@ export interface NikaAPI {
     base64: string;
   } | null>;
   toggleAlwaysOnTop: () => Promise<boolean>;
+  setPetMode: (enabled: boolean) => Promise<boolean>;
+  hideWindow: () => Promise<boolean>;
+  onPetModeChange: (cb: (enabled: boolean) => void) => () => void;
   updateCameraFrame: (base64: string | null) => Promise<boolean>;
   setLiveVision: (state: { camera?: boolean; screen?: boolean }) => Promise<boolean>;
   startNativeCamera: (opts?: {
@@ -80,6 +112,14 @@ export interface NikaAPI {
   onNativeCameraFrame: (cb: (base64: string) => void) => () => void;
   onNativeCameraError: (cb: (reason: string) => void) => () => void;
   onChatStream: (cb: (event: ChatStreamEvent) => void) => () => void;
+  connectTikTokLive: (username: string) => Promise<TikTokLiveStatusDTO>;
+  disconnectTikTokLive: () => Promise<TikTokLiveStatusDTO>;
+  getTikTokLiveStatus: () => Promise<TikTokLiveStatusDTO>;
+  consumeTikTokLiveTurn: () => Promise<{ prompt: string; event: TikTokLiveEventDTO } | null>;
+  runTikTokLiveDemo: () => Promise<TikTokLiveDemoResult>;
+  onTikTokLiveStatus: (cb: (status: TikTokLiveStatusDTO) => void) => () => void;
+  onTikTokLiveEvent: (cb: (event: TikTokLiveEventDTO) => void) => () => void;
+  onTikTokLiveIdleTurn: (cb: (turn: TikTokLiveDemoResult["idleTurn"]) => void) => () => void;
 }
 
 declare global {

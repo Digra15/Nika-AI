@@ -239,7 +239,42 @@ export default function App() {
     }
   }, []);
 
+  const liveConnectedRef = useRef(false);
+  const liveTurnPendingRef = useRef(false);
+
+  const triggerNextLiveTurn = useCallback(async () => {
+    if (
+      !liveConnectedRef.current ||
+      isGeneratingRef.current ||
+      isSpeakingRef.current ||
+      liveTurnPendingRef.current
+    ) {
+      return;
+    }
+    liveTurnPendingRef.current = true;
+    try {
+      const turn = await window.nikaAPI?.consumeTikTokLiveTurn?.();
+      if (turn?.prompt && !isGeneratingRef.current && !isSpeakingRef.current) {
+        await sendPromptToNika(turn.prompt);
+      }
+    } finally {
+      liveTurnPendingRef.current = false;
+    }
+  }, [sendPromptToNika]);
+
   useEffect(() => {
+    void window.nikaAPI?.getTikTokLiveStatus?.().then((status) => {
+      liveConnectedRef.current = Boolean(status?.connected);
+      if (status?.connected && (status.queueSize ?? 0) > 0) {
+        void triggerNextLiveTurn();
+      }
+    });
+    const offStatus = window.nikaAPI?.onTikTokLiveStatus?.((status) => {
+      liveConnectedRef.current = Boolean(status?.connected);
+      if (status?.connected && (status.queueSize ?? 0) > 0) {
+        void triggerNextLiveTurn();
+      }
+    });
     const offIdle = window.nikaAPI?.onTikTokLiveIdleTurn?.((turn) => {
       if (isGeneratingRef.current || isSpeakingRef.current) return;
       void sendPromptToNika(turn.prompt);
@@ -253,12 +288,22 @@ export default function App() {
         setEmotion("happy");
         setGestureSignal({ type: "wave", seq: Date.now() });
       }
+      if (ev.type !== "like") {
+        void triggerNextLiveTurn();
+      }
     });
     return () => {
+      offStatus?.();
       offIdle?.();
       offLiveEv?.();
     };
-  }, [sendPromptToNika]);
+  }, [sendPromptToNika, triggerNextLiveTurn]);
+
+  useEffect(() => {
+    if (!isGenerating && !isSpeaking && liveConnectedRef.current) {
+      void triggerNextLiveTurn();
+    }
+  }, [isGenerating, isSpeaking, triggerNextLiveTurn]);
 
   const audioPipelineRef = useRef<AudioPipeline | null>(null);
   if (!audioPipelineRef.current) {

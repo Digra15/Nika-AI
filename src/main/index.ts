@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Notification } from "electron";
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Notification, screen, type Rectangle } from "electron";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -22,6 +22,7 @@ import { ToolRegistry } from "../backend/ai/tool-calling/ToolRegistry.js";
 import { registerAgentTools } from "../backend/ai/tool-calling/registerAgentTools.js";
 import { AgentBrowserService } from "../backend/browser/AgentBrowserService.js";
 import { ConfigManager } from "../backend/core/config/ConfigManager.js";
+import { TikTokLiveConnectorService } from "../backend/live/TikTokLiveConnectorService.js";
 import { Logger } from "../backend/core/logging/Logger.js";
 import { MemoryManager } from "../backend/memory/MemoryManager.js";
 import { VoiceSidecarManager } from "../backend/voice/SidecarManager.js";
@@ -33,7 +34,8 @@ import { MediaPermissionManager } from "./permissions/MediaPermissionManager.js"
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PROJECT_ROOT = path.resolve(__dirname, "../..");
+const APP_ROOT = app.getAppPath();
+const PROJECT_ROOT = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, "../..");
 
 const logger = new Logger("Main");
 if (process.platform === "win32") {
@@ -46,6 +48,22 @@ if (process.platform === "win32") {
 }
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
+let petMode = false;
+let previousWindowBounds: Rectangle | null = null;
+
+const tiktokLive = new TikTokLiveConnectorService({
+  callbacks: {
+    onEvent: (event) => {
+      mainWindow?.webContents.send("nika:live-event", event);
+    },
+    onIdleTurn: (turn) => {
+      mainWindow?.webContents.send("nika:live-idle-turn", turn);
+    },
+    onStatusChange: (status) => {
+      mainWindow?.webContents.send("nika:live-status", status);
+    }
+  }
+});
 
 let latestCameraFrame: { base64: string; updatedAt: number } | null = null;
 let liveVisionState = { camera: false, screen: false };
@@ -337,7 +355,7 @@ const mediaPermissions = new MediaPermissionManager();
 const nativeCamera = new NativeCameraService();
 
 function resolvePreloadPath(): string {
-  const srcPreload = path.join(PROJECT_ROOT, "src", "main", "preload.cjs");
+  const srcPreload = path.join(APP_ROOT, "src", "main", "preload.cjs");
   if (fs.existsSync(srcPreload)) {
     return srcPreload;
   }
@@ -352,7 +370,9 @@ function createWindow(): void {
     height: 820,
     minWidth: 960,
     minHeight: 640,
-    backgroundColor: "#0b0714",
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
     alwaysOnTop: settings.ui.alwaysOnTop,
     title: "NIKA — Autonomous AI VTuber",
     webPreferences: {
@@ -367,7 +387,7 @@ function createWindow(): void {
     const devUrl = process.env.VITE_DEV_SERVER_URL || "http://localhost:5173";
     void mainWindow.loadURL(devUrl);
   } else {
-    void mainWindow.loadFile(path.join(PROJECT_ROOT, "dist", "index.html"));
+    void mainWindow.loadFile(path.join(APP_ROOT, "dist", "index.html"));
   }
 
   mainWindow.on("close", (event) => {
@@ -386,7 +406,54 @@ function createWindow(): void {
   });
 }
 
+function setPetMode(enabled: boolean): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  petMode = enabled;
+  if (enabled) {
+    if (!previousWindowBounds) previousWindowBounds = mainWindow.getBounds();
+    const workArea = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+    const width = 390;
+    const height = 620;
+    mainWindow.setMinimumSize(300, 420);
+    mainWindow.setMaximumSize(width, height);
+    mainWindow.setResizable(false);
+    mainWindow.setAlwaysOnTop(true, "floating");
+    mainWindow.setBounds({
+      x: workArea.x + workArea.width - width - 24,
+      y: workArea.y + workArea.height - height - 24,
+      width,
+      height
+    });
+  } else {
+    mainWindow.setMaximumSize(0, 0);
+    mainWindow.setMinimumSize(960, 640);
+    mainWindow.setResizable(true);
+    mainWindow.setAlwaysOnTop(configManager.getSettings().ui.alwaysOnTop);
+    const workArea = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+    const width = Math.min(previousWindowBounds?.width ?? 1280, workArea.width);
+    const height = Math.min(previousWindowBounds?.height ?? 820, workArea.height);
+    const x = previousWindowBounds?.x ?? workArea.x + Math.round((workArea.width - width) / 2);
+    const y = previousWindowBounds?.y ?? workArea.y + Math.round((workArea.height - height) / 2);
+    mainWindow.setBounds({
+      x: Math.max(workArea.x, Math.min(x, workArea.x + workArea.width - width)),
+      y: Math.max(workArea.y, Math.min(y, workArea.y + workArea.height - height)),
+      width,
+      height
+    });
+    previousWindowBounds = null;
+  }
+  mainWindow.webContents.send("nika:pet-mode-changed", petMode);
+}
+
 function registerIpcHandlers(): void {
+  ipcMain.handle("nika:set-pet-mode", (_event, enabled: boolean) => {
+    setPetMode(Boolean(enabled));
+    return petMode;
+  });
+  ipcMain.handle("nika:window-hide", () => {
+    mainWindow?.hide();
+    return true;
+  });
   ipcMain.handle("nika:get-settings", () => configManager.getSettings());
 
   ipcMain.handle("nika:update-settings", async (_event, patch: Partial<AppSettings>) => {
@@ -717,6 +784,66 @@ function registerIpcHandlers(): void {
     mainWindow?.setAlwaysOnTop(next);
     return next;
   });
+
+  ipcMain.handle("nika:live-connect", async (_event, username: string) =>
+    tiktokLive.connect(username)
+  );
+
+  ipcMain.handle("nika:live-disconnect", async () => {
+    await tiktokLive.disconnect();
+    return tiktokLive.getStatus();
+  });
+
+  ipcMain.handle("nika:live-status", () => tiktokLive.getStatus());
+
+  ipcMain.handle("nika:live-next-turn", () => tiktokLive.consumeNextTurnPrompt());
+
+  ipcMain.handle("nika:live-demo", async () => {
+    const now = Date.now();
+    const demoEvents = [
+      { type: "comment" as const, user: "bot_spam", text: "slot gacor maxwin hari ini!", timestamp: now },
+      { type: "comment" as const, user: "ani_dev", text: "halo kak nika!", timestamp: now + 10 },
+      { type: "follow" as const, user: "budi_code", timestamp: now + 20 },
+      {
+        type: "comment" as const,
+        user: "citra_ai",
+        text: "kak gimana cara bikin AI agent pakai Python di zythera?",
+        timestamp: now + 30
+      },
+      {
+        type: "gift" as const,
+        user: "dani_tech",
+        giftName: "Rose",
+        giftCount: 3,
+        timestamp: now + 40
+      }
+    ];
+
+    const accepted: Array<{ user: string; type: string; accepted: boolean; detail: string }> = [];
+    for (const ev of demoEvents) {
+      const ok = tiktokLive.host.enqueueEvent(ev);
+      accepted.push({
+        user: ev.user,
+        type: ev.type,
+        accepted: ok,
+        detail: ev.text ?? (ev.giftName ? `${ev.giftName} x${ev.giftCount ?? 1}` : ev.type)
+      });
+    }
+
+    const ordered = [];
+    let next = tiktokLive.host.nextEvent();
+    while (next) {
+      ordered.push(next);
+      next = tiktokLive.host.nextEvent();
+    }
+
+    const idleTurn = await tiktokLive.host.buildIdleHostTurn(now + 100);
+    return {
+      accepted,
+      ordered,
+      idleTurn
+    };
+  });
 }
 
 app.on("child-process-gone", (_event, details) => {
@@ -737,8 +864,20 @@ app.whenReady().then(async () => {
       const next = !current.ui.alwaysOnTop;
       configManager.updateSettings({ ui: { ...current.ui, alwaysOnTop: next } });
       mainWindow?.setAlwaysOnTop(next);
-    }
+    },
+    () => setPetMode(true)
   );
+
+  globalShortcut.register("CommandOrControl+Shift+N", () => {
+    if (!mainWindow) return;
+    if (!mainWindow.isVisible()) {
+      setPetMode(true);
+      mainWindow.show();
+      mainWindow.focus();
+      return;
+    }
+    mainWindow.hide();
+  });
 
   const { voice } = configManager.getSettings();
   void voiceSidecar.start(voice).catch((err) => {
@@ -748,10 +887,12 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
+  globalShortcut.unregisterAll();
   autonomousRuntime.dispose();
   systemOps.dispose();
   screenControlBridge.stop();
   nativeCamera.stop();
+  void tiktokLive.disconnect();
   void agentBrowser.close();
   voiceSidecar.stop();
   trayManager.destroy();
