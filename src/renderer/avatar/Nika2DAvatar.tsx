@@ -348,42 +348,98 @@ function drawHologramNetwork(
   hue2 = 278
 ): void {
   ctx.save();
-  const nodeCount = 22;
+
+  // 1. Subtle animated cyberpunk perspective grid & rotating background reticle
+  const horizonY = h * 0.56;
+  ctx.strokeStyle = `hsla(${hue1}, 90%, 62%, 0.085)`;
+  ctx.lineWidth = 1;
+  for (let gx = -5; gx <= 5; gx++) {
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5 + gx * (w * 0.045), horizonY);
+    ctx.lineTo(w * 0.5 + gx * (w * 0.19), h);
+    ctx.stroke();
+  }
+  const scrollPhase = (t * 0.45) % 1;
+  for (let gy = 0; gy < 7; gy++) {
+    const p = (gy + scrollPhase) / 7;
+    const yPos = horizonY + p * p * (h - horizonY);
+    ctx.strokeStyle = `hsla(${hue2}, 90%, 65%, ${(0.04 + p * 0.09).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(0, yPos);
+    ctx.lineTo(w, yPos);
+    ctx.stroke();
+  }
+
+  // Rotating subtle background cyber reticle behind Nika
+  ctx.save();
+  ctx.translate(w * 0.5, h * 0.42);
+  ctx.rotate(t * 0.16);
+  ctx.strokeStyle = `hsla(${hue1}, 95%, 68%, 0.13)`;
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([24, 18, 8, 18]);
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.min(w, h) * 0.34, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.rotate(-t * 0.28);
+  ctx.strokeStyle = `hsla(${hue2}, 95%, 68%, 0.11)`;
+  ctx.setLineDash([12, 22]);
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.min(w, h) * 0.41, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Dense 38-node drifting hologram mesh with glowing data packets
+  const nodeCount = 38;
   const nodes: Array<{ x: number; y: number; r: number; hue: number }> = [];
   for (let i = 0; i < nodeCount; i++) {
     const seed = i * 1.6180339;
-    const baseX = ((Math.sin(seed * 3.1) * 0.5 + 0.5) * 0.88 + 0.06) * w;
-    const baseY = ((Math.cos(seed * 2.3) * 0.5 + 0.5) * 0.86 + 0.07) * h;
-    const x = baseX + Math.sin(t * (0.35 + (i % 4) * 0.08) + seed * 4) * (w * 0.055);
-    const y = baseY + Math.cos(t * (0.3 + (i % 3) * 0.09) + seed * 3) * (h * 0.045);
-    const hue = i % 2 === 0 ? hue1 + ((i * 7) % 24) : hue2 + ((i * 7) % 24);
-    nodes.push({ x, y, r: 2.2 + (i % 3) * 0.9, hue });
+    const baseX = ((Math.sin(seed * 3.1) * 0.5 + 0.5) * 0.92 + 0.04) * w;
+    const baseY = ((Math.cos(seed * 2.3) * 0.5 + 0.5) * 0.9 + 0.05) * h;
+    const x = baseX + Math.sin(t * (0.48 + (i % 5) * 0.09) + seed * 4) * (w * 0.068);
+    const y = baseY + Math.cos(t * (0.42 + (i % 4) * 0.1) + seed * 3) * (h * 0.055);
+    const hue = i % 2 === 0 ? hue1 + ((i * 9) % 28) : hue2 + ((i * 9) % 28);
+    nodes.push({ x, y, r: 2.3 + (i % 4) * 0.75, hue });
   }
 
-  const maxDist = Math.min(w, h) * 0.28;
-  ctx.lineWidth = 1.1;
+  const maxDist = Math.min(w, h) * 0.3;
+  ctx.lineWidth = 1.25;
+  let packetCounter = 0;
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
       const dx = nodes[i].x - nodes[j].x;
       const dy = nodes[i].y - nodes[j].y;
       const dist = Math.hypot(dx, dy);
       if (dist < maxDist) {
-        const alpha = (1 - dist / maxDist) * 0.34;
-        ctx.strokeStyle = `hsla(${(nodes[i].hue + nodes[j].hue) * 0.5}, 92%, 66%, ${alpha.toFixed(3)})`;
+        const ratio = 1 - dist / maxDist;
+        const alpha = ratio * 0.44;
+        const edgeHue = (nodes[i].hue + nodes[j].hue) * 0.5;
+        ctx.strokeStyle = `hsla(${edgeHue}, 94%, 68%, ${alpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.moveTo(nodes[i].x, nodes[i].y);
         ctx.lineTo(nodes[j].x, nodes[j].y);
         ctx.stroke();
+
+        // Glowing data packet zipping along active edges
+        if (packetCounter % 5 === 0 && ratio > 0.25) {
+          const travel = (t * (0.7 + (packetCounter % 3) * 0.25) + packetCounter * 0.37) % 1;
+          const px = nodes[i].x + (nodes[j].x - nodes[i].x) * travel;
+          const py = nodes[i].y + (nodes[j].y - nodes[i].y) * travel;
+          ctx.fillStyle = `hsla(${edgeHue}, 100%, 82%, 0.85)`;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        packetCounter += 1;
       }
     }
   }
 
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
-    const pulse = 0.55 + 0.45 * Math.sin(t * 2.2 + i);
-    ctx.fillStyle = `hsla(${n.hue}, 95%, 72%, ${(0.45 + 0.35 * pulse).toFixed(3)})`;
-    ctx.shadowColor = `hsla(${n.hue}, 95%, 65%, 0.75)`;
-    ctx.shadowBlur = 8;
+    const pulse = 0.55 + 0.45 * Math.sin(t * 2.8 + i);
+    ctx.fillStyle = `hsla(${n.hue}, 96%, 74%, ${(0.52 + 0.38 * pulse).toFixed(3)})`;
+    ctx.shadowColor = `hsla(${n.hue}, 96%, 66%, 0.85)`;
+    ctx.shadowBlur = 10;
     ctx.beginPath();
     ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
     ctx.fill();
