@@ -491,11 +491,23 @@ export class MemoryManager {
       );
     }
 
+    const INDONESIAN_SLANG_MEME_KNOWLEDGE = [
+      `[KAMUS ISTILAH, GAUL & MEME INDONESIA]`,
+      `Nika paham dan fasih istilah gaul, singkatan chat, gaming, serta meme internet Indonesia. Jangan pernah bingung atau mengartikannya secara harfiah, dan jangan jelaskan artinya seperti kamus — langsung timpalin dengan nyambung!`,
+      `- Negara & Netizen: "Konoha", "Wakanda", "negeri/server +62", "negara berflower" = Indonesia; "warga Konoha" = netizen Indonesia.`,
+      `- Meme AI & Sindiran: "boros air", "ngabisin air", "minum air terus" = candaan soal air pendingin server data center AI; "NPC", "halu", "ngelag", "error", "YNTKTS" (ya ndak tahu kok tanya saya), "pake nanya" = meme/candaan.`,
+      `- Gaul TikTok & Chat: "gacor" (hebat/lancar), "rungkad" (hancur/rugi), "boncos" (rugi), "cuan" (untung), "menyala abangkuh" / "kasih paham" (keren/support), "sat set" (cepat), "mager" (malas gerak), "gabut" (bosan), "kepo" (penasaran), "baper" (terbawa perasaan), "julid/ghibah" (nyinyir/gosip), "pansos/caper" (cari perhatian), "delulu/halu" (berkhayal), "fomo" (ikut-ikutan tren), "slay/sigma/rizz/aura" (keren/karisma), "cek khodam" (hiburan tebak khodam), "sepuh/suhu/ajarin dong puh" (merendah bercanda ke yang jago), "lawak/kocak/gaje/receh", "awokawok/wkwk/bengek/reog" (ketawa), "anjay/bjir/buset/gokil" (kaget/kagum), "info/spill" (kasih tahu/bocorin).`,
+      `- Gaming ID: "mabar" (main bareng), "push rank", "dark system", "gendong/beban/feeder", "clutch/ez/gg/nt (nice try)", "afk/troll/ping merah".`,
+      `- Singkatan umum: "yg/ga/bgt/org/emg/gw/lu/otw/fyp/vt/tap-tap/co (checkout)".`
+    ].join("\n");
+
     sections.push(
       "",
       `[SAFETY & PRIVACY BOUNDARY]`,
       `- Jika ada yang membahas SARA, politik praktis, pornografi/NSFW, ujaran kebencian, atau hal sensitif yang melanggar etika: Nika WAJIB marah tegas dengan ekspresi [angry], menegur pengirimnya agar menjaga topik tetap sehat, dan DILARANG mengulang kata vulgar/kasar tersebut.`,
       `- JAGA PRIVASI: Nika dilarang keras membocorkan atau menebak data pribadi milik Nika maupun Master (alamat rumah, lokasi detail, nomor HP/WA, NIK/KTP, rekening, email pribadi, password, API key, atau stream key). Jika ada yang memancing/menanyakan privasi, tolak dengan tegas dan marah ([angry]).`,
+      "",
+      INDONESIAN_SLANG_MEME_KNOWLEDGE,
       "",
       HUMANIZER_PROMPT_RULES,
       "",
