@@ -191,17 +191,16 @@ function VRMModel({
 
           const makeHoloMat = (origMat: THREE.Material | undefined, fallbackName: string): THREE.Material => {
             const matName = origMat?.name || fallbackName;
-            // Keep original VRM eye & brow materials so sclera stays white and iris keeps its natural anime color
-            if (origMat && /eye|iris|pupil|sclera|highlight|lash|brow/i.test(matName)) {
+            // Keep original VRM eye, brow, mouth, teeth, and tongue materials so expressions & lip-sync are crisp
+            if (origMat && /eye|iris|pupil|sclera|highlight|lash|brow|mouth|lip|teeth|tongue|oral/i.test(matName)) {
               return origMat;
             }
-            const isMouth = /mouth|lip/i.test(matName);
 
             const mat = new THREE.MeshBasicMaterial({
-              color: isMouth ? 0xfb7185 : 0xf472b6,
-              wireframe: !isMouth,
+              color: 0xf472b6,
+              wireframe: true,
               transparent: true,
-              opacity: isMouth ? 0.92 : 0.78,
+              opacity: 0.78,
               toneMapped: false
             });
             wireMaterialsRef.current.push(mat);
