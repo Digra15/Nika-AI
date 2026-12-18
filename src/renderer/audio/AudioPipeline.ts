@@ -42,6 +42,7 @@ export class AudioPipeline {
   private bargeInEnabled = true;
   private ownerOnlyMode = false;
   private outputDeviceId = "default";
+  private outputDevicePromise: Promise<void> | null = null;
   private wakeWindowUntil = 0;
   private pttPressed = false;
   private reconnectTimer: number | null = null;
@@ -130,7 +131,7 @@ export class AudioPipeline {
       outputGain.gain.value = 1.5;
       this.analyser.connect(outputGain);
       outputGain.connect(this.playbackContext.destination);
-      void this.applyOutputDevice();
+      this.outputDevicePromise = this.applyOutputDevice();
     }
     if (this.playbackContext.state === "suspended") {
       void this.playbackContext.resume();
@@ -513,6 +514,200 @@ export class AudioPipeline {
 
     this.activeSource = source;
     source.start();
+  }
+
+  async fetchSpeechBuffer(params: {
+    text: string;
+    config: VoiceConfig;
+    language?: string;
+    signal?: AbortSignal;
+  }): Promise<{ sampleRate: number; usedEngine: string; chunks: Float32Array[] } | null> {
+    if (params.signal?.aborted) return null;
+    const url = `http://${params.config.host}:${params.config.port}/tts/stream`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: params.signal,
+      body: JSON.stringify({
+        text: params.text,
+        engine: params.config.ttsEngine,
+        voice_id: params.config.ttsVoiceId,
+        voice_en: params.config.ttsVoiceEn,
+        speed: params.config.ttsSpeed,
+        language: params.language
+      })
+    });
+
+    if (!res.ok || !res.body) {
+      throw new Error(`TTS stream failed (${res.status})`);
+    }
+
+    const sampleRate = Number(res.headers.get("X-Sample-Rate") || 22050);
+    const usedEngine = (res.headers.get("X-Nika-TTS-Engine") || "").toLowerCase();
+    const reader = res.body.getReader();
+    const chunks: Float32Array[] = [];
+    let leftoverByte: number | null = null;
+
+    while (true) {
+      if (params.signal?.aborted) {
+        await reader.cancel();
+        return null;
+      }
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.length === 0) continue;
+
+      let bytes = value;
+      if (leftoverByte !== null) {
+        const merged = new Uint8Array(bytes.length + 1);
+        merged[0] = leftoverByte;
+        merged.set(bytes, 1);
+        bytes = merged;
+        leftoverByte = null;
+      }
+      if (bytes.length % 2 === 1) {
+        leftoverByte = bytes[bytes.length - 1];
+        bytes = bytes.subarray(0, bytes.length - 1);
+      }
+      if (bytes.length < 2) continue;
+
+      const sampleCount = bytes.length / 2;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const samples = new Float32Array(sampleCount);
+      for (let i = 0; i < sampleCount; i++) {
+        samples[i] = view.getInt16(i * 2, true) / 32768;
+      }
+      chunks.push(samples);
+    }
+
+    if (chunks.length === 0) return null;
+    return { sampleRate, usedEngine, chunks };
+  }
+
+  async playSpeechBuffer(
+    fetched: { sampleRate: number; usedEngine: string; chunks: Float32Array[] },
+    params: {
+      text: string;
+      config: VoiceConfig;
+      signal?: AbortSignal;
+      hasMoreQueued?: () => boolean;
+    }
+  ): Promise<void> {
+    if (params.signal?.aborted || fetched.chunks.length === 0) return;
+
+    const ctx = this.ensurePlaybackContext();
+    if (this.outputDevicePromise) {
+      await this.outputDevicePromise.catch(() => {});
+    }
+    if (ctx.state === "suspended") {
+      await ctx.resume();
+    }
+    if (!this.analyser || params.signal?.aborted) return;
+
+    const nowMs = Date.now();
+    this.lastSpokenText = params.text;
+    const isContinuingUtterance = nowMs - this.lastSpokenEndedAt < 2500;
+    const breathEnabled = params.config.breathAudioEnabled ?? true;
+    const breathVol = params.config.breathVolume ?? 0.18;
+    const { sampleRate, usedEngine, chunks } = fetched;
+    const isVoiceStudio = usedEngine === "voicestudio" || usedEngine === "omnivoice-local";
+
+    const totalSamples = chunks.reduce((sum, c) => sum + c.length, 0);
+    if (totalSamples === 0) return;
+
+    const audioBuf = ctx.createBuffer(1, totalSamples, sampleRate);
+    const channel = audioBuf.getChannelData(0);
+    let offset = 0;
+    for (const c of chunks) {
+      channel.set(c, offset);
+      offset += c.length;
+    }
+
+    // Gentle 6ms fade-in and 12ms fade-out on the single sentence buffer
+    const fadeIn = Math.min(channel.length, Math.floor(sampleRate * 0.006));
+    for (let i = 0; i < fadeIn; i++) {
+      channel[i] *= i / fadeIn;
+    }
+    const fadeOut = Math.min(channel.length, Math.floor(sampleRate * 0.012));
+    for (let i = 0; i < fadeOut; i++) {
+      channel[channel.length - 1 - i] *= i / fadeOut;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = audioBuf;
+    source.connect(this.analyser);
+
+    const minStart = ctx.currentTime + 0.14;
+    let startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
+    if (!isVoiceStudio && isContinuingUtterance && breathEnabled && breathVol > 0.01) {
+      this.playSoftBreathInhale(ctx, breathVol, Math.max(ctx.currentTime + 0.01, startAt - 0.14));
+      startAt = Math.max(startAt, ctx.currentTime + 0.16);
+    }
+
+    const sentenceEndTime = startAt + audioBuf.duration;
+    this.nextScheduleTime = sentenceEndTime;
+    this.scheduledSources.add(source);
+    this.setSpeakingState(true);
+
+    source.onended = () => {
+      this.scheduledSources.delete(source);
+      if (
+        !params.hasMoreQueued?.() &&
+        this.scheduledSources.size === 0 &&
+        !this.activeSource &&
+        this.audioQueue.length === 0
+      ) {
+        this.nextScheduleTime = 0;
+        this.setSpeakingState(false);
+      }
+    };
+
+    source.start(startAt);
+
+    let pauseMs = 0;
+    if (!isVoiceStudio) {
+      const basePause = Math.max(120, Math.min(2000, params.config.sentencePauseMs ?? 720));
+      const trimmed = params.text.trim();
+      pauseMs = basePause;
+      if (/\.\.\.$|…$/.test(trimmed)) pauseMs = basePause + 220;
+      else if (/[?!]$/.test(trimmed)) pauseMs = basePause + 140;
+      else if (/[,]$/.test(trimmed)) pauseMs = Math.max(220, Math.round(basePause * 0.48));
+      else if (/[;:]$/.test(trimmed)) pauseMs = Math.max(280, Math.round(basePause * 0.62));
+    }
+
+    const tailMarginMs = isVoiceStudio ? 40 : 220;
+    if (sentenceEndTime > ctx.currentTime && !params.signal?.aborted) {
+      const remainingMs =
+        Math.max(0, (sentenceEndTime - ctx.currentTime) * 1000) + tailMarginMs + pauseMs;
+      await new Promise<void>((resolve) => {
+        if (params.signal?.aborted) {
+          resolve();
+          return;
+        }
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = window.setTimeout(() => {
+          params.signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, remainingMs);
+        params.signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+
+    if (
+      !params.hasMoreQueued?.() &&
+      this.scheduledSources.size === 0 &&
+      !this.activeSource &&
+      this.audioQueue.length === 0
+    ) {
+      this.nextScheduleTime = 0;
+      this.setSpeakingState(false);
+    }
+    if (!params.signal?.aborted) {
+      this.lastSpokenEndedAt = Date.now();
+    }
   }
 
   async streamSpeech(params: {

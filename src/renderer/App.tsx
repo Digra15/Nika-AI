@@ -130,26 +130,51 @@ export default function App() {
     const clean = sentence.trim();
     if (!clean || !/[\p{L}\p{N}]/u.test(clean)) return;
 
+    const voiceCfg = settingsRef.current?.voice;
+    const langHint =
+      language ?? (settingsRef.current?.ui.language === "id" ? "id" : undefined);
+
+    if (voiceCfg && audioPipelineRef.current) {
+      if (!ttsAbortRef.current || ttsAbortRef.current.signal.aborted) {
+        ttsAbortRef.current = new AbortController();
+      }
+      const signal = ttsAbortRef.current.signal;
+      const pipeline = audioPipelineRef.current;
+      // Prefetch TTS audio immediately so the next sentence generates while the current one plays
+      const fetchPromise = pipeline.fetchSpeechBuffer({
+        text: clean,
+        config: voiceCfg,
+        language: langHint,
+        signal
+      });
+
+      pendingTtsCountRef.current += 1;
+      ttsQueueRef.current = ttsQueueRef.current
+        .then(async () => {
+          if (!activeRequestIdRef.current || signal.aborted) return;
+          const fetched = await fetchPromise;
+          if (!fetched || !activeRequestIdRef.current || signal.aborted) return;
+          await pipeline.playSpeechBuffer(fetched, {
+            text: clean,
+            config: voiceCfg,
+            signal,
+            hasMoreQueued: () => pendingTtsCountRef.current > 1
+          });
+        })
+        .catch((err) => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+          console.error("TTS stream error:", err);
+        })
+        .finally(() => {
+          pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
+        });
+      return;
+    }
+
     pendingTtsCountRef.current += 1;
     ttsQueueRef.current = ttsQueueRef.current
       .then(async () => {
         if (!activeRequestIdRef.current) return;
-        const voiceCfg = settingsRef.current?.voice;
-        const langHint =
-          language ?? (settingsRef.current?.ui.language === "id" ? "id" : undefined);
-        if (voiceCfg && audioPipelineRef.current) {
-          if (!ttsAbortRef.current || ttsAbortRef.current.signal.aborted) {
-            ttsAbortRef.current = new AbortController();
-          }
-          await audioPipelineRef.current.streamSpeech({
-            text: clean,
-            config: voiceCfg,
-            language: langHint,
-            signal: ttsAbortRef.current.signal,
-            hasMoreQueued: () => pendingTtsCountRef.current > 1
-          });
-          return;
-        }
         const { audioBase64 } = await window.nikaAPI.synthesizeSpeech({
           text: clean,
           language: langHint

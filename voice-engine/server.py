@@ -97,6 +97,23 @@ def _register_tts_wav_voiceprint(wav_bytes: bytes) -> None:
         pass
 
 
+def _register_tts_pcm_voiceprint(pcm_bytes: bytes, sr: int) -> None:
+    """Learn Nika's own TTS voiceprint from raw 16-bit mono PCM bytes."""
+    try:
+        if not pcm_bytes:
+            return
+        pcm = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+        if sr != 16000 and pcm.size > 0:
+            new_len = int(pcm.size * 16000 / sr)
+            if new_len > 0:
+                idx = np.linspace(0, pcm.size - 1, new_len)
+                pcm = np.interp(idx, np.arange(pcm.size), pcm).astype(np.float32)
+        if pcm.size > 0:
+            voice_analyzer.register_self_voice(pcm, 16000)
+    except Exception:
+        pass
+
+
 async def _load_models():
     async def load_vad():
         try:
@@ -244,8 +261,23 @@ async def synthesize_stream(req: SynthesizeRequest):
             req.speed,
             req.language,
         )
+
+        def _wrapped_iter():
+            sample_buf = bytearray()
+            max_sample_bytes = sample_rate * 2 * 4  # up to 4s for self-voiceprint
+            registered = False
+            for chunk in pcm_iter:
+                if not registered and chunk:
+                    sample_buf.extend(chunk)
+                    if len(sample_buf) >= max_sample_bytes:
+                        registered = True
+                        _register_tts_pcm_voiceprint(bytes(sample_buf[:max_sample_bytes]), sample_rate)
+                yield chunk
+            if not registered and sample_buf:
+                _register_tts_pcm_voiceprint(bytes(sample_buf), sample_rate)
+
         return StreamingResponse(
-            pcm_iter,
+            _wrapped_iter(),
             media_type="audio/pcm",
             headers={
                 "X-Sample-Rate": str(sample_rate),

@@ -35,8 +35,7 @@ def _resolve_ref_wav() -> str:
 
 
 DEFAULT_NIKA_REF_TEXT = (
-    "Halo, namaku Nika. Hari ini aku ingin bercerita sedikit tentang kegiatan sehari-hari. "
-    "Pagi tadi aku bangun lebih awal, kemudian merapikan kamar."
+    "Halo, namaku Nika. Hari ini aku ingin bercerita sedikit tentang kegiatan sehari-hari."
 )
 
 
@@ -55,7 +54,8 @@ def main() -> None:
     model_dir = _resolve_model_dir()
     ref_wav = _resolve_ref_wav()
     ref_text = os.environ.get("NIKA_OMNIVOICE_REF_TEXT", "").strip()
-    if not ref_text and ref_wav and Path(ref_wav).name == "nika_voice.wav":
+    is_default_nika_wav = bool(ref_wav and Path(ref_wav).name == "nika_voice.wav" and not ref_text)
+    if is_default_nika_wav:
         ref_text = DEFAULT_NIKA_REF_TEXT
     use_cuda = torch.cuda.is_available() and os.environ.get("NIKA_STT_DEVICE", "auto") != "cpu"
     device_map = "cuda:0" if use_cuda else "cpu"
@@ -71,8 +71,23 @@ def main() -> None:
 
     cached_prompt = None
     if ref_wav:
+        ref_audio_arg: object = ref_wav
+        if is_default_nika_wav:
+            try:
+                import soundfile as sf
+
+                ref_samples, ref_sr = sf.read(ref_wav, dtype="float32")
+                if ref_samples.ndim > 1:
+                    ref_samples = ref_samples.mean(axis=1)
+                # Use the clean 6.85s first sentence so ref_text matches 100% and KV cache stays small
+                max_samples = int(ref_sr * 6.85)
+                if ref_samples.shape[0] > max_samples:
+                    ref_samples = ref_samples[:max_samples]
+                ref_audio_arg = (torch.from_numpy(ref_samples).unsqueeze(0), int(ref_sr))
+            except Exception:
+                ref_audio_arg = ref_wav
         cached_prompt = model.create_voice_clone_prompt(
-            ref_audio=ref_wav,
+            ref_audio=ref_audio_arg,
             ref_text=ref_text if ref_text else None,
             preprocess_prompt=True,
         )
@@ -102,7 +117,7 @@ def main() -> None:
             )
             speed = float(req.get("speed", 1.0))
             seed = int(req.get("seed", 42))
-            num_step = int(req.get("num_step", 24))
+            num_step = int(req.get("num_step", 16))
             guidance_scale = float(req.get("guidance_scale", 2.0))
 
             torch.manual_seed(seed)
