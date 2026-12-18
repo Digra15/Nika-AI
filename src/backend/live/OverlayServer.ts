@@ -63,7 +63,7 @@ export class OverlayServer {
   }
 
   getUrl(): string {
-    return `http://127.0.0.1:${this.port}/overlay`;
+    return `http://localhost:${this.port}/overlay`;
   }
 
   publishState(partial: Partial<OverlayStateSnapshot>): void {
@@ -100,7 +100,7 @@ export class OverlayServer {
           return;
         }
 
-        if (reqUrl.pathname === "/overlay") {
+        if (reqUrl.pathname === "/overlay" || reqUrl.pathname === "/overlay.html") {
           if (this.devUrl) {
             res.writeHead(302, { Location: `${this.devUrl.replace(/\/+$/, "")}/?overlay=1` });
             res.end();
@@ -135,7 +135,7 @@ export class OverlayServer {
         resolve();
       });
 
-      srv.listen(this.port, "127.0.0.1", () => {
+      srv.listen(this.port, () => {
         this.server = srv;
         resolve();
       });

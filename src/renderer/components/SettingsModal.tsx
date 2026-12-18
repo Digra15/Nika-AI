@@ -1175,13 +1175,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className="nika-input"
                         style={{ flex: 1 }}
                         readOnly
-                        value="http://127.0.0.1:3950/overlay"
+                        value="http://localhost:3950/overlay"
                       />
                       <button
                         className="nika-btn"
                         type="button"
                         onClick={() =>
-                          void navigator.clipboard?.writeText("http://127.0.0.1:3950/overlay")
+                          void navigator.clipboard?.writeText("http://localhost:3950/overlay")
                         }
                       >
                         Salin URL
