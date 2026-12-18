@@ -10,6 +10,7 @@ interface OverlayState {
   mood: MoodType;
   affection: number;
   mouthVolume: number;
+  mouthMetrics?: { volume: number; aa: number; ih: number; ou: number; ee: number; oh: number };
   activeTool: string | null;
   cameraActive: boolean;
   gestureSignal: { type: AvatarGestureType; seq: number } | null;
@@ -73,16 +74,20 @@ export const OverlayView: React.FC = () => {
   );
   const [controlsOpen, setControlsOpen] = useState(false);
 
-  const mouthVolumeRef = useRef(0);
-  mouthVolumeRef.current = state.mouthVolume;
+  const mouthMetricsRef = useRef({ volume: 0, aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
+  mouthMetricsRef.current = state.mouthMetrics ?? {
+    volume: state.mouthVolume,
+    aa: state.mouthVolume,
+    ih: 0,
+    ou: 0,
+    ee: 0,
+    oh: 0
+  };
 
   const stubAudioPipeline = useMemo(
     () =>
       ({
-        getMouthMetrics: () => {
-          const v = mouthVolumeRef.current;
-          return { volume: v, aa: v, ih: v * 0.4, ou: v * 0.3, ee: v * 0.2, oh: v * 0.3 };
-        }
+        getMouthMetrics: () => mouthMetricsRef.current
       }) as unknown as AudioPipeline,
     []
   );

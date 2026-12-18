@@ -11,6 +11,7 @@ export interface OverlayStateSnapshot {
   energy: number;
   trust: number;
   mouthVolume: number;
+  mouthMetrics?: { volume: number; aa: number; ih: number; ou: number; ee: number; oh: number };
   activeTool: string | null;
   cameraActive: boolean;
   gestureSignal: { type: string; seq: number } | null;

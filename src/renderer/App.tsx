@@ -655,7 +655,10 @@ export default function App() {
       liveStatus: liveHudStatus,
       saweriaToast,
       saweriaLeaderboard,
-      mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0
+      mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
+      mouthMetrics: isSpeaking
+        ? audioPipelineRef.current?.getMouthMetrics()
+        : { volume: 0, aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }
     });
   }, [
     avatarState,
@@ -673,8 +676,11 @@ export default function App() {
   useEffect(() => {
     if (!isSpeaking) return;
     const timer = window.setInterval(() => {
-      const vol = audioPipelineRef.current?.getMouthMetrics().volume ?? 0;
-      window.nikaAPI?.publishOverlayState?.({ mouthVolume: vol });
+      const m = audioPipelineRef.current?.getMouthMetrics();
+      window.nikaAPI?.publishOverlayState?.({
+        mouthVolume: m?.volume ?? 0,
+        mouthMetrics: m ?? { volume: 0, aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }
+      });
     }, 50);
     return () => window.clearInterval(timer);
   }, [isSpeaking]);

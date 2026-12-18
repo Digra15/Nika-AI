@@ -424,6 +424,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     rightUpperArm: HTMLCanvasElement | null;
     rightForearm: HTMLCanvasElement | null;
     mouthStages: HTMLCanvasElement[];
+    mouthCover: HTMLCanvasElement | null;
+    mouthSprite: HTMLCanvasElement | null;
     happy: HTMLCanvasElement | null;
     laugh: HTMLCanvasElement | null;
     surprised: HTMLCanvasElement | null;
@@ -446,6 +448,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     rightUpperArm: null,
     rightForearm: null,
     mouthStages: [],
+    mouthCover: null,
+    mouthSprite: null,
     happy: null,
     laugh: null,
     surprised: null,
@@ -548,6 +552,21 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         }
       }
       const skinColor = `rgb(${skinR}, ${skinG}, ${skinB})`;
+      const mouthCover = document.createElement("canvas");
+      mouthCover.width = mw;
+      mouthCover.height = mh;
+      const mcCtx = mouthCover.getContext("2d");
+      if (mcCtx) {
+        const coverGrad = mcCtx.createRadialGradient(mw * 0.5, mh * 0.5, mw * 0.18, mw * 0.5, mh * 0.5, mw * 0.45);
+        coverGrad.addColorStop(0, skinColor);
+        coverGrad.addColorStop(0.7, skinColor);
+        coverGrad.addColorStop(1, `rgba(${skinR}, ${skinG}, ${skinB}, 0)`);
+        mcCtx.fillStyle = coverGrad;
+        mcCtx.fillRect(0, 0, mw, mh);
+      }
+
+      const mouthSprite = cropPart(mouthOpen, mx, my, mw, mh);
+
       const mouthStages = [0.42, 0.72, 1.0].map((sy, idx) => {
         const sx = [0.88, 0.96, 1.0][idx];
         const stage = document.createElement("canvas");
@@ -598,6 +617,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         rightUpperArm,
         rightForearm,
         mouthStages,
+        mouthCover,
+        mouthSprite,
         happy,
         laugh,
         surprised,
@@ -656,6 +677,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       browY: 0,
       blushMix: 0.2,
       talkMix: 0,
+      mouthSX: 1,
+      mouthSY: 0.4,
       happyMix: 0,
       volume: 0
     };
@@ -1188,13 +1211,30 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         }
       }
 
-      // 3f. 4-Stage Clean Lip-Sync Mouth (zero ghosting!)
-      const mouthStageIdx = ctrl.lipSync.getMouthStageIndex(anim.talkMix);
-      if (mouthStageIdx !== null && rig.mouthStages.length === 3) {
-        const stageCanvas = rig.mouthStages[mouthStageIdx];
-        const mx = Math.round(rig.w * 0.5 - stageCanvas.width * 0.5);
-        const my = Math.round(rig.h * 0.325 - stageCanvas.height * 0.5);
-        ctx.drawImage(stageCanvas, mx, my);
+      // 3f. A-I-U-E-O Vowel-Aware Lip-Sync Mouth (zero ghosting!)
+      const vowelShape = ctrl.lipSync.computeVowelShape(mouth, anim.talkMix);
+      if (vowelShape && rig.mouthCover && rig.mouthSprite) {
+        anim.mouthSX = lerp(anim.mouthSX, vowelShape.scaleX, delta * 26);
+        anim.mouthSY = lerp(anim.mouthSY, vowelShape.scaleY, delta * 26);
+        const cx = rig.w * 0.5;
+        const cy = rig.h * 0.325;
+        ctx.drawImage(
+          rig.mouthCover,
+          Math.round(cx - rig.mouthCover.width * 0.5),
+          Math.round(cy - rig.mouthCover.height * 0.5)
+        );
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(anim.mouthSX, anim.mouthSY);
+        ctx.drawImage(
+          rig.mouthSprite,
+          -rig.mouthSprite.width * 0.5,
+          -rig.mouthSprite.height * 0.5
+        );
+        ctx.restore();
+      } else {
+        anim.mouthSX = lerp(anim.mouthSX, 1, delta * 20);
+        anim.mouthSY = lerp(anim.mouthSY, 0.35, delta * 20);
       }
 
       // 3f. Front Bangs + 'N' Hairclip ON TOP of eyes & eyebrows (with gentle wind sway)

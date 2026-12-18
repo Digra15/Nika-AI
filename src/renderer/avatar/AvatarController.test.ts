@@ -78,4 +78,23 @@ describe("AvatarController (5 avatar skills)", () => {
       emotion: "excited"
     });
   });
+
+  it("shapes 2D mouth into A I U E O vowel proportions", () => {
+    const ctrl = new SpriteController();
+    expect(
+      ctrl.lipSync.computeVowelShape({ volume: 0, aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }, 0.1)
+    ).toBeNull();
+
+    const shapeI = ctrl.lipSync.computeVowelShape(
+      { volume: 0.6, aa: 0.1, ih: 0.9, ou: 0.1, ee: 0.2, oh: 0.1 },
+      0.7
+    );
+    const shapeU = ctrl.lipSync.computeVowelShape(
+      { volume: 0.6, aa: 0.1, ih: 0.1, ou: 0.9, ee: 0.1, oh: 0.2 },
+      0.7
+    );
+    expect(shapeI?.vowel).toBe("I");
+    expect(shapeU?.vowel).toBe("U");
+    expect(shapeI!.scaleX).toBeGreaterThan(shapeU!.scaleX);
+  });
 });

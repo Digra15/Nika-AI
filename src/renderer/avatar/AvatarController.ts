@@ -67,6 +67,29 @@ export class LipSyncController {
     if (talkMix < 0.72) return 1;
     return 2;
   }
+
+  /** Maps spectral vowel energies (A/I/U/E/O) + openness into smooth 2D mouth scaleX/scaleY. */
+  computeVowelShape(
+    mouth: MouthMetrics,
+    talkMix: number
+  ): { vowel: "A" | "I" | "U" | "E" | "O"; scaleX: number; scaleY: number } | null {
+    if (talkMix < 0.16) return null;
+    const open = Math.max(0.2, Math.min(1, talkMix));
+
+    const scores: Array<{ vowel: "A" | "I" | "U" | "E" | "O"; val: number; sx: number; sy: number }> = [
+      { vowel: "A", val: mouth.aa, sx: 0.96 + open * 0.14, sy: 0.55 + open * 0.62 },
+      { vowel: "I", val: mouth.ih, sx: 1.06 + open * 0.18, sy: 0.32 + open * 0.28 },
+      { vowel: "U", val: mouth.ou, sx: 0.56 + open * 0.14, sy: 0.50 + open * 0.42 },
+      { vowel: "E", val: mouth.ee, sx: 0.94 + open * 0.16, sy: 0.44 + open * 0.38 },
+      { vowel: "O", val: mouth.oh, sx: 0.68 + open * 0.16, sy: 0.64 + open * 0.52 }
+    ];
+
+    let best = scores[0];
+    for (const s of scores) {
+      if (s.val > best.val) best = s;
+    }
+    return { vowel: best.vowel, scaleX: best.sx, scaleY: best.sy };
+  }
 }
 
 /** 2. ExpressionManager — resolves active expression layer, blink rules, and cheek blush */
