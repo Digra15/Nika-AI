@@ -181,6 +181,11 @@ function VRMModel({
         const loadedVrm = gltf.userData.vrm as VRM | undefined;
         wireMaterialsRef.current = [];
 
+        if (loadedVrm) {
+          VRMUtils.removeUnnecessaryVertices(gltf.scene);
+          VRMUtils.combineSkeletons(gltf.scene);
+        }
+
         if (wireframeHolo) {
           const isHeadMesh = (name: string): boolean => {
             if (/body|cloth|top|bottom|skirt|pant|dress|shoe|sock|arm|leg|hand|torso|ribbon|tie/i.test(name)) {
@@ -189,24 +194,19 @@ function VRMModel({
             return /face|head|hair|eye|brow|lash|mouth|tongue|teeth|ear|accessory/i.test(name);
           };
 
-          const makeHoloMat = (origMat: THREE.Material | undefined, fallbackName: string): THREE.Material => {
-            const matName = origMat?.name || fallbackName;
-            // Keep original VRM eye, brow, mouth, teeth, and tongue materials so expressions & lip-sync are crisp
-            if (origMat && /eye|iris|pupil|sclera|highlight|lash|brow|mouth|lip|teeth|tongue|oral/i.test(matName)) {
-              return origMat;
-            }
+          const wireOverlayMat = new THREE.MeshBasicMaterial({
+            color: 0xf472b6,
+            wireframe: true,
+            transparent: true,
+            opacity: 0.42,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
+            toneMapped: false
+          });
+          wireMaterialsRef.current.push(wireOverlayMat);
 
-            const mat = new THREE.MeshBasicMaterial({
-              color: 0xf472b6,
-              wireframe: true,
-              transparent: true,
-              opacity: 0.78,
-              toneMapped: false
-            });
-            wireMaterialsRef.current.push(mat);
-            return mat;
-          };
-
+          const headMeshes: THREE.Mesh[] = [];
           gltf.scene.traverse((obj) => {
             if ((obj as THREE.Mesh).isMesh) {
               const mesh = obj as THREE.Mesh;
@@ -214,18 +214,36 @@ function VRMModel({
                 mesh.visible = false;
                 return;
               }
-              if (Array.isArray(mesh.material)) {
-                mesh.material = mesh.material.map((m) => makeHoloMat(m, mesh.name));
-              } else {
-                mesh.material = makeHoloMat(mesh.material, mesh.name);
-              }
+              headMeshes.push(mesh);
             }
           });
+
+          // Keep original opaque 3D face/eyes/mouth/hair and overlay a synced neon wireframe mesh on top
+          for (const mesh of headMeshes) {
+            if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+              const sm = mesh as THREE.SkinnedMesh;
+              const wireClone = new THREE.SkinnedMesh(sm.geometry, wireOverlayMat);
+              wireClone.skeleton = sm.skeleton;
+              wireClone.bindMatrix.copy(sm.bindMatrix);
+              wireClone.bindMatrixInverse.copy(sm.bindMatrixInverse);
+              wireClone.morphTargetDictionary = sm.morphTargetDictionary;
+              wireClone.morphTargetInfluences = sm.morphTargetInfluences;
+              wireClone.position.copy(sm.position);
+              wireClone.rotation.copy(sm.rotation);
+              wireClone.scale.copy(sm.scale);
+              wireClone.frustumCulled = false;
+              sm.parent?.add(wireClone);
+            } else {
+              const wireClone = new THREE.Mesh(mesh.geometry, wireOverlayMat);
+              wireClone.position.copy(mesh.position);
+              wireClone.rotation.copy(mesh.rotation);
+              wireClone.scale.copy(mesh.scale);
+              mesh.parent?.add(wireClone);
+            }
+          }
         }
 
         if (loadedVrm) {
-          VRMUtils.removeUnnecessaryVertices(gltf.scene);
-          VRMUtils.combineSkeletons(gltf.scene);
           loadedVrm.scene.rotation.y = Math.PI;
           loadedVrm.scene.updateMatrixWorld(true);
           const headBone = loadedVrm.humanoid?.getNormalizedBoneNode("head");
