@@ -138,6 +138,7 @@ function VRMModel({
   wireframeHolo = false,
   avatarState,
   emotion,
+  gestureSignal,
   audioPipeline
 }: Avatar3DCanvasProps) {
   const { scene } = useThree();
@@ -155,11 +156,37 @@ function VRMModel({
     eyeX: 0,
     eyeY: 1.44
   });
+  const activeGestureRef = useRef<{
+    type: AvatarGestureType;
+    startedAt: number;
+    durationSec: number;
+    seq: number;
+  }>({ type: "none", startedAt: 0, durationSec: 0, seq: 0 });
   const smoothMouth = useRef({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
   const wireMaterialsRef = useRef<THREE.Material[]>([]);
+  const wireOverlayMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const eyeGlowSpritesRef = useRef<THREE.Sprite[]>([]);
   const lookTargetRef = useRef<THREE.Object3D>(new THREE.Object3D());
   const headBaseYRef = useRef<number>(1.45);
+
+  useEffect(() => {
+    if (!gestureSignal || gestureSignal.type === "none") return;
+    if (gestureSignal.seq === activeGestureRef.current.seq) return;
+    const durationSec =
+      gestureSignal.type === "celebrate"
+        ? 3.6
+        : gestureSignal.type === "dance"
+          ? 3.2
+          : gestureSignal.type === "heart_pose"
+            ? 2.8
+            : 2.3;
+    activeGestureRef.current = {
+      type: gestureSignal.type,
+      startedAt: performance.now(),
+      durationSec,
+      seq: gestureSignal.seq
+    };
+  }, [gestureSignal]);
 
   useEffect(() => {
     if (!avatarBase64 && !avatarUrl) {
@@ -268,6 +295,7 @@ function VRMModel({
             toneMapped: false,
             clippingPlanes: bustClipPlanes
           });
+          wireOverlayMatRef.current = wireOverlayMat;
           wireMaterialsRef.current.push(wireOverlayMat);
 
           const bustMeshes: THREE.Mesh[] = [];
@@ -564,12 +592,85 @@ function VRMModel({
       }
 
       // 3. Emotion expression (soften happy while talking so smile doesn't lock mouth open)
-      const happyWeight = emotion === "happy" || emotion === "laugh" ? (avatarState === "talking" ? 0.25 : 0.75) : 0;
+      const happyWeight = emotion === "happy" || emotion === "laugh" || emotion === "love" || emotion === "excited"
+        ? (avatarState === "talking" ? 0.25 : 0.78)
+        : 0;
       exp.setValue("happy", happyWeight);
-      exp.setValue("sad", emotion === "sad" ? 0.85 : 0);
+      exp.setValue("sad", emotion === "sad" || emotion === "shy" ? 0.7 : 0);
       exp.setValue("angry", emotion === "angry" ? 0.85 : 0);
-      exp.setValue("surprised", emotion === "surprised" ? 0.85 : 0);
+      exp.setValue("surprised", emotion === "surprised" ? 0.9 : 0);
       exp.setValue("relaxed", emotion === "neutral" ? 0.25 : 0);
+    }
+
+    // Active gift / reaction gesture calculation
+    const ag = activeGestureRef.current;
+    const gElapsed = ag.type !== "none" ? (performance.now() - ag.startedAt) / 1000 : 0;
+    const gActive = ag.type !== "none" && gElapsed < ag.durationSec;
+    if (!gActive && ag.type !== "none") {
+      ag.type = "none";
+    }
+    const gEnv = gActive ? Math.sin(Math.min(1, gElapsed / ag.durationSec) * Math.PI) : 0;
+    const gDecay = gActive ? Math.exp(-gElapsed * 3.8) : 0;
+
+    let gestHeadX = 0;
+    let gestHeadY = 0;
+    let gestHeadZ = 0;
+    let gestSpineX = 0;
+    let gestSpineZ = 0;
+    let gestBounceY = 0;
+    let wireColorHex = 0xf472b6;
+    let wireOpacity = 0.36;
+
+    if (gActive) {
+      if (ag.type === "bonk_hit") {
+        gestHeadX = -0.36 * gDecay + Math.sin(gElapsed * 44) * 0.14 * gDecay;
+        gestHeadZ = 0.32 * gDecay;
+        gestHeadY = Math.sin(gElapsed * 34) * 0.18 * gDecay;
+        gestSpineX = -0.14 * gDecay;
+        gestBounceY = -0.032 * gDecay;
+        wireColorHex = 0xf43f5e;
+        wireOpacity = 0.36 + 0.52 * gDecay;
+        if (exp) {
+          exp.setValue("blink", Math.max(0.92 * gDecay, exp.getValue("blink") ?? 0));
+        }
+      } else if (ag.type === "shock_jump" || ag.type === "dramatic_gasp") {
+        gestBounceY = Math.sin(Math.min(1, gElapsed * 3.5) * Math.PI) * 0.055 * gDecay;
+        gestHeadX = -0.2 * gDecay;
+        wireColorHex = 0x22d3ee;
+        wireOpacity = 0.36 + 0.4 * gDecay;
+        if (exp) exp.setValue("surprised", Math.max(0.95 * gEnv, exp.getValue("surprised") ?? 0));
+      } else if (ag.type === "dance") {
+        gestHeadZ = Math.sin(gElapsed * 7.5) * 0.16 * gEnv;
+        gestHeadY = Math.sin(gElapsed * 3.75) * 0.18 * gEnv;
+        gestSpineZ = Math.sin(gElapsed * 7.5) * 0.07 * gEnv;
+        gestBounceY = Math.abs(Math.sin(gElapsed * 7.5)) * 0.024 * gEnv;
+        wireColorHex = Math.sin(gElapsed * 7.5) > 0 ? 0x22d3ee : 0xd946ef;
+        wireOpacity = 0.55;
+      } else if (ag.type === "celebrate" || ag.type === "cheer" || ag.type === "clap") {
+        gestBounceY = Math.abs(Math.sin(gElapsed * 6.5)) * 0.03 * gEnv;
+        gestHeadX = -0.08 * gEnv + Math.sin(gElapsed * 6.5) * 0.06 * gEnv;
+        gestHeadZ = Math.sin(gElapsed * 3.2) * 0.09 * gEnv;
+        wireColorHex = 0xfde047;
+        wireOpacity = 0.36 + 0.38 * gEnv;
+      } else if (ag.type === "heart_pose" || ag.type === "shy_fidget") {
+        gestHeadZ = 0.18 * gEnv;
+        gestHeadY = -0.14 * gEnv;
+        gestHeadX = 0.08 * gEnv;
+        wireColorHex = 0xfb7185;
+        wireOpacity = 0.36 + 0.32 * gEnv;
+      } else if (ag.type === "bow") {
+        gestSpineX = 0.22 * gEnv;
+        gestHeadX = 0.28 * gEnv;
+      } else if (ag.type === "spin_dizzy") {
+        gestHeadY = Math.sin(gElapsed * 9) * 0.28 * gDecay;
+        gestHeadZ = Math.cos(gElapsed * 9) * 0.18 * gDecay;
+        wireColorHex = 0xa855f7;
+      }
+    }
+
+    if (wireOverlayMatRef.current) {
+      wireOverlayMatRef.current.color.setHex(wireColorHex);
+      wireOverlayMatRef.current.opacity = wireOpacity;
     }
 
     // 4. Non-looping organic head, shoulder/spine & eye-glance animation
@@ -617,21 +718,22 @@ function VRMModel({
     const spine = vrm.humanoid?.getNormalizedBoneNode("spine");
     const leftUpperArm = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
     const rightUpperArm = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
-    const poseLerp = Math.min(1, delta * (avatarState === "talking" ? 3.8 : 2.3));
+    const poseLerp = Math.min(1, delta * (gActive ? 14 : avatarState === "talking" ? 3.8 : 2.3));
 
     if (head) {
       const talkNod = avatarState === "talking" ? Math.sin(t * 3.7) * 0.035 + Math.cos(t * 2.1) * 0.02 : 0;
       const talkSway = avatarState === "talking" ? Math.sin(t * 2.4) * 0.045 : 0;
       const breathHead = Math.sin(t * 1.17) * 0.015 + Math.sin(t * 0.61) * 0.01;
-      const targetY = state.pointer.x * 0.2 + idlePoseRef.current.headY + talkSway;
+      const targetY = state.pointer.x * 0.2 + idlePoseRef.current.headY + talkSway + gestHeadY;
       const targetX =
         -state.pointer.y * 0.1 +
         (avatarState === "thinking"
           ? -0.12
           : avatarState === "listening"
             ? 0.05
-            : idlePoseRef.current.headX + breathHead + talkNod);
-      const targetZ = idlePoseRef.current.headZ + Math.sin(t * 0.83) * 0.015;
+            : idlePoseRef.current.headX + breathHead + talkNod) +
+        gestHeadX;
+      const targetZ = idlePoseRef.current.headZ + Math.sin(t * 0.83) * 0.015 + gestHeadZ;
 
       head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetY, poseLerp);
       head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetX, poseLerp);
@@ -639,9 +741,12 @@ function VRMModel({
     }
     if (spine) {
       const breathSpine = Math.sin(t * 1.31) * 0.014 + Math.sin(t * 0.73) * 0.008;
-      spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, breathSpine, poseLerp);
+      spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, breathSpine + gestSpineX, poseLerp);
       spine.rotation.y = THREE.MathUtils.lerp(spine.rotation.y, idlePoseRef.current.spineY, poseLerp);
-      spine.rotation.z = THREE.MathUtils.lerp(spine.rotation.z, idlePoseRef.current.spineZ, poseLerp);
+      spine.rotation.z = THREE.MathUtils.lerp(spine.rotation.z, idlePoseRef.current.spineZ + gestSpineZ, poseLerp);
+    }
+    if (wireframeHolo) {
+      vrm.scene.position.y = 1.42 - headBaseYRef.current + gestBounceY;
     }
     if (leftUpperArm) {
       leftUpperArm.rotation.z = 1.32;

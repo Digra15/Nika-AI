@@ -19,7 +19,9 @@ export type AvatarGestureType =
   | "shock_jump"
   | "clap"
   | "peace_sign"
-  | "dramatic_gasp";
+  | "dramatic_gasp"
+  | "bonk_hit"
+  | "spin_dizzy";
 
 export interface AvatarFrameTargets {
   bodyY: number;
@@ -437,6 +439,12 @@ export function resolveGiftPoseAndEmotion(
   giftCount = 1
 ): { gesture: AvatarGestureType; emotion: EmotionType; durationMs: number } {
   const lower = giftName.toLowerCase();
+  if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|bomb|bom|punch|tinju|glove|snowball|chili|cabe|lemon|pie|cake|kue|donat|ice/.test(lower)) {
+    return { gesture: "bonk_hit", emotion: "surprised", durationMs: 2200 };
+  }
+  if (/ghost|hantu|skull|tengkorak|spider|laba|scream|kaget|shock|thunder|petir/.test(lower)) {
+    return { gesture: "shock_jump", emotion: "surprised", durationMs: 2200 };
+  }
   if (/rose|mawar|flower|bunga|heart|love|hati|kiss/.test(lower)) {
     return { gesture: "heart_pose", emotion: "love", durationMs: 2800 };
   }
@@ -449,7 +457,7 @@ export function resolveGiftPoseAndEmotion(
   if (/music|mic|dj|dance|party|disco/.test(lower)) {
     return { gesture: "dance", emotion: "laugh", durationMs: 3200 };
   }
-  if (/coffee|kopi|tea|teh|cake|kue|ice|donat|candy/.test(lower)) {
+  if (/coffee|kopi|tea|teh|candy/.test(lower)) {
     return { gesture: "shy_fidget", emotion: "shy", durationMs: 2500 };
   }
   if (giftCount >= 3) {

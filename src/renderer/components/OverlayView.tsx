@@ -253,61 +253,6 @@ export const OverlayView: React.FC = () => {
               </div>
             </div>
           )}
-
-          {state.giftMiniGame && state.giftMiniGame.expiresAt > Date.now() && (
-            <div
-              style={{
-                position: "absolute",
-                right: 14,
-                bottom: 54,
-                zIndex: 19,
-                width: 245,
-                padding: "9px 11px",
-                borderRadius: 12,
-                background: "rgba(15, 10, 36, 0.84)",
-                border: "1px solid rgba(244, 114, 182, 0.55)",
-                backdropFilter: "blur(8px)",
-                boxShadow: "0 0 18px rgba(168, 85, 247, 0.35)",
-                color: "#f8fafc",
-                pointerEvents: "none"
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 10.5, fontWeight: 800, color: "#f472b6", letterSpacing: 0.6 }}>
-                <span>🎮 {state.giftMiniGame.title}</span>
-                <span style={{ color: "#fde047" }}>{state.giftMiniGame.giftName}</span>
-              </div>
-              <div style={{ fontSize: 11, color: "#cbd5e1", marginTop: 3 }}>
-                Trigger: <strong style={{ color: "#67e8f9" }}>@{state.giftMiniGame.triggeredBy}</strong>
-              </div>
-              <div style={{ fontSize: 11.5, color: "#f8fafc", marginTop: 4, fontWeight: 600 }}>
-                {state.giftMiniGame.winner
-                  ? `🏆 Pemenang: @${state.giftMiniGame.winner}!`
-                  : state.giftMiniGame.instruction}
-              </div>
-              {state.giftMiniGame.kind === "boss_raid" && state.giftMiniGame.bossMaxHp && (
-                <div style={{ marginTop: 6 }}>
-                  <div style={{ height: 7, borderRadius: 99, background: "rgba(255,255,255,0.14)", overflow: "hidden" }}>
-                    <div
-                      style={{
-                        height: "100%",
-                        width: `${Math.max(0, Math.min(100, ((state.giftMiniGame.bossHp ?? 0) / state.giftMiniGame.bossMaxHp) * 100))}%`,
-                        background: "linear-gradient(90deg, #f43f5e, #a855f7)",
-                        transition: "width 0.25s ease"
-                      }}
-                    />
-                  </div>
-                  <div style={{ fontSize: 10, color: "#fda4af", marginTop: 2, textAlign: "right" }}>
-                    HP {state.giftMiniGame.bossHp ?? 0} / {state.giftMiniGame.bossMaxHp}
-                  </div>
-                </div>
-              )}
-              {state.giftMiniGame.kind === "dance_fever" && (
-                <div style={{ fontSize: 11, color: "#fde047", marginTop: 4, fontWeight: 700 }}>
-                  ⚡ Combo: {state.giftMiniGame.score ?? 1}x
-                </div>
-              )}
-            </div>
-          )}
         </>
       )}
 
