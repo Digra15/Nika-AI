@@ -261,43 +261,88 @@ export class TikTokLiveConnectorService {
   }
 
   consumeNextTurnPrompt(now = Date.now()): { prompt: string; event: LiveEvent } | null {
-    while (true) {
-      const ev = this.nextEvent();
-      if (!ev) return null;
-      if (ev.type === "like") continue;
+    // Drain up to 4 gifts and aggregate by user+gift so gift storms don't block chat
+    const gifts: LiveEvent[] = [];
+    for (let i = 0; i < 4; i++) {
+      const g = this.host.nextEventOfType("gift", true);
+      if (!g) break;
+      gifts.push(g);
+    }
 
-      if (ev.type === "join") {
-        // In crowded streams, greet joins at most once every 20s so comments/gifts are never starved
-        if (now - this.lastJoinGreetAt < 20_000) {
-          continue;
+    // Always grab up to 2 recent/priority comments so chat is read even when gifts are crowded
+    const comments: LiveEvent[] = [];
+    for (let i = 0; i < 2; i++) {
+      const c = this.host.nextEventOfType("comment", true);
+      if (!c) break;
+      if (c.text) comments.push(c);
+    }
+
+    // Discard like spam
+    while (this.host.nextEventOfType("like") !== null) {
+      // drained
+    }
+
+    if (gifts.length > 0 || comments.length > 0) {
+      this.emitStatus();
+      const parts: string[] = [];
+
+      if (gifts.length > 0) {
+        const giftMap = new Map<string, { user: string; giftName: string; count: number }>();
+        for (const g of gifts) {
+          const giftName = g.giftName ?? "Gift";
+          const key = `${g.user}::${giftName}`;
+          const prev = giftMap.get(key);
+          const add = g.giftCount ?? 1;
+          if (prev) prev.count += add;
+          else giftMap.set(key, { user: g.user, giftName, count: add });
         }
+        const giftList = Array.from(giftMap.values())
+          .map((x) => `@${x.user} (${x.giftName} x${x.count})`)
+          .join(", ");
+        parts.push(`Gift masuk: ${giftList}`);
+      }
+
+      if (comments.length > 0) {
+        const commentList = comments
+          .map((c) => `@${c.user}: "${c.text}"`)
+          .join(" | ");
+        parts.push(`Komentar penonton: ${commentList}`);
+      }
+
+      const instruction =
+        gifts.length > 0 && comments.length > 0
+          ? "Apresiasi pemberi gift dengan antusias lalu langsung jawab/tanggapi komentar penonton di atas secara hidup, akrab, dan singkat (maksimal 2-3 kalimat)."
+          : gifts.length > 0
+            ? "Ucapkan terima kasih ke semua pemberi gift di atas dengan antusias dan singkat, lalu pancing penonton lain untuk ikut komen atau tanya di chat."
+            : "Jawab/tanggapi komentar penonton di atas secara langsung, hidup, ramah, dan singkat (1-2 kalimat) seperti host live yang seru.";
+
+      return {
+        event: comments[0] ?? gifts[0],
+        prompt: `[TikTok Live]\n${parts.join("\n")}\n${instruction}`
+      };
+    }
+
+    const follow = this.host.nextEventOfType("follow");
+    if (follow) {
+      this.emitStatus();
+      return {
+        event: follow,
+        prompt: `[TikTok Live] @${follow.user} baru saja follow! Sapa dan ucapkan terima kasih dengan ceria dan singkat.`
+      };
+    }
+
+    const join = this.host.nextEventOfType("join", true);
+    if (join) {
+      this.emitStatus();
+      if (now - this.lastJoinGreetAt >= 20_000) {
         this.lastJoinGreetAt = now;
         return {
-          event: ev,
-          prompt: `[TikTok Live] @${ev.user} baru bergabung ke live! Sapa dengan ramah dan singkat.`
-        };
-      }
-
-      if (ev.type === "gift") {
-        const count = ev.giftCount ?? 1;
-        const giftName = ev.giftName ?? "Gift";
-        return {
-          event: ev,
-          prompt: `[TikTok Live] Penonton @${ev.user} mengirim gift ${giftName} x${count}! Ucapkan terima kasih dengan antusias dan singkat (1-2 kalimat) sebagai host live.`
-        };
-      }
-      if (ev.type === "comment" && ev.text) {
-        return {
-          event: ev,
-          prompt: `[TikTok Live] Penonton @${ev.user} berkomentar: "${ev.text}". Jawab komentar ini secara langsung, ramah, dan singkat (1-2 kalimat) sebagai host live.`
-        };
-      }
-      if (ev.type === "follow") {
-        return {
-          event: ev,
-          prompt: `[TikTok Live] @${ev.user} baru saja follow! Sapa dan ucapkan terima kasih dengan singkat.`
+          event: join,
+          prompt: `[TikTok Live] @${join.user} baru bergabung ke live! Sapa ramah dan ajak ngobrol di kolom komentar.`
         };
       }
     }
+
+    return null;
   }
 }

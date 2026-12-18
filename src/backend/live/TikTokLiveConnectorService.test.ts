@@ -46,4 +46,16 @@ describe("TikTokLiveConnectorService", () => {
     expect(turn?.prompt).toContain("halo nika!");
     expect(svc.consumeNextTurnPrompt()).toBeNull();
   });
+
+  it("pairs batched gifts with comments so crowded gifts never starve chat", () => {
+    const svc = new TikTokLiveConnectorService();
+    svc.host.enqueueEvent({ type: "gift", user: "sultan1", giftName: "Rose", giftCount: 3, timestamp: 100 });
+    svc.host.enqueueEvent({ type: "gift", user: "sultan2", giftName: "TikTok", giftCount: 2, timestamp: 105 });
+    svc.host.enqueueEvent({ type: "comment", user: "budi", text: "Nika lagi ngapain?", timestamp: 110 });
+
+    const turn = svc.consumeNextTurnPrompt();
+    expect(turn?.prompt).toContain("@sultan1 (Rose x3)");
+    expect(turn?.prompt).toContain("@sultan2 (TikTok x2)");
+    expect(turn?.prompt).toContain("@budi: \"Nika lagi ngapain?\"");
+  });
 });
