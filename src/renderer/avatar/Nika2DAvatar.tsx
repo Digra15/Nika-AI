@@ -314,6 +314,97 @@ function drawFloatingNikaText(
   ctx.restore();
 }
 
+function drawNikaHologramFX(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  voiceEnergy: number
+): void {
+  ctx.save();
+  const cx = w * 0.5;
+  const hue = (t * 40) % 360;
+  const boost = 1 + Math.min(0.6, voiceEnergy * 1.4);
+
+  // 1. Rotating dual cyberpunk holographic projection rings around Nika's lower body
+  const ringY = h * 0.78;
+  const rx = w * 0.34;
+  const ry = h * 0.048;
+
+  ctx.save();
+  ctx.translate(cx, ringY);
+  ctx.strokeStyle = `hsla(${188 + Math.sin(t) * 20}, 95%, 65%, ${(0.38 * boost).toFixed(3)})`;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "rgba(34, 211, 238, 0.75)";
+  ctx.shadowBlur = 14;
+  ctx.setLineDash([28, 14, 10, 14]);
+  ctx.lineDashOffset = -t * 55;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = `hsla(${(hue + 280) % 360}, 92%, 68%, ${(0.32 * boost).toFixed(3)})`;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([16, 22]);
+  ctx.lineDashOffset = t * 42;
+  ctx.beginPath();
+  ctx.ellipse(0, 4, rx * 0.84, ry * 0.74, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Subtle cyberpunk hologram scanlines + sweeping light beam across Nika
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  ctx.fillStyle = "rgba(56, 239, 255, 0.045)";
+  const lineOffset = (t * 28) % 6;
+  for (let y = lineOffset; y < h * 0.86; y += 6) {
+    ctx.fillRect(w * 0.16, y, w * 0.68, 1.5);
+  }
+
+  const sweepY = ((t * 0.28) % 1.15) * h * 0.82;
+  const beamGrad = ctx.createLinearGradient(0, sweepY - 36, 0, sweepY + 36);
+  beamGrad.addColorStop(0, "rgba(34, 211, 238, 0)");
+  beamGrad.addColorStop(0.5, `hsla(${190 + (hue % 90)}, 95%, 68%, 0.18)`);
+  beamGrad.addColorStop(1, "rgba(168, 85, 247, 0)");
+  ctx.fillStyle = beamGrad;
+  ctx.fillRect(w * 0.14, sweepY - 36, w * 0.72, 72);
+  ctx.restore();
+
+  // 3. Rising holographic cyber particles around Nika
+  for (let i = 0; i < 12; i++) {
+    const px = cx + Math.sin(t * 1.1 + i * 1.9) * (w * 0.34);
+    const py = h * 0.82 - ((t * (26 + (i % 4) * 9) + i * 53) % (h * 0.7));
+    const alpha = 0.35 + 0.45 * Math.sin(t * 3 + i);
+    ctx.fillStyle =
+      i % 2 === 0
+        ? `rgba(103, 232, 249, ${alpha.toFixed(3)})`
+        : `rgba(217, 70, 239, ${alpha.toFixed(3)})`;
+    ctx.shadowColor = i % 2 === 0 ? "rgba(34, 211, 238, 0.8)" : "rgba(217, 70, 239, 0.8)";
+    ctx.shadowBlur = 8;
+    ctx.fillRect(px, py, 3, 3);
+  }
+
+  // 4. Subtle cyberpunk corner telemetry brackets
+  ctx.strokeStyle = "rgba(56, 239, 255, 0.42)";
+  ctx.lineWidth = 1.6;
+  const pad = w * 0.04;
+  const len = 18;
+  // Top-right bracket
+  ctx.beginPath();
+  ctx.moveTo(w - pad - len, pad);
+  ctx.lineTo(w - pad, pad);
+  ctx.lineTo(w - pad, pad + len);
+  ctx.stroke();
+  // Bottom-left bracket
+  ctx.beginPath();
+  ctx.moveTo(pad, h - pad - len);
+  ctx.lineTo(pad, h - pad);
+  ctx.lineTo(pad + len, h - pad);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawHologramSubtitle(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -1588,6 +1679,9 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       drawHeadAccents(ctx, rig.w, rig.h, anim.t, emo, act);
 
       ctx.restore();
+
+      // 3h. Cyberpunk Hologram FX around Nika (anti-loop live motion)
+      drawNikaHologramFX(ctx, rig.w, rig.h, anim.t, mouth.volume);
 
       // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)
       const curPose = ctrl.gesture.getActiveGesture(now);
