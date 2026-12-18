@@ -282,13 +282,17 @@ function VRMModel({
     const t = state.clock.elapsedTime;
     const exp = vrm.expressionManager;
 
-    // 1. Lip-sync
+    // 1. Lip-sync (scaled & normalized so VRM mouth opens naturally instead of wide-open)
     const mouth = audioPipeline.getMouthMetrics();
-    const targetAa = avatarState === "talking" ? mouth.aa : 0;
-    const targetIh = avatarState === "talking" ? mouth.ih : 0;
-    const targetOu = avatarState === "talking" ? mouth.ou : 0;
-    const targetEe = avatarState === "talking" ? mouth.ee : 0;
-    const targetOh = avatarState === "talking" ? mouth.oh : 0;
+    const mouthScale = 0.42;
+    const rawSum = mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh;
+    const norm = rawSum > 1.1 ? 1.1 / rawSum : 1;
+    const s = avatarState === "talking" ? mouthScale * norm : 0;
+    const targetAa = mouth.aa * s;
+    const targetIh = mouth.ih * s;
+    const targetOu = mouth.ou * s;
+    const targetEe = mouth.ee * s;
+    const targetOh = mouth.oh * s;
 
     const lerpRate = Math.min(1, delta * 18);
     smoothMouth.current.aa = THREE.MathUtils.lerp(smoothMouth.current.aa, targetAa, lerpRate);
