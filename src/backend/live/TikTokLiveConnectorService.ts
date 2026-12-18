@@ -130,7 +130,7 @@ export class TikTokLiveConnectorService {
       roomId: this.roomId,
       viewerCount: this.viewerCount,
       queueSize: this.host.getQueueSize(),
-      activeViewers: this.host.getActiveViewers(20),
+      activeViewers: this.host.getActiveViewers(20, Date.now(), 120_000),
       lastError: this.lastError
     };
   }
@@ -157,7 +157,7 @@ export class TikTokLiveConnectorService {
 
       this.idleInFlight = true;
       this.host
-        .buildIdleHostTurn()
+        .buildIdleHostTurn(Date.now(), { maxViewerAgeMs: 120_000 })
         .then((turn) => {
           if (!this.connected) return;
           this.lastActivityAt = Date.now();
@@ -296,12 +296,9 @@ export class TikTokLiveConnectorService {
         ...(Array.isArray(data?.ranksList) ? data.ranksList : []),
         ...(Array.isArray(data?.topViewers) ? data.topViewers : [])
       ];
-      for (const entry of rosterSources) {
-        const name = extractUser(entry);
-        if (name && name.toLowerCase() !== "penonton") {
-          this.host.registerViewer(name, Date.now());
-        }
-      }
+      const names = rosterSources.map((entry) => extractUser(entry)).filter(Boolean);
+      const effectiveCount = Number.isFinite(count) && count >= 0 ? count : this.viewerCount;
+      this.host.syncRealtimeViewers(names, effectiveCount, Date.now());
       if (Number.isFinite(count) && count >= 0) {
         this.viewerCount = count;
         this.emitStatus();
@@ -375,7 +372,7 @@ export class TikTokLiveConnectorService {
     const comments = this.host.pickMixedComments(1, excludeSet);
 
     const vibe = this.pickFreshStyle(COMMENT_STYLES, this.usedCommentStyles);
-    const activeViewers = this.host.getActiveViewers(10, now);
+    const activeViewers = this.host.getActiveViewers(10, now, 120_000);
     const rosterLine =
       activeViewers.length > 0
         ? `\nDaftar penonton aktif: ${activeViewers.join(", ")}. Jangan mengarang nama penonton di luar daftar ini.`

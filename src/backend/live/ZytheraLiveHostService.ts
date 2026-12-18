@@ -139,10 +139,30 @@ export class ZytheraLiveHostService {
     this.viewerLastSeen.set(clean, now);
   }
 
-  getActiveViewers(maxCount = 20, now = Date.now()): string[] {
+  syncRealtimeViewers(names: string[], viewerCount: number, now = Date.now()): void {
+    if (viewerCount <= 0) {
+      this.viewerLastSeen.clear();
+      return;
+    }
+    const activeSet = new Set<string>();
+    for (const raw of names) {
+      const clean = raw.trim();
+      if (!clean || clean.toLowerCase() === "penonton") continue;
+      activeSet.add(clean);
+      this.viewerLastSeen.set(clean, now);
+    }
+    // Prune viewers who are not in the latest room snapshot and haven't interacted in 90s
+    for (const [name, lastSeen] of this.viewerLastSeen.entries()) {
+      if (!activeSet.has(name) && now - lastSeen > 90_000) {
+        this.viewerLastSeen.delete(name);
+      }
+    }
+  }
+
+  getActiveViewers(maxCount = 20, now = Date.now(), maxAgeMs = 15 * 60 * 1000): string[] {
     const recent: Array<[string, number]> = [];
     for (const [name, lastSeen] of this.viewerLastSeen.entries()) {
-      if (now - lastSeen <= 15 * 60 * 1000) {
+      if (now - lastSeen <= maxAgeMs) {
         recent.push([name, lastSeen]);
       }
     }
@@ -150,10 +170,10 @@ export class ZytheraLiveHostService {
     return recent.slice(0, maxCount).map(([name]) => name);
   }
 
-  pickUnseenViewers(maxCount = 3, now = Date.now()): string[] {
+  pickUnseenViewers(maxCount = 3, now = Date.now(), maxAgeMs = 15 * 60 * 1000): string[] {
     const candidates: string[] = [];
     for (const [name, lastSeen] of this.viewerLastSeen.entries()) {
-      if (now - lastSeen > 15 * 60 * 1000) continue;
+      if (now - lastSeen > maxAgeMs) continue;
       const greetedAt = this.viewerGreetedAt.get(name) ?? 0;
       if (now - greetedAt >= this.viewerGreetCooldownMs) {
         candidates.push(name);
@@ -323,14 +343,18 @@ export class ZytheraLiveHostService {
     return FALLBACK_REPOS.slice(0, limit);
   }
 
-  async buildIdleHostTurn(now = Date.now()): Promise<IdleHostTurn> {
+  async buildIdleHostTurn(
+    now = Date.now(),
+    options?: { maxViewerAgeMs?: number }
+  ): Promise<IdleHostTurn> {
+    const maxViewerAgeMs = options?.maxViewerAgeMs ?? 15 * 60 * 1000;
     const slot = this.idleStep % 4;
     this.idleStep += 1;
-    const activeViewers = this.getActiveViewers(10, now);
+    const activeViewers = this.getActiveViewers(10, now, maxViewerAgeMs);
     const viewerRosterNote =
       activeViewers.length > 0
-        ? ` Daftar penonton aktif: ${activeViewers.join(", ")}. DILARANG mengarang nama penonton di luar daftar ini.`
-        : " Belum ada nama penonton terdeteksi, jadi jangan menyebut atau mengarang nama orang.";
+        ? ` Penonton aktif saat ini: ${activeViewers.join(", ")}. DILARANG mengarang nama di luar daftar ini.`
+        : " Belum ada nama penonton aktif terdeteksi, jadi jangan menyebut atau mengarang nama orang.";
 
     if (slot === 0) {
       const repo = FALLBACK_REPOS[this.repoCursor % FALLBACK_REPOS.length];
@@ -344,13 +368,13 @@ export class ZytheraLiveHostService {
     }
 
     if (slot === 1) {
-      const viewers = this.pickUnseenViewers(3, now);
+      const viewers = this.pickUnseenViewers(2, now, maxViewerAgeMs);
       if (viewers.length > 0) {
-        const names = viewers.join(", ");
+        const names = viewers.join(" dan ");
         return {
           kind: "greet_viewers",
           viewers,
-          prompt: `Sapa santai ${names} dalam 1 kalimat pendek yang akrab, variatif, dan natural (hanya sebut nama yang tertulis ini, jangan mengarang nama lain, dan jangan bahas coding atau AI).`
+          prompt: `Sapa santai ${names} dalam 1 kalimat pendek yang akrab, natural, dan tidak kaku seperti absen (jangan bahas coding atau AI, dan jangan mengarang nama lain).`
         };
       }
     }
