@@ -206,7 +206,13 @@ export class ZytheraLiveHostService {
 
   isSpam(text?: string): boolean {
     if (!text) return false;
-    return SPAM_REGEX.test(text);
+    const trimmed = text.trim();
+    if (!trimmed) return true;
+    if (SPAM_REGEX.test(trimmed)) return true;
+    // Pure punctuation/symbols (e.g. "-", "...", "???") or excessive single-char flood ("aaaaaaaa")
+    if (/^[\s\-_.!?~*`'"()+=\\/]+$/.test(trimmed)) return true;
+    if (/(.)\1{7,}/i.test(trimmed)) return true;
+    return false;
   }
 
   enqueueEvent(event: LiveEvent): boolean {
@@ -226,6 +232,16 @@ export class ZytheraLiveHostService {
         }
         prof = { comments: [], gifts: [], lastSeen: event.timestamp };
         this.viewerProfiles.set(key, prof);
+      }
+      // Drop rapid duplicate comment spam from the same user within 15s
+      if (
+        event.type === "comment" &&
+        event.text &&
+        event.timestamp - prof.lastSeen < 15_000 &&
+        prof.comments.some((c) => c.toLowerCase() === event.text!.trim().slice(0, 80).toLowerCase())
+      ) {
+        prof.lastSeen = event.timestamp;
+        return false;
       }
       prof.lastSeen = event.timestamp;
       if (event.type === "comment" && event.text) {
