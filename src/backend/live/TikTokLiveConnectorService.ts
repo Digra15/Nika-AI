@@ -59,6 +59,9 @@ export class TikTokLiveConnectorService {
   private lastActivityAt = 0;
   private lastJoinGreetAt = 0;
   private hostTurnCount = 0;
+  private lastVibeIdx = -1;
+  private recentUsers: string[] = [];
+  private recentSnippets: string[] = [];
   private pendingGiftSummary = new Map<string, { user: string; giftName: string; count: number }>();
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleInFlight = false;
@@ -270,7 +273,7 @@ export class TikTokLiveConnectorService {
   }
 
   consumeNextTurnPrompt(now = Date.now()): { prompt: string; event: LiveEvent } | null {
-    // Drain gift & like events from queue so gifts only trigger pose/emotion + summarized shoutouts
+    // Drain gift & like events into summary buffer so gifts trigger pose + smartly woven shoutouts
     let lastGiftEv: LiveEvent | null = null;
     while (true) {
       const g = this.host.nextEventOfType("gift", true);
@@ -281,21 +284,23 @@ export class TikTokLiveConnectorService {
       // drained
     }
 
-    // 1. Always prioritize reading viewer comments first!
-    const comments: LiveEvent[] = [];
-    for (let i = 0; i < 2; i++) {
-      const c = this.host.nextEventOfType("comment", true);
-      if (!c) break;
-      if (c.text) comments.push(c);
-    }
+    const excludeSet = new Set(this.recentUsers.slice(-3));
+    const comments = this.host.pickMixedComments(2, excludeSet);
 
     const hostVibes = [
-      "Gaya: akrab, ekspresif, dan lempar pertanyaan balik ke penonton biar chat makin ramai.",
-      "Gaya: antusias, kasih komentar atau reaksi lucu/cerdas yang bikin obrolan hidup.",
-      "Gaya: hangat dan interaktif, panggil nama pengirimnya dan ajak penonton lain setuju/komen.",
-      "Gaya: santai tapi energik kayak VTuber pro, kasih opini singkat yang memancing diskusi."
+      "Gaya: witty & playful, kasih candaan ringan lalu lempar pertanyaan balik ke chat.",
+      "Gaya: penasaran & interaktif, ajak penonton polling cepat atau adu pendapat di komentar.",
+      "Gaya: hangat & inklusif, panggil nama penontonnya dengan akrab biar yang baru gabung ikut nimbrung.",
+      "Gaya: cerdas tapi santai, kasih insight atau reaksi tajam yang memancing diskusi seru.",
+      "Gaya: energik kayak VTuber pro, ekspresif dan spontan menanggapi suasana live.",
+      "Gaya: natural & nyambung, kaitkan komentar sekarang dengan obrolan sebelumnya biar terasa ngalir."
     ];
-    const vibe = hostVibes[this.hostTurnCount % hostVibes.length];
+    let vibeIdx = Math.floor(Math.random() * hostVibes.length);
+    if (vibeIdx === this.lastVibeIdx) {
+      vibeIdx = (vibeIdx + 1) % hostVibes.length;
+    }
+    this.lastVibeIdx = vibeIdx;
+    const vibe = hostVibes[vibeIdx];
 
     const flushGiftSummary = (): string => {
       if (this.pendingGiftSummary.size === 0) return "";
@@ -307,35 +312,74 @@ export class TikTokLiveConnectorService {
       return list;
     };
 
+    const rememberTurn = (users: string[], snippet: string) => {
+      for (const u of users) {
+        if (u) this.recentUsers.push(u);
+      }
+      if (this.recentUsers.length > 8) {
+        this.recentUsers = this.recentUsers.slice(-8);
+      }
+      if (snippet) {
+        this.recentSnippets.push(snippet);
+        if (this.recentSnippets.length > 3) {
+          this.recentSnippets = this.recentSnippets.slice(-3);
+        }
+      }
+    };
+
+    const contextHint =
+      this.recentSnippets.length > 0
+        ? `\nKonteks obrolan barusan: ${this.recentSnippets.slice(-2).join(" | ")}`
+        : "";
+
+    // Sprinkle a follow or join occasionally even when comments exist so everyone feels noticed
+    const maybeFollow = Math.random() < 0.28 ? this.host.nextEventOfType("follow") : null;
+    const maybeJoin =
+      !maybeFollow && now - this.lastJoinGreetAt >= 20_000 && Math.random() < 0.25
+        ? this.host.nextEventOfType("join", true)
+        : null;
+    if (maybeJoin) this.lastJoinGreetAt = now;
+
     if (comments.length > 0) {
       this.hostTurnCount += 1;
       this.emitStatus();
       const commentList = comments.map((c) => `@${c.user}: "${c.text}"`).join(" | ");
-      // Summarize accumulated gifts briefly every 3 turns alongside the comment reply
-      const giftNote =
-        this.pendingGiftSummary.size > 0 && this.hostTurnCount % 3 === 0
-          ? `\nRangkuman gift masuk (sebut singkat di akhir): ${flushGiftSummary()}`
+      rememberTurn(
+        comments.map((c) => c.user),
+        `${comments[0].user}: ${comments[0].text ?? ""}`
+      );
+
+      const shouldIncludeGifts =
+        this.pendingGiftSummary.size >= 3 ||
+        (this.pendingGiftSummary.size > 0 && Math.random() < 0.35);
+      const giftNote = shouldIncludeGifts
+        ? `\nApresiasi singkat gift masuk: ${flushGiftSummary()}`
+        : "";
+      const socialNote = maybeFollow
+        ? `\nSapaan tambahan: @${maybeFollow.user} baru follow!`
+        : maybeJoin
+          ? `\nSapaan tambahan: @${maybeJoin.user} baru gabung!`
           : "";
 
       return {
         event: comments[0],
-        prompt: `[TikTok Live - Prioritas Komentar]\nKomentar penonton: ${commentList}${giftNote}\n${vibe}\nFokus jawab komentar penonton di atas secara natural dan singkat (1-2 kalimat, jangan kaku seperti template).`
+        prompt: `[TikTok Live - Smart Host]\nKomentar terpilih: ${commentList}${giftNote}${socialNote}${contextHint}\n${vibe}\nRespon secara alami, spontan, dan singkat (1-3 kalimat) tanpa terdengar seperti template.`
       };
     }
 
-    const follow = this.host.nextEventOfType("follow");
+    const follow = maybeFollow ?? this.host.nextEventOfType("follow");
     if (follow) {
       this.hostTurnCount += 1;
       this.emitStatus();
+      rememberTurn([follow.user], `follow @${follow.user}`);
       const giftNote =
         this.pendingGiftSummary.size > 0 ? ` Sekalian ucapkan makasih singkat untuk gift: ${flushGiftSummary()}.` : "";
       return {
         event: follow,
-        prompt: `[TikTok Live] @${follow.user} baru saja follow! Sapa dengan ceria dan ajak ngobrol di kolom komentar.${giftNote}`
+        prompt: `[TikTok Live - Smart Host] @${follow.user} baru saja follow! Sapa dengan ceria, lempar pertanyaan ringan ke chat, dan jaga suasana tetap hidup.${giftNote}${contextHint}\n${vibe}`
       };
     }
 
-    // Only do a standalone gift summary turn if there are NO comments/follows waiting
     if (this.pendingGiftSummary.size > 0 || lastGiftEv) {
       const summary = flushGiftSummary();
       if (summary) {
@@ -343,20 +387,21 @@ export class TikTokLiveConnectorService {
         this.emitStatus();
         return {
           event: lastGiftEv ?? { type: "gift", user: "penonton", timestamp: now },
-          prompt: `[TikTok Live - Rangkuman Gift]\nGift yang baru masuk: ${summary}.\nUcapkan terima kasih secara rangkuman yang seru & hangat (jangan disebut satu-satu kaku), lalu lempar satu topik/pertanyaan seru ke penonton biar chat ramai!`
+          prompt: `[TikTok Live - Rangkuman Gift]\nGift yang baru masuk: ${summary}.${contextHint}\n${vibe}\nUcapkan terima kasih secara rangkuman yang seru & hangat, lalu lempar satu topik/pertanyaan seru ke penonton biar chat ramai!`
         };
       }
     }
 
-    const join = this.host.nextEventOfType("join", true);
+    const join = maybeJoin ?? this.host.nextEventOfType("join", true);
     if (join) {
       this.emitStatus();
       if (now - this.lastJoinGreetAt >= 20_000) {
         this.lastJoinGreetAt = now;
         this.hostTurnCount += 1;
+        rememberTurn([join.user], `join @${join.user}`);
         return {
           event: join,
-          prompt: `[TikTok Live] @${join.user} baru bergabung ke live! Sapa ramah dan lempar pertanyaan pemancing obrolan.`
+          prompt: `[TikTok Live - Smart Host] @${join.user} baru bergabung ke live! Sapa ramah dan lempar pertanyaan pemancing obrolan.${contextHint}\n${vibe}`
         };
       }
     }

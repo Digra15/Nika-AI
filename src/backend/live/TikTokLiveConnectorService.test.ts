@@ -57,4 +57,14 @@ describe("TikTokLiveConnectorService", () => {
     expect(turn?.event.type).toBe("comment");
     expect(turn?.prompt).toContain("@budi: \"Nika lagi ngapain?\"");
   });
+
+  it("avoids repeating the same commenter consecutively when other viewers are in queue", () => {
+    const svc = new TikTokLiveConnectorService();
+    svc.host.enqueueEvent({ type: "comment", user: "spammer", text: "halo 1", timestamp: 100 });
+    svc.host.enqueueEvent({ type: "comment", user: "spammer", text: "halo 2", timestamp: 101 });
+    svc.host.enqueueEvent({ type: "comment", user: "dewi", text: "semangat live nya!", timestamp: 102 });
+
+    const first = svc.consumeNextTurnPrompt();
+    expect(first?.prompt).toContain("dewi");
+  });
 });

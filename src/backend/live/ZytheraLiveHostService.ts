@@ -168,6 +168,57 @@ export class ZytheraLiveHostService {
     return event;
   }
 
+  pickMixedComments(count: number, excludeUsers: Set<string> = new Set()): LiveEvent[] {
+    const commentEntries = this.queue
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => item.type === "comment" && Boolean(item.text));
+    if (commentEntries.length === 0) return [];
+
+    const picked: LiveEvent[] = [];
+    const usedUsers = new Set<string>();
+
+    // Helper to remove chosen entry from this.queue by original reference
+    const takeEntry = (entry: { item: LiveEvent & { priority: number } }): LiveEvent => {
+      const qIdx = this.queue.indexOf(entry.item);
+      if (qIdx !== -1) this.queue.splice(qIdx, 1);
+      const { priority: _p, ...ev } = entry.item;
+      if (ev.user) usedUsers.add(ev.user);
+      return ev;
+    };
+
+    // 1st slot: prefer a fresh user (not recently answered), mixing priority & randomness
+    let pool = commentEntries.filter((e) => !excludeUsers.has(e.item.user));
+    if (pool.length === 0) pool = commentEntries;
+
+    if (pool.length > 0 && picked.length < count) {
+      const highPri = pool.filter((e) => e.item.priority === 1);
+      const first =
+        highPri.length > 0 && Math.random() < 0.65
+          ? highPri[Math.floor(Math.random() * highPri.length)]
+          : pool[Math.floor(Math.random() * pool.length)];
+      picked.push(takeEntry(first));
+    }
+
+    // 2nd+ slot: pick a random comment from a different user so casual viewers get read too
+    while (picked.length < count) {
+      const remaining = this.queue
+        .map((item, idx) => ({ item, idx }))
+        .filter(
+          ({ item }) =>
+            item.type === "comment" &&
+            Boolean(item.text) &&
+            !usedUsers.has(item.user)
+        );
+      const freshRemaining = remaining.filter((e) => !excludeUsers.has(e.item.user));
+      const candidates = freshRemaining.length > 0 ? freshRemaining : remaining;
+      if (candidates.length === 0) break;
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      picked.push(takeEntry(chosen));
+    }
+
+    return picked;
+  }
+
   getQueueSize(): number {
     return this.queue.length;
   }
