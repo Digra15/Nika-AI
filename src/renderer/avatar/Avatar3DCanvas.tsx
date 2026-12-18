@@ -206,8 +206,16 @@ function VRMModel({
             metalness: 0.02,
             clippingPlanes: bustClipPlanes
           });
+          const nikaJacketMat = new THREE.MeshStandardMaterial({
+            color: 0x1a1528,
+            roughness: 0.72,
+            metalness: 0.18,
+            emissive: 0x2e1065,
+            emissiveIntensity: 0.25,
+            clippingPlanes: bustClipPlanes
+          });
           const hiddenSubMat = new THREE.MeshBasicMaterial({ visible: false });
-          wireMaterialsRef.current.push(flatSkinMat, hiddenSubMat);
+          wireMaterialsRef.current.push(flatSkinMat, nikaJacketMat, hiddenSubMat);
 
           const wireOverlayMat = new THREE.MeshBasicMaterial({
             color: 0xf472b6,
@@ -234,8 +242,11 @@ function VRMModel({
               const mats: THREE.Material[] = isArr ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
               const mapped = mats.map((m) => {
                 if (!m) return m;
-                if (/_CLOTH|cloth|top|bottom|skirt|pant|dress|shoe|sock|ribbon|tie/i.test(m.name)) {
+                if (/bottom|skirt|pant|shoe|sock/i.test(m.name)) {
                   return hiddenSubMat;
+                }
+                if (/_CLOTH|cloth|top|dress|shirt|jacket|hoodie|ribbon|tie/i.test(m.name)) {
+                  return nikaJacketMat;
                 }
                 if (/_SKIN|skin/i.test(m.name)) {
                   return flatSkinMat;
