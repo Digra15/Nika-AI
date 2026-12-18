@@ -136,6 +136,10 @@ export class TikTokLiveConnectorService {
     }
 
     await this.disconnect();
+    this.host.clearSession();
+    this.pendingGiftSummary.clear();
+    this.recentUsers = [];
+    this.recentSnippets = [];
 
     this.username = clean;
     this.lastError = null;

@@ -23,6 +23,7 @@ import { registerAgentTools } from "../backend/ai/tool-calling/registerAgentTool
 import { AgentBrowserService } from "../backend/browser/AgentBrowserService.js";
 import { ConfigManager } from "../backend/core/config/ConfigManager.js";
 import { TikTokLiveConnectorService } from "../backend/live/TikTokLiveConnectorService.js";
+import { ZytheraLiveHostService } from "../backend/live/ZytheraLiveHostService.js";
 import { SaweriaService } from "../backend/live/SaweriaService.js";
 import { OverlayServer } from "../backend/live/OverlayServer.js";
 import { VirtualCamService } from "../backend/live/VirtualCamService.js";
@@ -866,6 +867,8 @@ function registerIpcHandlers(): void {
   );
 
   ipcMain.handle("nika:live-demo", async () => {
+    // Use an isolated host instance so demo users (bot_spam, ani_dev, budi_code) never leak into live sessions
+    const demoHost = new ZytheraLiveHostService();
     const now = Date.now();
     const demoEvents = [
       { type: "comment" as const, user: "bot_spam", text: "slot gacor maxwin hari ini!", timestamp: now },
@@ -888,7 +891,7 @@ function registerIpcHandlers(): void {
 
     const accepted: Array<{ user: string; type: string; accepted: boolean; detail: string }> = [];
     for (const ev of demoEvents) {
-      const ok = tiktokLive.host.enqueueEvent(ev);
+      const ok = demoHost.enqueueEvent(ev);
       accepted.push({
         user: ev.user,
         type: ev.type,
@@ -898,13 +901,13 @@ function registerIpcHandlers(): void {
     }
 
     const ordered = [];
-    let next = tiktokLive.host.nextEvent();
+    let next = demoHost.nextEvent();
     while (next) {
       ordered.push(next);
-      next = tiktokLive.host.nextEvent();
+      next = demoHost.nextEvent();
     }
 
-    const idleTurn = await tiktokLive.host.buildIdleHostTurn(now + 100);
+    const idleTurn = await demoHost.buildIdleHostTurn(now + 100);
     return {
       accepted,
       ordered,

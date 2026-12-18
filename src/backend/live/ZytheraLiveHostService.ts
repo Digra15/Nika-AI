@@ -36,10 +36,10 @@ const ZYTHERA_TOPICS = [
 ];
 
 const QA_PROMPTS = [
-  "Kalian lagi belajar bahasa pemrograman apa nih, atau masih bingung mulai dari mana? Coba tulis di komentar!",
-  "Menurut kalian, AI agent bakal ngegantiin kerjaan coding rutin atau malah bikin satu dev bisa kerja sepuluh kali lebih cepat? Tulis pendapat kalian di komentar!",
-  "Kalau ada satu tugas harian di laptop yang paling pengen kamu otomasi pakai AI, apa itu? Drop di komentar, nanti aku bedah caranya!",
-  "Tim Python, TypeScript, atau masih ngulik no-code kayak n8n nih? Absen dulu dong di kolom komentar!"
+  "Kalian lagi santai ngapain nih, udah ngopi atau belum?",
+  "Hari ini lagi dengerin lagu apa atau main game apa?",
+  "Tim rebahan atau tim masih produktif nih?",
+  "Ada yang mau request obrolan atau nanya apa aja? Bebas ya."
 ];
 
 const FALLBACK_REPOS: TrendingRepo[] = [
@@ -88,6 +88,12 @@ export class ZytheraLiveHostService {
 
   private readonly viewerGreetCooldownMs = 5 * 60 * 1000;
   private readonly repoCacheTtlMs = 30 * 60 * 1000;
+
+  clearSession(): void {
+    this.queue.length = 0;
+    this.viewerLastSeen.clear();
+    this.viewerGreetedAt.clear();
+  }
 
   registerViewer(username: string, now = Date.now()): void {
     const clean = username.trim();
@@ -279,12 +285,7 @@ export class ZytheraLiveHostService {
       return {
         kind: "repo_teardown",
         repo,
-        prompt: [
-          `Sebagai Nika, host live santai dari tim Zythera (zythera.ai.id), jangan pernah menyebut "chat sepi" secara kaku. Ajak penonton ngobrol dulu secara natural, misalnya: tanya mereka lagi pada ngulik apa, lalu transisi santai "sambil nunggu kalian komen, kita bahas apa ya, oke aku coba bedah satu repo yang lagi trending nih".`,
-          `Repo: ${repo.fullName} (${repo.language}${repo.stars > 0 ? `, ${repo.stars} stars` : ""}).`,
-          `Deskripsi: ${repo.description}`,
-          `Ceritakan dengan gaya ngobrol 2-3 kalimat pendek bertanda baca rapi (titik, koma, tanda tanya): masalah apa yang diselesaikan, kapan layak dipakai, lalu ajak penonton komentar pendapat mereka.`
-        ].join("\n")
+        prompt: `Sebagai Nika dari Zythera, ngobrol santai 1 kalimat pendek tentang repo ${repo.fullName} (${repo.description}) dengan gaya kasual seperti teman nongkrong, tanpa nada template.`
       };
     }
 
@@ -295,7 +296,7 @@ export class ZytheraLiveHostService {
         return {
           kind: "greet_viewers",
           viewers,
-          prompt: `Sapa penonton yang baru hadir dengan santai dan akrab seperti host manusia: ${names}. Tanyakan mereka lagi ngulik coding/AI apa hari ini dan ajak ramaikan kolom komentar dalam 1-2 kalimat.`
+          prompt: `Sapa santai ${names} dalam 1 kalimat pendek yang akrab dan natural, tanpa kaku atau memaksa komentar.`
         };
       }
     }
@@ -305,7 +306,7 @@ export class ZytheraLiveHostService {
       this.qaCursor += 1;
       return {
         kind: "qa_prompt",
-        prompt: `Jangan sebut "chat sepi". Sambil nunggu komentar baru, ngobrol santai ke penonton seperti host manusia lalu lempar pertanyaan ini secara natural dengan intonasi ramah: "${q}" (1-2 kalimat pendek bertanda baca jelas).`
+        prompt: `Celetuk santai 1 kalimat pendek ke penonton dengan pertanyaan ringan ini: "${q}"`
       };
     }
 
@@ -313,7 +314,7 @@ export class ZytheraLiveHostService {
     this.topicCursor += 1;
     return {
       kind: "zythera_topic",
-      prompt: `Jangan sebut "chat sepi". Sambil nunggu kalian komen, ajak penonton ngobrol dulu lalu ceritakan satu hal simpel dan jujur ala senior dev tentang "${topic}" dari zythera.ai.id (2 kalimat pendek bertanda baca rapi, tanpa gaya iklan), lalu tanya pendapat mereka.`
+      prompt: `Ceritakan santai 1 kalimat pendek soal "${topic}" dari zythera.ai.id dengan gaya ngobrol kasual, tanpa gaya promosi.`
     };
   }
 }
