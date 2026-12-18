@@ -208,10 +208,12 @@ function VRMModel({
           });
           const nikaJacketMat = new THREE.MeshStandardMaterial({
             color: 0x1a1528,
-            roughness: 0.72,
-            metalness: 0.18,
+            roughness: 0.5,
+            metalness: 0.25,
             emissive: 0x2e1065,
-            emissiveIntensity: 0.25,
+            emissiveIntensity: 0.3,
+            transparent: true,
+            opacity: 0.42,
             clippingPlanes: bustClipPlanes
           });
           const nikaHairMat = new THREE.MeshStandardMaterial({
@@ -351,13 +353,26 @@ function VRMModel({
               const headsetGroup = new THREE.Group();
               const hsDarkMat = new THREE.MeshStandardMaterial({
                 color: 0x141022,
-                roughness: 0.35,
-                metalness: 0.65
+                roughness: 0.4,
+                metalness: 0.5,
+                emissive: 0x2e1065,
+                emissiveIntensity: 0.25,
+                transparent: true,
+                opacity: 0.42
               });
               const hsCushionMat = new THREE.MeshStandardMaterial({
                 color: 0x1e1930,
-                roughness: 0.85,
-                metalness: 0.08
+                roughness: 0.75,
+                metalness: 0.1,
+                transparent: true,
+                opacity: 0.42
+              });
+              const hsWireMat = new THREE.MeshBasicMaterial({
+                color: 0xf472b6,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.46,
+                toneMapped: false
               });
               const hsNeonMat = new THREE.MeshBasicMaterial({
                 color: 0xd946ef,
@@ -367,24 +382,44 @@ function VRMModel({
                 color: 0xa855f7,
                 toneMapped: false
               });
-              wireMaterialsRef.current.push(hsDarkMat, hsCushionMat, hsNeonMat, hsCoreMat);
+              const nClipMat = new THREE.MeshStandardMaterial({
+                color: 0x9333ea,
+                emissive: 0x7e22ce,
+                emissiveIntensity: 0.65,
+                roughness: 0.25,
+                metalness: 0.5
+              });
+              wireMaterialsRef.current.push(hsDarkMat, hsCushionMat, hsWireMat, hsNeonMat, hsCoreMat, nClipMat);
+
+              const addWithWire = (geom: THREE.BufferGeometry, mat: THREE.Material, pos: [number, number, number], rot?: [number, number, number]) => {
+                const m = new THREE.Mesh(geom, mat);
+                m.position.set(...pos);
+                if (rot) m.rotation.set(...rot);
+                headsetGroup.add(m);
+
+                const w = new THREE.Mesh(geom, hsWireMat);
+                w.position.set(...pos);
+                if (rot) w.rotation.set(...rot);
+                headsetGroup.add(w);
+              };
 
               // Curved headband over the head
-              const headband = new THREE.Mesh(new THREE.TorusGeometry(0.114, 0.011, 12, 36, Math.PI), hsDarkMat);
-              headband.position.set(0, 0.072, 0);
-              headsetGroup.add(headband);
+              addWithWire(new THREE.TorusGeometry(0.114, 0.011, 12, 36, Math.PI), hsDarkMat, [0, 0.072, 0]);
 
-              // Left & right earcups with glowing neon rings
+              // Left & right earcups with glowing neon rings & wireframe
               for (const side of [-1, 1]) {
-                const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.034, 0.022, 24), hsDarkMat);
-                cup.rotation.z = Math.PI / 2;
-                cup.position.set(side * 0.114, 0.066, 0);
-                headsetGroup.add(cup);
-
-                const cushion = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.01, 12, 24), hsCushionMat);
-                cushion.rotation.y = Math.PI / 2;
-                cushion.position.set(side * 0.102, 0.066, 0);
-                headsetGroup.add(cushion);
+                addWithWire(
+                  new THREE.CylinderGeometry(0.036, 0.034, 0.022, 24),
+                  hsDarkMat,
+                  [side * 0.114, 0.066, 0],
+                  [0, 0, Math.PI / 2]
+                );
+                addWithWire(
+                  new THREE.TorusGeometry(0.03, 0.01, 12, 24),
+                  hsCushionMat,
+                  [side * 0.102, 0.066, 0],
+                  [0, Math.PI / 2, 0]
+                );
 
                 const neonRing = new THREE.Mesh(new THREE.TorusGeometry(0.027, 0.0032, 10, 28), hsNeonMat);
                 neonRing.rotation.y = Math.PI / 2;
@@ -399,15 +434,29 @@ function VRMModel({
 
               // Gaming mic boom on left earcup pointing toward mouth
               const forwardSign = loadedVrm.meta?.metaVersion === "1" ? 1 : -1;
-              const micArm = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.002, 0.075, 10), hsDarkMat);
-              micArm.position.set(-0.108, 0.046, 0.034 * forwardSign);
-              micArm.rotation.x = 1.15 * forwardSign;
-              micArm.rotation.z = -0.35;
-              headsetGroup.add(micArm);
+              addWithWire(
+                new THREE.CylinderGeometry(0.0025, 0.002, 0.075, 10),
+                hsDarkMat,
+                [-0.108, 0.046, 0.034 * forwardSign],
+                [1.15 * forwardSign, 0, -0.35]
+              );
 
               const micTip = new THREE.Mesh(new THREE.SphereGeometry(0.005, 10, 10), hsNeonMat);
               micTip.position.set(-0.092, 0.028, 0.068 * forwardSign);
               headsetGroup.add(micTip);
+
+              // Signature purple "N" hair clip on bangs (viewer's right)
+              const nClipGroup = new THREE.Group();
+              const barL = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.023, 0.0045), nClipMat);
+              barL.position.set(-0.0075, 0, 0);
+              const barR = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.023, 0.0045), nClipMat);
+              barR.position.set(0.0075, 0, 0);
+              const barDiag = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.026, 0.0045), nClipMat);
+              barDiag.rotation.z = 0.59;
+              nClipGroup.add(barL, barR, barDiag);
+              nClipGroup.position.set(-0.052, 0.142, 0.088 * forwardSign);
+              nClipGroup.rotation.set(-0.26 * forwardSign, -0.32 * forwardSign, -0.2);
+              headsetGroup.add(nClipGroup);
 
               headBone.add(headsetGroup);
             }
