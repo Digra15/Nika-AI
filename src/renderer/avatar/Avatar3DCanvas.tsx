@@ -445,18 +445,18 @@ function VRMModel({
               micTip.position.set(-0.092, 0.028, 0.068 * forwardSign);
               headsetGroup.add(micTip);
 
-              // Signature purple "N" hair clip on outer bangs surface (viewer's right)
+              // Signature purple "N" hair clip flush on outer bangs surface (viewer's right)
               const nClipGroup = new THREE.Group();
               const barL = new THREE.Mesh(new THREE.BoxGeometry(0.0055, 0.025, 0.005), nClipMat);
               barL.position.set(-0.008, 0, 0);
               const barR = new THREE.Mesh(new THREE.BoxGeometry(0.0055, 0.025, 0.005), nClipMat);
               barR.position.set(0.008, 0, 0);
               const barDiag = new THREE.Mesh(new THREE.BoxGeometry(0.0055, 0.028, 0.005), nClipMat);
-              barDiag.rotation.z = 0.59;
+              barDiag.rotation.z = 0.59 * forwardSign;
               nClipGroup.add(barL, barR, barDiag);
-              nClipGroup.scale.setScalar(1.25);
-              nClipGroup.position.set(-0.056, 0.132, 0.118 * forwardSign);
-              nClipGroup.rotation.set(-0.22 * forwardSign, -0.35 * forwardSign, -0.18);
+              nClipGroup.scale.setScalar(1.15);
+              nClipGroup.position.set(-0.052, 0.135, 0.102 * forwardSign);
+              nClipGroup.rotation.set(-0.24 * forwardSign, -0.35 * forwardSign, -0.18);
               headsetGroup.add(nClipGroup);
 
               headBone.add(headsetGroup);
