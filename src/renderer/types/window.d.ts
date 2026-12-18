@@ -112,6 +112,7 @@ export interface NikaAPI {
     text: string;
     requestId: string;
     isVoiceInput?: boolean;
+    isLiveTurn?: boolean;
     confidence?: number;
     voiceEmotion?: string;
     speakerLabel?: string;

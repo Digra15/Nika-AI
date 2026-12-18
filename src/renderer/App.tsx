@@ -243,6 +243,7 @@ export default function App() {
       text: string,
       opts?: {
         isVoiceInput?: boolean;
+        isLiveTurn?: boolean;
         confidence?: number;
         voiceEmotion?: string;
         speakerLabel?: string;
@@ -269,6 +270,7 @@ export default function App() {
           text: clean,
           requestId,
           isVoiceInput: opts?.isVoiceInput,
+          isLiveTurn: opts?.isLiveTurn,
           confidence: opts?.confidence,
           voiceEmotion: opts?.voiceEmotion,
           speakerLabel: opts?.speakerLabel
@@ -325,7 +327,7 @@ export default function App() {
           setEmotion("angry");
         }
         isGeneratingRef.current = true;
-        await sendPromptToNika(sawerTurn.prompt);
+        await sendPromptToNika(sawerTurn.prompt, { isLiveTurn: true });
         return;
       }
 
@@ -365,7 +367,7 @@ export default function App() {
           });
         }
         isGeneratingRef.current = true;
-        await sendPromptToNika(turn.prompt);
+        await sendPromptToNika(turn.prompt, { isLiveTurn: true });
       }
     } finally {
       liveTurnPendingRef.current = false;
@@ -419,7 +421,7 @@ export default function App() {
         return;
       }
       isGeneratingRef.current = true;
-      void sendPromptToNika(turn.prompt);
+      void sendPromptToNika(turn.prompt, { isLiveTurn: true });
     });
     const offLiveEv = window.nikaAPI?.onTikTokLiveEvent?.((ev) => {
       if (ev.type === "gift") {

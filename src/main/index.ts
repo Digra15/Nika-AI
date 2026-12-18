@@ -543,52 +543,64 @@ function registerIpcHandlers(): void {
         text: string;
         requestId: string;
         isVoiceInput?: boolean;
+        isLiveTurn?: boolean;
         confidence?: number;
         voiceEmotion?: string;
         speakerLabel?: string;
       }
     ) => {
       const settings = configManager.getSettings();
+      const isLiveTurn = Boolean(
+        payload.isLiveTurn ||
+          payload.text.startsWith("[TikTok Live") ||
+          payload.text.startsWith("[Saweria")
+      );
       let effectiveModel = settings.ai.model;
-      if (payload.isVoiceInput && effectiveModel === "auto") {
+      if ((payload.isVoiceInput || isLiveTurn) && effectiveModel === "auto") {
         effectiveModel = await aiClient.resolveEffectiveModel(settings.ai).catch(() => "auto");
       }
-      const correction = await transcriptCorrector.correct({
-        text: payload.text,
-        confidence: payload.confidence,
-        isVoiceInput: payload.isVoiceInput,
-        config: { ...settings.ai, model: effectiveModel },
-        recentHistory: memoryManager.getRecentHistory(),
-        memories: memoryManager.getSnapshot().memories
-      });
-      const finalUserText = correction.correctedText;
-      if (correction.wasModified) {
+
+      let finalUserText = payload.text;
+      if (!isLiveTurn) {
+        const correction = await transcriptCorrector.correct({
+          text: payload.text,
+          confidence: payload.confidence,
+          isVoiceInput: payload.isVoiceInput,
+          config: { ...settings.ai, model: effectiveModel },
+          recentHistory: memoryManager.getRecentHistory(),
+          memories: memoryManager.getSnapshot().memories
+        });
+        finalUserText = correction.correctedText;
+        if (correction.wasModified) {
+          mainWindow?.webContents.send("nika:chat-stream", {
+            requestId: payload.requestId,
+            type: "transcript_corrected",
+            rawText: correction.rawText,
+            correctedText: finalUserText
+          });
+        }
+
+        memoryManager.extractAndStoreFromUserMessage(finalUserText);
+        const mindAfterUser = memoryManager.updateMindFromUserMessage(
+          finalUserText,
+          payload.voiceEmotion
+        );
         mainWindow?.webContents.send("nika:chat-stream", {
           requestId: payload.requestId,
-          type: "transcript_corrected",
-          rawText: correction.rawText,
-          correctedText: finalUserText
+          type: "mind",
+          mind: mindAfterUser
         });
       }
 
-      memoryManager.extractAndStoreFromUserMessage(finalUserText);
-      const mindAfterUser = memoryManager.updateMindFromUserMessage(
-        finalUserText,
-        payload.voiceEmotion
-      );
-      mainWindow?.webContents.send("nika:chat-stream", {
-        requestId: payload.requestId,
-        type: "mind",
-        mind: mindAfterUser
-      });
-
       const memSnap = memoryManager.getSnapshot();
-      const contextAnalysis = nikaBrain.analyzeContext({
-        userText: finalUserText,
-        recentHistory: memoryManager.getRecentHistory(),
-        memories: memSnap.memories,
-        mind: mindAfterUser
-      });
+      const contextAnalysis = isLiveTurn
+        ? undefined
+        : nikaBrain.analyzeContext({
+            userText: finalUserText,
+            recentHistory: memoryManager.getRecentHistory(),
+            memories: memSnap.memories,
+            mind: memSnap.mind
+          });
 
       let systemPromptOverride = memoryManager.buildSystemPrompt({
         baseSystemPrompt: settings.ai.systemPrompt,
@@ -599,7 +611,10 @@ function registerIpcHandlers(): void {
         speakerLabel: payload.speakerLabel
       });
 
-      if (liveVisionState.camera || liveVisionState.screen) {
+      if (isLiveTurn) {
+        systemPromptOverride +=
+          "\n\n[LIVE GUARDRAILS]\nKamu sedang siaran langsung. Jawab santai, singkat (maksimal 1-2 kalimat pendek), jangan mengarang nama penonton yang tidak ada di prompt, jangan menyebut link/URL/medsos luar, dan jangan memanggil tool apa pun.";
+      } else if (liveVisionState.camera || liveVisionState.screen) {
         systemPromptOverride += `\n\n[LIVE VISION STATUS]\nLive Camera: ${liveVisionState.camera ? "ON (panggil camera_see jika ditanya atau ingin melihat pengguna/sekitar)" : "OFF"} | Live Screen: ${liveVisionState.screen ? "ON (panggil screen_understand untuk melihat layar desktop saat ini)" : "OFF"}`;
       }
 
@@ -608,7 +623,8 @@ function registerIpcHandlers(): void {
           userText: finalUserText,
           config: settings.ai,
           systemPromptOverride,
-          toolRegistry,
+          isLiveTurn,
+          toolRegistry: isLiveTurn ? undefined : toolRegistry,
           onToken: (delta) => {
             mainWindow?.webContents.send("nika:chat-stream", {
               requestId: payload.requestId,
@@ -639,22 +655,24 @@ function registerIpcHandlers(): void {
           }
         });
 
-        memoryManager.appendHistory({
-          id: `user-${Date.now()}`,
-          role: "user",
-          content: finalUserText,
-          timestamp: Date.now()
-        });
-        memoryManager.appendHistory(assistantMsg);
-        const mindAfterReply = memoryManager.updateMindFromAssistantEmotion(
-          assistantMsg.emotion ?? "neutral"
-        );
+        if (!isLiveTurn) {
+          memoryManager.appendHistory({
+            id: `user-${Date.now()}`,
+            role: "user",
+            content: finalUserText,
+            timestamp: Date.now()
+          });
+          memoryManager.appendHistory(assistantMsg);
+          const mindAfterReply = memoryManager.updateMindFromAssistantEmotion(
+            assistantMsg.emotion ?? "neutral"
+          );
 
-        mainWindow?.webContents.send("nika:chat-stream", {
-          requestId: payload.requestId,
-          type: "mind",
-          mind: mindAfterReply
-        });
+          mainWindow?.webContents.send("nika:chat-stream", {
+            requestId: payload.requestId,
+            type: "mind",
+            mind: mindAfterReply
+          });
+        }
 
         mainWindow?.webContents.send("nika:chat-stream", {
           requestId: payload.requestId,
@@ -822,9 +840,10 @@ function registerIpcHandlers(): void {
     return next;
   });
 
-  ipcMain.handle("nika:live-connect", async (_event, username: string) =>
-    tiktokLive.connect(username)
-  );
+  ipcMain.handle("nika:live-connect", async (_event, username: string) => {
+    aiClient.clearLiveHistory();
+    return tiktokLive.connect(username);
+  });
 
   ipcMain.handle("nika:live-disconnect", async () => {
     await tiktokLive.disconnect();
