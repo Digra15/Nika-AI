@@ -26,11 +26,13 @@ import type {
   LiveChatFeedItem,
   LiveSpotlightCard,
   EmotionType,
+  GiftMiniGameState,
   ListeningMode,
   NikaMindState,
   VoiceSidecarStatus
 } from "../shared/types/index";
 import { AudioPipeline } from "./audio/AudioPipeline";
+import { resolveGiftMiniGame } from "./live/giftMiniGame";
 import {
   resolveGiftPoseAndEmotion,
   type AvatarGestureType
@@ -61,6 +63,7 @@ export default function App() {
   const [subtitleDurationMs, setSubtitleDurationMs] = useState(0);
   const [liveSpotlight, setLiveSpotlight] = useState<LiveSpotlightCard | null>(null);
   const [liveChatFeed, setLiveChatFeed] = useState<LiveChatFeedItem[]>([]);
+  const [giftMiniGame, setGiftMiniGame] = useState<GiftMiniGameState | null>(null);
   const [partialTranscript, setPartialTranscript] = useState("");
   const [inputText, setInputText] = useState("");
 
@@ -468,6 +471,23 @@ export default function App() {
             timestamp: ev.timestamp
           }
         ]);
+        setGiftMiniGame((prev) => {
+          if (!prev || prev.expiresAt <= Date.now()) return null;
+          if (prev.kind === "tebak_angka" && !prev.winner && prev.secretNumber) {
+            const match = ev.text!.match(/\b(10|[1-9])\b/);
+            if (match && Number(match[1]) === prev.secretNumber) {
+              return { ...prev, winner: ev.user, expiresAt: Date.now() + 6000 };
+            }
+          } else if (prev.kind === "boss_raid" && !prev.winner) {
+            const nextHp = Math.max(0, (prev.bossHp ?? 100) - 15);
+            return nextHp <= 0
+              ? { ...prev, bossHp: 0, winner: ev.user, expiresAt: Date.now() + 6000 }
+              : { ...prev, bossHp: nextHp };
+          } else if (prev.kind === "dance_fever") {
+            return { ...prev, score: (prev.score ?? 0) + 1 };
+          }
+          return prev;
+        });
       } else if (ev.type === "gift") {
         const reaction = resolveGiftPoseAndEmotion(ev.giftName, ev.giftCount ?? 1);
         setEmotion(reaction.emotion);
@@ -479,6 +499,25 @@ export default function App() {
           giftName: ev.giftName,
           giftCount: ev.giftCount,
           seq: Date.now()
+        });
+        setGiftMiniGame((prev) => {
+          if (prev && prev.expiresAt > Date.now() && prev.kind === "boss_raid" && !prev.winner) {
+            const dmg = 50 * Math.max(1, ev.giftCount ?? 1);
+            const nextHp = Math.max(0, (prev.bossHp ?? 100) - dmg);
+            return nextHp <= 0
+              ? { ...prev, bossHp: 0, winner: ev.user, expiresAt: Date.now() + 6000 }
+              : { ...prev, bossHp: nextHp };
+          }
+          const mg = resolveGiftMiniGame({
+            user: ev.user,
+            giftName: ev.giftName,
+            giftCount: ev.giftCount,
+            diamondCount: ev.diamondCount
+          });
+          if (mg.kind === "dance_fever") {
+            setGestureSignal({ type: "dance", seq: Date.now() });
+          }
+          return mg;
         });
         setLiveChatFeed((prev) => [
           ...prev.slice(-5),
@@ -798,6 +837,13 @@ export default function App() {
   }, [liveSpotlight]);
 
   useEffect(() => {
+    if (!giftMiniGame) return;
+    const wait = Math.max(200, giftMiniGame.expiresAt - Date.now());
+    const timer = window.setTimeout(() => setGiftMiniGame(null), wait);
+    return () => window.clearTimeout(timer);
+  }, [giftMiniGame]);
+
+  useEffect(() => {
     window.nikaAPI?.publishOverlayState?.({
       avatarState,
       emotion,
@@ -817,6 +863,7 @@ export default function App() {
       subtitleDurationMs,
       liveSpotlight,
       liveChatFeed,
+      giftMiniGame,
       mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
       mouthMetrics: isSpeaking
         ? audioPipelineRef.current?.getMouthMetrics()
@@ -837,6 +884,7 @@ export default function App() {
     subtitleDurationMs,
     liveSpotlight,
     liveChatFeed,
+    giftMiniGame,
     isSpeaking
   ]);
 

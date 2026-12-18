@@ -238,3 +238,20 @@ export interface LiveChatFeedItem {
   text: string;
   timestamp: number;
 }
+
+export type GiftMiniGameKind = "tebak_angka" | "boss_raid" | "truth_roast" | "dance_fever";
+
+export interface GiftMiniGameState {
+  id: string;
+  kind: GiftMiniGameKind;
+  title: string;
+  triggeredBy: string;
+  giftName: string;
+  instruction: string;
+  secretNumber?: number;
+  bossHp?: number;
+  bossMaxHp?: number;
+  winner?: string | null;
+  score?: number;
+  expiresAt: number;
+}

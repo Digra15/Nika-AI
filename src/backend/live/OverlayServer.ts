@@ -18,6 +18,7 @@ export interface OverlayStateSnapshot {
   liveStatus: { connected: boolean; username: string | null; viewerCount: number };
   saweriaToast: { donator: string; formattedAmount: string; message: string } | null;
   saweriaLeaderboard: Array<{ donator: string; formattedTotal: string; count: number }>;
+  giftMiniGame?: unknown;
 }
 
 const MIME_TYPES: Record<string, string> = {
