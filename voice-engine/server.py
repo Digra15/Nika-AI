@@ -152,16 +152,19 @@ async def _load_models():
             except Exception as exc:
                 print(f"[voice-sidecar] Failed to load Pocket TTS: {exc}", flush=True)
 
+    # Defer Whisper fallback loading concurrently in background
+    if stt_engine is sherpa_stt and os.getenv("NIKA_LOAD_WHISPER_FALLBACK", "1") != "0":
+        async def _warm_whisper_fallback():
+            try:
+                await asyncio.to_thread(whisper_fallback.load)
+                print("[voice-sidecar] Whisper fallback ready", flush=True)
+            except Exception as exc:
+                print(f"[voice-sidecar] Failed to load Whisper fallback: {exc}", flush=True)
+
+        asyncio.create_task(_warm_whisper_fallback())
+
     # Load Silero VAD, primary Sherpa STT, and fast Pocket TTS fallback in parallel
     await asyncio.gather(load_vad(), load_primary_stt(), load_tts())
-
-    # Defer Whisper fallback loading in background (critical fallback when Sherpa returns empty text)
-    if stt_engine is sherpa_stt and os.getenv("NIKA_LOAD_WHISPER_FALLBACK", "1") != "0":
-        try:
-            await asyncio.to_thread(whisper_fallback.load)
-            print("[voice-sidecar] Whisper fallback ready", flush=True)
-        except Exception as exc:
-            print(f"[voice-sidecar] Failed to load Whisper fallback: {exc}", flush=True)
 
 
 @asynccontextmanager
