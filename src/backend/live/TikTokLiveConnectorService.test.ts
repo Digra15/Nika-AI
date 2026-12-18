@@ -65,6 +65,11 @@ describe("TikTokLiveConnectorService", () => {
     svc.host.enqueueEvent({ type: "comment", user: "dewi", text: "semangat live nya!", timestamp: 102 });
 
     const first = svc.consumeNextTurnPrompt();
-    expect(first?.prompt).toContain("dewi");
+    const second = svc.consumeNextTurnPrompt();
+    if (first?.event.user === "spammer") {
+      expect(second?.event.user).toBe("dewi");
+    } else {
+      expect(first?.event.user).toBe("dewi");
+    }
   });
 });

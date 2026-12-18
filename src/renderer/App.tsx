@@ -101,6 +101,7 @@ export default function App() {
     message: string;
   } | null>(null);
   const saweriaQueueRef = useRef(0);
+  const [virtualCamActive, setVirtualCamActive] = useState(false);
   const [petChatOpen, setPetChatOpen] = useState(false);
   const [pttActive, setPttActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
@@ -400,6 +401,12 @@ export default function App() {
       saweriaQueueRef.current = st.queueSize ?? 0;
       setSaweriaLeaderboard(st.leaderboard ?? []);
     });
+    void window.nikaAPI?.getVirtualCamStatus?.().then((st) => {
+      if (st) setVirtualCamActive(Boolean(st.running));
+    });
+    const offVcamStatus = window.nikaAPI?.onVirtualCamStatus?.((st) => {
+      setVirtualCamActive(Boolean(st.running));
+    });
     const offSawerDonation = window.nikaAPI?.onSaweriaDonation?.((donation) => {
       saweriaQueueRef.current += 1;
       setSaweriaToast({
@@ -428,6 +435,7 @@ export default function App() {
       offLiveEv?.();
       offSawerStatus?.();
       offSawerDonation?.();
+      offVcamStatus?.();
     };
   }, [sendPromptToNika, scheduleLiveTurn]);
 
@@ -1216,6 +1224,7 @@ export default function App() {
               activeTool={activeTool}
               cameraActive={cameraActive}
               petMode={petMode}
+              virtualCamActive={virtualCamActive}
               audioPipeline={audioPipelineRef.current}
             />
           )}

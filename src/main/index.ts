@@ -25,6 +25,7 @@ import { ConfigManager } from "../backend/core/config/ConfigManager.js";
 import { TikTokLiveConnectorService } from "../backend/live/TikTokLiveConnectorService.js";
 import { SaweriaService } from "../backend/live/SaweriaService.js";
 import { OverlayServer } from "../backend/live/OverlayServer.js";
+import { VirtualCamService } from "../backend/live/VirtualCamService.js";
 import { Logger } from "../backend/core/logging/Logger.js";
 import { MemoryManager } from "../backend/memory/MemoryManager.js";
 import { VoiceSidecarManager } from "../backend/voice/SidecarManager.js";
@@ -84,6 +85,12 @@ const overlayServer = new OverlayServer({
   distDir: path.join(__dirname, "../../dist"),
   devUrl:
     process.env.VITE_DEV_SERVER_URL || (!app.isPackaged ? "http://localhost:5173" : null)
+});
+
+const virtualCam = new VirtualCamService({
+  onStatusChange: (status) => {
+    mainWindow?.webContents.send("nika:vcam-status", status);
+  }
 });
 
 let latestCameraFrame: { base64: string; updatedAt: number } | null = null;
@@ -843,6 +850,21 @@ function registerIpcHandlers(): void {
     overlayServer.publishState(state);
   });
 
+  ipcMain.handle("nika:vcam-start", () => virtualCam.start());
+  ipcMain.handle("nika:vcam-stop", () => virtualCam.stop());
+  ipcMain.handle("nika:vcam-status", () => virtualCam.getStatus());
+  ipcMain.on(
+    "nika:vcam-frame",
+    (_event, payload: { width: number; height: number; rgba: ArrayBuffer | Uint8Array }) => {
+      if (!payload?.rgba) return;
+      const bytes =
+        payload.rgba instanceof Uint8Array
+          ? payload.rgba
+          : new Uint8Array(payload.rgba);
+      virtualCam.pushFrame(bytes, payload.width, payload.height);
+    }
+  );
+
   ipcMain.handle("nika:live-demo", async () => {
     const now = Date.now();
     const demoEvents = [
@@ -944,6 +966,7 @@ app.on("before-quit", () => {
   void tiktokLive.disconnect();
   saweria.disconnect();
   overlayServer.stop();
+  virtualCam.stop();
   void agentBrowser.close();
   voiceSidecar.stop();
   trayManager.destroy();

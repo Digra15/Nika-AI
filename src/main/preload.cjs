@@ -82,5 +82,15 @@ contextBridge.exposeInMainWorld("nikaAPI", {
     return () => ipcRenderer.removeListener("nika:saweria-donation", listener);
   },
   getOverlayUrl: () => ipcRenderer.invoke("nika:overlay-url"),
-  publishOverlayState: (state) => ipcRenderer.send("nika:overlay-publish", state)
+  publishOverlayState: (state) => ipcRenderer.send("nika:overlay-publish", state),
+  startVirtualCam: () => ipcRenderer.invoke("nika:vcam-start"),
+  stopVirtualCam: () => ipcRenderer.invoke("nika:vcam-stop"),
+  getVirtualCamStatus: () => ipcRenderer.invoke("nika:vcam-status"),
+  pushVirtualCamFrame: (width, height, rgba) =>
+    ipcRenderer.send("nika:vcam-frame", { width, height, rgba }),
+  onVirtualCamStatus: (callback) => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on("nika:vcam-status", listener);
+    return () => ipcRenderer.removeListener("nika:vcam-status", listener);
+  }
 });

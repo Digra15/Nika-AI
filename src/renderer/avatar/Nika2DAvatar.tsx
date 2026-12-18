@@ -37,6 +37,7 @@ interface Nika2DAvatarProps {
   activeTool?: string | null;
   cameraActive?: boolean;
   transparentBackground?: boolean;
+  virtualCamActive?: boolean;
   audioPipeline: AudioPipeline;
 }
 
@@ -361,6 +362,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   activeTool,
   cameraActive,
   transparentBackground = false,
+  virtualCamActive = false,
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -369,8 +371,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   const spriteCtrlRef = useRef(new SpriteController());
   const [activeLoopVideoUrl, setActiveLoopVideoUrl] = useState<string | null>(null);
   const [videoReady, setVideoReady] = useState(false);
-  const stateRef = useRef({ avatarState, emotion, mood, activeTool, cameraActive });
-  stateRef.current = { avatarState, emotion, mood, activeTool, cameraActive };
+  const stateRef = useRef({ avatarState, emotion, mood, activeTool, cameraActive, virtualCamActive });
+  stateRef.current = { avatarState, emotion, mood, activeTool, cameraActive, virtualCamActive };
 
   useEffect(() => {
     if (gestureSignal && gestureSignal.type !== "none") {
@@ -654,6 +656,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
+    let lastVcamAt = 0;
+    let vcamCanvas: HTMLCanvasElement | null = null;
 
     const anim = {
       t: 0,
@@ -1261,6 +1265,23 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       // 5. Camera-looking HUD indicator when webcam is active or camera_see runs
       if (camOn || curTool === "camera_see") {
         drawCameraLookOverlay(ctx, rig.w, rig.h, anim.t, curTool === "camera_see");
+      }
+
+      if (stateRef.current.virtualCamActive && now - lastVcamAt >= 41) {
+        lastVcamAt = now;
+        if (!vcamCanvas) {
+          vcamCanvas = document.createElement("canvas");
+          vcamCanvas.width = 540;
+          vcamCanvas.height = 720;
+        }
+        const vCtx = vcamCanvas.getContext("2d", { willReadFrequently: true });
+        if (vCtx) {
+          vCtx.fillStyle = "#0b0714";
+          vCtx.fillRect(0, 0, 540, 720);
+          vCtx.drawImage(canvas, 0, 0, 540, 720);
+          const img = vCtx.getImageData(0, 0, 540, 720);
+          window.nikaAPI?.pushVirtualCamFrame?.(540, 720, img.data.buffer);
+        }
       }
 
       rafId = requestAnimationFrame(renderFrame);

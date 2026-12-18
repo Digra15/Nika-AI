@@ -23,7 +23,8 @@ import type { AvatarGestureType } from "../avatar/AvatarController";
 import type {
   SaweriaStatusDTO,
   TikTokLiveDemoResult,
-  TikTokLiveStatusDTO
+  TikTokLiveStatusDTO,
+  VirtualCamStatusDTO
 } from "../types/window";
 
 type SettingsTab = "ai" | "persona" | "voice" | "memory" | "live" | "system";
@@ -90,6 +91,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [saweriaStatus, setSaweriaStatus] = useState<SaweriaStatusDTO | null>(null);
   const [saweriaBusy, setSaweriaBusy] = useState(false);
   const [saweriaError, setSaweriaError] = useState<string | null>(null);
+  const [vcamStatus, setVcamStatus] = useState<VirtualCamStatusDTO | null>(null);
+  const [vcamError, setVcamError] = useState<string | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -114,9 +117,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const offLive = window.nikaAPI?.onTikTokLiveStatus?.(setLiveStatus);
     void window.nikaAPI?.getSaweriaStatus?.().then(setSaweriaStatus).catch(() => {});
     const offSawer = window.nikaAPI?.onSaweriaStatus?.(setSaweriaStatus);
+    void window.nikaAPI?.getVirtualCamStatus?.().then(setVcamStatus).catch(() => {});
+    const offVcam = window.nikaAPI?.onVirtualCamStatus?.(setVcamStatus);
     return () => {
       offLive?.();
       offSawer?.();
+      offVcam?.();
       if (debounceTimerRef.current !== null) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -1187,6 +1193,81 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         Salin URL
                       </button>
                     </div>
+                  </div>
+
+                  <div
+                    style={{
+                      marginTop: 8,
+                      paddingTop: 10,
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      display: "grid",
+                      gap: 6
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <strong style={{ fontSize: 12.5, color: "#a7f3d0" }}>
+                        📷 Virtual Camera (UnityCapture)
+                      </strong>
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          color: vcamStatus?.receiverConnected
+                            ? "#86efac"
+                            : vcamStatus?.running
+                              ? "#fde68a"
+                              : "#94a3b8"
+                        }}
+                      >
+                        {vcamStatus?.receiverConnected
+                          ? `Streaming ke TikTok Studio (${vcamStatus.framesSent} frame)`
+                          : vcamStatus?.running
+                            ? "Aktif — pilih 'Unity Video Capture' di TikTok Studio"
+                            : "Nonaktif"}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                      Pastikan driver UnityCapture sudah terinstall di Windows, lalu nyalakan Virtual Cam di bawah dan pilih kamera <strong>Unity Video Capture</strong> di TikTok LIVE Studio.
+                    </div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      {vcamStatus?.running ? (
+                        <button
+                          className="nika-btn"
+                          type="button"
+                          onClick={() => {
+                            setVcamError(null);
+                            void window.nikaAPI
+                              .stopVirtualCam()
+                              .then(setVcamStatus)
+                              .catch((err) =>
+                                setVcamError(err instanceof Error ? err.message : String(err))
+                              );
+                          }}
+                        >
+                          Stop Virtual Cam
+                        </button>
+                      ) : (
+                        <button
+                          className="nika-btn"
+                          type="button"
+                          onClick={() => {
+                            setVcamError(null);
+                            void window.nikaAPI
+                              .startVirtualCam()
+                              .then(setVcamStatus)
+                              .catch((err) =>
+                                setVcamError(err instanceof Error ? err.message : String(err))
+                              );
+                          }}
+                        >
+                          Start Virtual Cam
+                        </button>
+                      )}
+                    </div>
+                    {(vcamError || vcamStatus?.lastError) && (
+                      <div style={{ fontSize: 12, color: "#fda4af" }}>
+                        {vcamError || vcamStatus?.lastError}
+                      </div>
+                    )}
                   </div>
 
                   {onPreviewAvatar && (

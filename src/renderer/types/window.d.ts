@@ -90,6 +90,15 @@ export interface SaweriaStatusDTO {
   leaderboard: SaweriaLeaderboardEntryDTO[];
 }
 
+export interface VirtualCamStatusDTO {
+  running: boolean;
+  receiverConnected: boolean;
+  binaryAvailable: boolean;
+  framesSent: number;
+  note: string;
+  lastError: string | null;
+}
+
 export interface NikaAPI {
   getSettings: () => Promise<AppSettings>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
@@ -158,6 +167,11 @@ export interface NikaAPI {
   onSaweriaDonation: (cb: (donation: SaweriaDonationDTO) => void) => () => void;
   getOverlayUrl: () => Promise<string>;
   publishOverlayState: (state: Record<string, unknown>) => void;
+  startVirtualCam: () => Promise<VirtualCamStatusDTO>;
+  stopVirtualCam: () => Promise<VirtualCamStatusDTO>;
+  getVirtualCamStatus: () => Promise<VirtualCamStatusDTO>;
+  pushVirtualCamFrame: (width: number, height: number, rgba: ArrayBuffer) => void;
+  onVirtualCamStatus: (cb: (status: VirtualCamStatusDTO) => void) => () => void;
 }
 
 declare global {
