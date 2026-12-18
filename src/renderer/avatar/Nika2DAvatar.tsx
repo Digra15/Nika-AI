@@ -368,6 +368,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   const pointerRef = useRef({ x: 0, y: 0 });
   const spriteCtrlRef = useRef(new SpriteController());
   const [activeLoopVideoUrl, setActiveLoopVideoUrl] = useState<string | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
   const stateRef = useRef({ avatarState, emotion, mood, activeTool, cameraActive });
   stateRef.current = { avatarState, emotion, mood, activeTool, cameraActive };
 
@@ -398,6 +399,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   }, [activeTool, gestureSignal]);
 
   useEffect(() => {
+    setVideoReady(false);
+  }, [activeLoopVideoUrl]);
+
+  useEffect(() => {
     if (cameraActive || activeTool === "camera_see") {
       spriteCtrlRef.current.gesture.trigger("look_camera", activeTool === "camera_see" ? 2600 : 1800);
     }
@@ -414,6 +419,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     head: HTMLCanvasElement | null;
     leftArm: HTMLCanvasElement | null;
     rightArm: HTMLCanvasElement | null;
+    leftUpperArm: HTMLCanvasElement | null;
+    leftForearm: HTMLCanvasElement | null;
+    rightUpperArm: HTMLCanvasElement | null;
+    rightForearm: HTMLCanvasElement | null;
     mouthStages: HTMLCanvasElement[];
     happy: HTMLCanvasElement | null;
     laugh: HTMLCanvasElement | null;
@@ -432,6 +441,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     head: null,
     leftArm: null,
     rightArm: null,
+    leftUpperArm: null,
+    leftForearm: null,
+    rightUpperArm: null,
+    rightForearm: null,
     mouthStages: [],
     happy: null,
     laugh: null,
@@ -562,6 +575,12 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       const ah = armsCutout.height;
       const leftArm = cropPart(armsCutout, 0, 0, Math.floor(aw * 0.5), ah);
       const rightArm = cropPart(armsCutout, Math.floor(aw * 0.5), 0, Math.ceil(aw * 0.5), ah);
+      const elbowSplitUpper = Math.floor(ah * 0.54);
+      const elbowStartLower = Math.floor(ah * 0.46);
+      const leftUpperArm = cropPart(leftArm, 0, 0, leftArm.width, elbowSplitUpper);
+      const leftForearm = cropPart(leftArm, 0, elbowStartLower, leftArm.width, ah - elbowStartLower);
+      const rightUpperArm = cropPart(rightArm, 0, 0, rightArm.width, elbowSplitUpper);
+      const rightForearm = cropPart(rightArm, 0, elbowStartLower, rightArm.width, ah - elbowStartLower);
 
       rigRef.current = {
         ready: true,
@@ -574,6 +593,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         head,
         leftArm,
         rightArm,
+        leftUpperArm,
+        leftForearm,
+        rightUpperArm,
+        rightForearm,
         mouthStages,
         happy,
         laugh,
@@ -626,6 +649,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       hairWindX: 0,
       leftArmRot: 0,
       rightArmRot: 0,
+      leftForearmRot: 0.16,
+      rightForearmRot: -0.16,
       eyeLookX: 0,
       eyeLookY: 0,
       browY: 0,
@@ -953,6 +978,30 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       anim.hairWindX = lerp(anim.hairWindX, targets.hairWindX, delta * 6);
       anim.leftArmRot = lerp(anim.leftArmRot, targets.leftArmRot, delta * 7);
       anim.rightArmRot = lerp(anim.rightArmRot, targets.rightArmRot, delta * 7);
+
+      const activeGesture = ctrl.gesture.getActiveGesture(now);
+      let targetLeftForearm = 0.18 + Math.sin(anim.t * 1.4) * 0.04;
+      let targetRightForearm = -0.18 - Math.sin(anim.t * 1.4 + 0.5) * 0.04;
+      if (act === "talking" || anim.volume > 0.03) {
+        const talkGesture = Math.min(0.45, anim.volume * 0.75);
+        targetLeftForearm += 0.22 + Math.sin(anim.t * 5.2) * talkGesture;
+        targetRightForearm -= 0.24 + Math.cos(anim.t * 4.6) * talkGesture;
+      }
+      if (activeGesture === "wave") {
+        targetRightForearm = -0.95 + Math.sin(anim.t * 9.5) * 0.34;
+      } else if (activeGesture === "heart_pose" || activeGesture === "clap") {
+        targetLeftForearm = 0.85 + Math.sin(anim.t * 6) * 0.08;
+        targetRightForearm = -0.85 - Math.sin(anim.t * 6) * 0.08;
+      } else if (activeGesture === "celebrate" || activeGesture === "dance" || activeGesture === "cheer") {
+        targetLeftForearm = 0.65 + Math.sin(anim.t * 7.5) * 0.28;
+        targetRightForearm = -0.65 - Math.sin(anim.t * 7.5) * 0.28;
+      } else if (activeGesture === "peace_sign" || activeGesture === "salute") {
+        targetRightForearm = -0.78 + Math.sin(anim.t * 3.5) * 0.06;
+      } else if (activeGesture === "thinking_pose" || emo === "thinking" || act === "thinking") {
+        targetRightForearm = -0.72;
+      }
+      anim.leftForearmRot = lerp(anim.leftForearmRot, targetLeftForearm, delta * 9);
+      anim.rightForearmRot = lerp(anim.rightForearmRot, targetRightForearm, delta * 9);
       anim.eyeLookX = lerp(anim.eyeLookX, targets.eyeLookX, delta * 14);
       anim.eyeLookY = lerp(anim.eyeLookY, targets.eyeLookY, delta * 14);
       anim.browY = lerp(anim.browY, targets.browY, delta * 10);
@@ -962,6 +1011,12 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       anim.volume = lerp(anim.volume, mouth.volume, delta * 18);
 
       ctx.clearRect(0, 0, rig.w, rig.h);
+
+      // Half-body (waist-up) VTuber framing
+      ctx.save();
+      ctx.translate(rig.w * 0.5, rig.h * 0.96);
+      ctx.scale(1.16, 1.16);
+      ctx.translate(-rig.w * 0.5, -rig.h * 0.87);
 
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
@@ -978,33 +1033,47 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       ctx.drawImage(rig.backHair, 0, 0);
       ctx.restore();
 
-      // 2. Torso & Arms Group (breathing chest + articulated shoulders)
+      // 2. Torso & Articulated Arms Group (breathing chest + shoulder & elbow joints)
       ctx.save();
       ctx.translate(rig.w * 0.5, rig.h);
       ctx.scale(anim.bodySX, anim.bodySY);
       ctx.translate(-rig.w * 0.5, -rig.h + anim.bodyY);
 
-      // 2a. Left & Right Arms positioned under torso shoulder caps, proportional to full body
-      const armScale = 0.72;
+      // 2a. Left & Right Articulated Arms (upper arm + elbow-bent forearm)
+      const armScale = 0.74;
       const leftShoulderX = rig.w * 0.272;
       const rightShoulderX = rig.w * 0.728;
       const shoulderY = rig.h * 0.495;
 
-      // Left arm (shoulder joint tucked under torso shoulder cap)
-      ctx.save();
-      ctx.translate(leftShoulderX, shoulderY);
-      ctx.rotate(anim.leftArmRot + 0.14);
-      ctx.scale(armScale, armScale);
-      ctx.drawImage(rig.leftArm, -rig.leftArm.width * 0.44, -rig.leftArm.height * 0.16);
-      ctx.restore();
+      // Left arm (shoulder -> elbow -> forearm)
+      if (rig.leftUpperArm && rig.leftForearm) {
+        const uW = rig.leftUpperArm.width;
+        const uH = rig.leftUpperArm.height;
+        ctx.save();
+        ctx.translate(leftShoulderX, shoulderY);
+        ctx.rotate(anim.leftArmRot + 0.12);
+        ctx.scale(armScale, armScale);
+        ctx.drawImage(rig.leftUpperArm, -uW * 0.44, -uH * 0.28);
+        ctx.translate(0, uH * 0.62);
+        ctx.rotate(anim.leftForearmRot);
+        ctx.drawImage(rig.leftForearm, -rig.leftForearm.width * 0.44, -rig.leftForearm.height * 0.08);
+        ctx.restore();
+      }
 
-      // Right arm (clean full-arm shoulder joint)
-      ctx.save();
-      ctx.translate(rightShoulderX, shoulderY);
-      ctx.rotate(anim.rightArmRot - 0.14);
-      ctx.scale(armScale, armScale);
-      ctx.drawImage(rig.rightArm, -rig.rightArm.width * 0.56, -rig.rightArm.height * 0.16);
-      ctx.restore();
+      // Right arm (shoulder -> elbow -> forearm)
+      if (rig.rightUpperArm && rig.rightForearm) {
+        const uW = rig.rightUpperArm.width;
+        const uH = rig.rightUpperArm.height;
+        ctx.save();
+        ctx.translate(rightShoulderX, shoulderY);
+        ctx.rotate(anim.rightArmRot - 0.12);
+        ctx.scale(armScale, armScale);
+        ctx.drawImage(rig.rightUpperArm, -uW * 0.56, -uH * 0.28);
+        ctx.translate(0, uH * 0.62);
+        ctx.rotate(anim.rightForearmRot);
+        ctx.drawImage(rig.rightForearm, -rig.rightForearm.width * 0.56, -rig.rightForearm.height * 0.08);
+        ctx.restore();
+      }
 
       // 2b. Torso + Neck on top of shoulder joints
       ctx.drawImage(rig.torso, 0, 0);
@@ -1180,6 +1249,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       drawHeadAccents(ctx, rig.w, rig.h, anim.t, emo, act);
 
       ctx.restore();
+      ctx.restore(); // End half-body waist-up framing transform
 
       // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)
       const curPose = ctrl.gesture.getActiveGesture(now);
@@ -1220,7 +1290,18 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         userSelect: "none"
       }}
     >
-      {activeLoopVideoUrl ? (
+      <canvas
+        ref={canvasRef}
+        style={{
+          maxHeight: "96%",
+          maxWidth: "96%",
+          objectFit: "contain",
+          filter: `drop-shadow(0 0 26px ${aura}55)`,
+          opacity: activeLoopVideoUrl && videoReady ? 0 : 1,
+          transition: "opacity 420ms ease-in-out"
+        }}
+      />
+      {activeLoopVideoUrl && (
         <video
           key={activeLoopVideoUrl}
           src={activeLoopVideoUrl}
@@ -1228,22 +1309,19 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
           loop
           muted
           playsInline
+          onCanPlay={() => setVideoReady(true)}
           style={{
+            position: "absolute",
+            inset: 0,
+            margin: "auto",
             maxHeight: "96%",
             maxWidth: "96%",
             objectFit: "contain",
             borderRadius: 16,
-            filter: `drop-shadow(0 0 26px ${aura}55)`
-          }}
-        />
-      ) : (
-        <canvas
-          ref={canvasRef}
-          style={{
-            maxHeight: "96%",
-            maxWidth: "96%",
-            objectFit: "contain",
-            filter: `drop-shadow(0 0 26px ${aura}55)`
+            filter: `drop-shadow(0 0 26px ${aura}55)`,
+            opacity: videoReady ? 1 : 0,
+            transition: "opacity 420ms ease-in-out",
+            pointerEvents: "none"
           }}
         />
       )}
