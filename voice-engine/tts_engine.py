@@ -746,6 +746,7 @@ class LocalOmniVoiceAdapter(TTSAdapter):
         self.seed = int(os.environ.get("NIKA_OMNIVOICE_SEED", "42"))
         self._lock = threading.Lock()
         self._proc: Optional[subprocess.Popen[str]] = None
+        self._ready = False
 
     def is_available(self) -> bool:
         return (
@@ -753,6 +754,9 @@ class LocalOmniVoiceAdapter(TTSAdapter):
             and Path(self.python_exe).exists()
             and Path(self.model_dir).exists()
         )
+
+    def is_ready(self) -> bool:
+        return self._ready and self._proc is not None and self._proc.poll() is None
 
     def _ensure_worker_locked(self) -> subprocess.Popen[str]:
         if self._proc is not None and self._proc.poll() is None:
@@ -788,9 +792,11 @@ class LocalOmniVoiceAdapter(TTSAdapter):
                 continue
             if payload.get("ready"):
                 self._proc = proc
+                self._ready = True
                 return proc
             if payload.get("error"):
                 proc.terminate()
+                self._ready = False
                 raise RuntimeError(f"Local OmniVoice worker failed: {payload['error']}")
 
     def load(self) -> None:
@@ -799,6 +805,7 @@ class LocalOmniVoiceAdapter(TTSAdapter):
 
     def stop(self) -> None:
         with self._lock:
+            self._ready = False
             proc = self._proc
             self._proc = None
             if proc is not None and proc.poll() is None:
@@ -844,6 +851,7 @@ class LocalOmniVoiceAdapter(TTSAdapter):
                         return sr, pcm_bytes
                 except (BrokenPipeError, EOFError, OSError) as exc:
                     self._proc = None
+                    self._ready = False
                     try:
                         proc.kill()
                     except Exception:
@@ -947,8 +955,8 @@ class TTSManager:
             chosen_voice = voice_id if lang == "id" else "en_US-lessac-medium"
             return self.piper.synthesize_wav(text, chosen_voice, speed), "piper"
 
-        # Auto routing: Local OmniVoice -> VoiceStudio headless -> Pocket Nika Clone -> Piper -> Kokoro
-        if self.omnivoice_local.is_available():
+        # Auto routing: Local OmniVoice (once warmed up) -> VoiceStudio headless -> Pocket Nika Clone -> Piper -> Kokoro
+        if self.omnivoice_local.is_ready():
             try:
                 return self.omnivoice_local.synthesize_wav(text, "", speed, language=lang), "omnivoice-local"
             except Exception as exc:
@@ -1021,7 +1029,7 @@ class TTSManager:
             sr, gen = self.piper.synthesize_pcm_stream(text, chosen_voice, speed)
             return sr, "piper", gen
 
-        if self.omnivoice_local.is_available():
+        if self.omnivoice_local.is_ready():
             try:
                 sr, gen = self.omnivoice_local.synthesize_pcm_stream(text, "", speed, language=lang)
                 return sr, "omnivoice-local", gen
