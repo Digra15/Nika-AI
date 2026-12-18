@@ -215,13 +215,32 @@ function VRMModel({
             clippingPlanes: bustClipPlanes
           });
           const nikaHairMat = new THREE.MeshStandardMaterial({
-            color: 0xd9cef7,
-            roughness: 0.55,
-            metalness: 0.1,
-            emissive: 0x4c1d95,
-            emissiveIntensity: 0.18,
+            color: 0xffffff,
+            roughness: 0.5,
+            metalness: 0.12,
+            emissive: 0x3b0764,
+            emissiveIntensity: 0.22,
             clippingPlanes: bustClipPlanes
           });
+          nikaHairMat.onBeforeCompile = (shader) => {
+            shader.vertexShader = shader.vertexShader
+              .replace("#include <common>", "#include <common>\nvarying float vHairWorldY;")
+              .replace(
+                "#include <project_vertex>",
+                "#include <project_vertex>\nvHairWorldY = (modelMatrix * vec4(transformed, 1.0)).y;"
+              );
+            shader.fragmentShader = shader.fragmentShader
+              .replace("#include <common>", "#include <common>\nvarying float vHairWorldY;")
+              .replace(
+                "#include <color_fragment>",
+                `#include <color_fragment>
+                float hairGrad = clamp((vHairWorldY - 1.24) / 0.34, 0.0, 1.0);
+                vec3 bottomPurple = vec3(0.45, 0.16, 0.76);
+                vec3 topLavender = vec3(0.75, 0.64, 0.96);
+                diffuseColor.rgb *= mix(bottomPurple, topLavender, hairGrad);`
+              );
+          };
+          nikaHairMat.customProgramCacheKey = () => "nika-hair-lavender-purple-grad";
           const hiddenSubMat = new THREE.MeshBasicMaterial({ visible: false });
           wireMaterialsRef.current.push(flatSkinMat, nikaJacketMat, nikaHairMat, hiddenSubMat);
 
@@ -327,6 +346,71 @@ function VRMModel({
             const wp = new THREE.Vector3();
             headBone.getWorldPosition(wp);
             headBaseYRef.current = wp.y;
+
+            if (wireframeHolo) {
+              const headsetGroup = new THREE.Group();
+              const hsDarkMat = new THREE.MeshStandardMaterial({
+                color: 0x141022,
+                roughness: 0.35,
+                metalness: 0.65
+              });
+              const hsCushionMat = new THREE.MeshStandardMaterial({
+                color: 0x1e1930,
+                roughness: 0.85,
+                metalness: 0.08
+              });
+              const hsNeonMat = new THREE.MeshBasicMaterial({
+                color: 0xd946ef,
+                toneMapped: false
+              });
+              const hsCoreMat = new THREE.MeshBasicMaterial({
+                color: 0xa855f7,
+                toneMapped: false
+              });
+              wireMaterialsRef.current.push(hsDarkMat, hsCushionMat, hsNeonMat, hsCoreMat);
+
+              // Curved headband over the head
+              const headband = new THREE.Mesh(new THREE.TorusGeometry(0.114, 0.011, 12, 36, Math.PI), hsDarkMat);
+              headband.position.set(0, 0.072, 0);
+              headsetGroup.add(headband);
+
+              // Left & right earcups with glowing neon rings
+              for (const side of [-1, 1]) {
+                const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.034, 0.022, 24), hsDarkMat);
+                cup.rotation.z = Math.PI / 2;
+                cup.position.set(side * 0.114, 0.066, 0);
+                headsetGroup.add(cup);
+
+                const cushion = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.01, 12, 24), hsCushionMat);
+                cushion.rotation.y = Math.PI / 2;
+                cushion.position.set(side * 0.102, 0.066, 0);
+                headsetGroup.add(cushion);
+
+                const neonRing = new THREE.Mesh(new THREE.TorusGeometry(0.027, 0.0032, 10, 28), hsNeonMat);
+                neonRing.rotation.y = Math.PI / 2;
+                neonRing.position.set(side * 0.126, 0.066, 0);
+                headsetGroup.add(neonRing);
+
+                const coreCap = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.003, 20), hsCoreMat);
+                coreCap.rotation.z = Math.PI / 2;
+                coreCap.position.set(side * 0.126, 0.066, 0);
+                headsetGroup.add(coreCap);
+              }
+
+              // Gaming mic boom on left earcup pointing toward mouth
+              const forwardSign = loadedVrm.meta?.metaVersion === "1" ? 1 : -1;
+              const micArm = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.002, 0.075, 10), hsDarkMat);
+              micArm.position.set(-0.108, 0.046, 0.034 * forwardSign);
+              micArm.rotation.x = 1.15 * forwardSign;
+              micArm.rotation.z = -0.35;
+              headsetGroup.add(micArm);
+
+              const micTip = new THREE.Mesh(new THREE.SphereGeometry(0.005, 10, 10), hsNeonMat);
+              micTip.position.set(-0.092, 0.028, 0.068 * forwardSign);
+              headsetGroup.add(micTip);
+
+              headBone.add(headsetGroup);
+            }
           }
 
           // Clear any glow sprites so original anime eyes stay natural and non-creepy
