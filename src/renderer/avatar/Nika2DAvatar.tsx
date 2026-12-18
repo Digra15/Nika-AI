@@ -390,6 +390,30 @@ function getEmotionHoloPalette(
   }
 }
 
+const avatarImageCache = new Map<string, HTMLImageElement | "loading" | "error">();
+
+function getCachedAvatarImage(url?: string): HTMLImageElement | null {
+  if (!url) return null;
+  const cached = avatarImageCache.get(url);
+  if (cached && cached !== "loading" && cached !== "error") {
+    return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  }
+  if (cached === "loading" || cached === "error") return null;
+
+  if (avatarImageCache.size > 120) {
+    const oldest = avatarImageCache.keys().next().value;
+    if (oldest) avatarImageCache.delete(oldest);
+  }
+  avatarImageCache.set(url, "loading");
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.referrerPolicy = "no-referrer";
+  img.onload = () => avatarImageCache.set(url, img);
+  img.onerror = () => avatarImageCache.set(url, "error");
+  img.src = url;
+  return null;
+}
+
 function drawLiveSpotlightCard(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -405,8 +429,10 @@ function drawLiveSpotlightCard(
   const boxW = Math.min(w * 0.88, 620);
   const padX = 24;
   const padY = 18;
-  const maxTextW = boxW - padX * 2;
   const bodySize = Math.max(18, Math.round(w * 0.032));
+  const avatarSize = Math.max(46, Math.round(bodySize * 2.2));
+  const avatarGap = 16;
+  const maxTextW = boxW - padX * 2 - avatarSize - avatarGap;
   const bodyFont = `800 ${bodySize}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
   const tagFont = `900 ${Math.max(12, Math.round(bodySize * 0.62))}px "Orbitron", "Plus Jakarta Sans", sans-serif`;
 
@@ -437,7 +463,7 @@ function drawLiveSpotlightCard(
   const visibleLines = lines.slice(0, 3);
 
   const lineStep = Math.round(bodySize * 1.35);
-  const boxH = Math.max(92, padY * 2 + 12 + visibleLines.length * lineStep);
+  const boxH = Math.max(96, padY * 2 + 12 + Math.max(avatarSize, visibleLines.length * lineStep));
   const boxX = (w - boxW) * 0.5;
   const boxY = h * 0.64 - boxH * 0.5 + Math.sin(t * 1.6) * 2.5;
 
@@ -485,7 +511,45 @@ function drawLiveSpotlightCard(
   ctx.textBaseline = "middle";
   ctx.fillText(plateText, plateX + 13, plateY + plateH * 0.52, plateW - 26);
 
+  // Commenter profile picture on the left inside the RPG dialogue box
+  const avatarR = avatarSize * 0.5;
+  const avatarCx = boxX + padX + avatarR;
+  const avatarCy = boxY + boxH * 0.5 + 3;
+  const avatarImg = getCachedAvatarImage(card.avatarUrl);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
+  ctx.clip();
+  if (avatarImg) {
+    ctx.drawImage(avatarImg, avatarCx - avatarR, avatarCy - avatarR, avatarSize, avatarSize);
+  } else {
+    const avGrad = ctx.createLinearGradient(
+      avatarCx - avatarR,
+      avatarCy - avatarR,
+      avatarCx + avatarR,
+      avatarCy + avatarR
+    );
+    avGrad.addColorStop(0, `hsla(${pal.hue1}, 85%, 45%, 0.95)`);
+    avGrad.addColorStop(1, `hsla(${pal.hue2}, 85%, 40%, 0.95)`);
+    ctx.fillStyle = avGrad;
+    ctx.fillRect(avatarCx - avatarR, avatarCy - avatarR, avatarSize, avatarSize);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = `900 ${Math.round(avatarSize * 0.46)}px "Orbitron", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText((card.user || "?").slice(0, 1).toUpperCase(), avatarCx, avatarCy + 1);
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
+  ctx.stroke();
+
   // RPG Dialogue Body Text
+  const textStartX = boxX + padX + avatarSize + avatarGap;
   ctx.font = bodyFont;
   ctx.strokeStyle = "rgba(4, 6, 16, 0.95)";
   ctx.lineWidth = 4;
@@ -494,8 +558,8 @@ function drawLiveSpotlightCard(
   ctx.textBaseline = "top";
   visibleLines.forEach((line, idx) => {
     const ly = boxY + padY + 8 + idx * lineStep;
-    ctx.strokeText(line, boxX + padX, ly);
-    ctx.fillText(line, boxX + padX, ly);
+    ctx.strokeText(line, textStartX, ly);
+    ctx.fillText(line, textStartX, ly);
   });
 
   // Animated RPG "▼" continue indicator at bottom-right
