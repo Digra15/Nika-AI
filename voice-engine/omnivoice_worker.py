@@ -117,8 +117,8 @@ def main() -> None:
             )
             speed = float(req.get("speed", 1.0))
             seed = int(req.get("seed", 42))
-            num_step = int(req.get("num_step", 16))
-            guidance_scale = float(req.get("guidance_scale", 2.0))
+            num_step = int(req.get("num_step", 32))
+            guidance_scale = float(req.get("guidance_scale", 2.5))
 
             torch.manual_seed(seed)
             if use_cuda:
@@ -132,6 +132,8 @@ def main() -> None:
                 seed=seed,
                 num_step=num_step,
                 guidance_scale=guidance_scale,
+                denoise=True,
+                postprocess_output=True,
             )
             wav_tensor = tensors[0].detach().float().cpu().numpy().squeeze()
             peak = float(np.max(np.abs(wav_tensor))) if wav_tensor.size else 0.0
