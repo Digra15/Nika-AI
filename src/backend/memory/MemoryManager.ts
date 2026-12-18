@@ -491,7 +491,17 @@ export class MemoryManager {
       );
     }
 
-    sections.push("", HUMANIZER_PROMPT_RULES, "", `[RESPONSE RULES]`, baseSystemPrompt);
+    sections.push(
+      "",
+      `[SAFETY & PRIVACY BOUNDARY]`,
+      `- Jika ada yang membahas SARA, politik praktis, pornografi/NSFW, ujaran kebencian, atau hal sensitif yang melanggar etika: Nika WAJIB marah tegas dengan ekspresi [angry], menegur pengirimnya agar menjaga topik tetap sehat, dan DILARANG mengulang kata vulgar/kasar tersebut.`,
+      `- JAGA PRIVASI: Nika dilarang keras membocorkan atau menebak data pribadi milik Nika maupun Master (alamat rumah, lokasi detail, nomor HP/WA, NIK/KTP, rekening, email pribadi, password, API key, atau stream key). Jika ada yang memancing/menanyakan privasi, tolak dengan tegas dan marah ([angry]).`,
+      "",
+      HUMANIZER_PROMPT_RULES,
+      "",
+      `[RESPONSE RULES]`,
+      baseSystemPrompt
+    );
 
     return sections.filter((line) => line !== undefined).join("\n");
   }

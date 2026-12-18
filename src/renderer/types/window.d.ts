@@ -143,7 +143,7 @@ export interface NikaAPI {
   connectTikTokLive: (username: string) => Promise<TikTokLiveStatusDTO>;
   disconnectTikTokLive: () => Promise<TikTokLiveStatusDTO>;
   getTikTokLiveStatus: () => Promise<TikTokLiveStatusDTO>;
-  consumeTikTokLiveTurn: () => Promise<{ prompt: string; event: TikTokLiveEventDTO } | null>;
+  consumeTikTokLiveTurn: () => Promise<{ prompt: string; event: TikTokLiveEventDTO; safetyTrigger?: string } | null>;
   runTikTokLiveDemo: () => Promise<TikTokLiveDemoResult>;
   onTikTokLiveStatus: (cb: (status: TikTokLiveStatusDTO) => void) => () => void;
   onTikTokLiveEvent: (cb: (event: TikTokLiveEventDTO) => void) => () => void;
@@ -153,7 +153,7 @@ export interface NikaAPI {
   getSaweriaStatus: () => Promise<SaweriaStatusDTO>;
   testSaweriaDonation: (payload?: { donator?: string; amount?: number; message?: string }) => Promise<SaweriaDonationDTO>;
   resetSaweriaLeaderboard: () => Promise<SaweriaStatusDTO>;
-  consumeSaweriaTurn: () => Promise<{ prompt: string; donation: SaweriaDonationDTO } | null>;
+  consumeSaweriaTurn: () => Promise<{ prompt: string; donation: SaweriaDonationDTO; safetyTrigger?: string } | null>;
   onSaweriaStatus: (cb: (status: SaweriaStatusDTO) => void) => () => void;
   onSaweriaDonation: (cb: (donation: SaweriaDonationDTO) => void) => () => void;
   getOverlayUrl: () => Promise<string>;

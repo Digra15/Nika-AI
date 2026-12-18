@@ -300,6 +300,9 @@ export default function App() {
         !isSpeakingRef.current &&
         pendingTtsCountRef.current === 0
       ) {
+        if (sawerTurn.safetyTrigger && sawerTurn.safetyTrigger !== "safe") {
+          setEmotion("angry");
+        }
         isGeneratingRef.current = true;
         await sendPromptToNika(sawerTurn.prompt);
         return;
@@ -313,6 +316,9 @@ export default function App() {
         !isSpeakingRef.current &&
         pendingTtsCountRef.current === 0
       ) {
+        if (turn.safetyTrigger && turn.safetyTrigger !== "safe") {
+          setEmotion("angry");
+        }
         isGeneratingRef.current = true;
         await sendPromptToNika(turn.prompt);
       }

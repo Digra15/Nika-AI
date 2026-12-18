@@ -1,5 +1,10 @@
 import fs from "fs";
 import path from "path";
+import {
+  censorUnsafeMessage,
+  classifyLiveSafety,
+  type SafetyCategory
+} from "./LiveModeration.js";
 
 export interface SaweriaDonation {
   id: string;
@@ -304,6 +309,15 @@ export class SaweriaService {
   }
 
   recordDonation(donation: SaweriaDonation): SaweriaDonation {
+    const safety = classifyLiveSafety(donation.message);
+    const safeDisplayMessage = safety.safe
+      ? donation.message
+      : censorUnsafeMessage(donation.message);
+    const storedDonation: SaweriaDonation = {
+      ...donation,
+      message: safeDisplayMessage
+    };
+
     this.totalReceived += 1;
     const key = donation.donator.toLowerCase();
     const prev = this.leaderboardMap.get(key);
@@ -313,18 +327,21 @@ export class SaweriaService {
       totalAmount: nextTotal,
       formattedTotal: formatRupiah(nextTotal),
       count: (prev?.count ?? 0) + 1,
-      lastMessage: donation.message || prev?.lastMessage || "",
+      lastMessage: safeDisplayMessage || prev?.lastMessage || "",
       lastAt: donation.timestamp
     });
 
     if (this.pendingQueue.length >= 30) {
       this.pendingQueue.shift();
     }
-    this.pendingQueue.push(donation);
+    this.pendingQueue.push({
+      ...storedDonation,
+      ...(safety.safe ? {} : { message: `[UNSAFE:${safety.category}]` })
+    });
     this.saveLeaderboard();
-    this.callbacks.onDonation?.(donation);
+    this.callbacks.onDonation?.(storedDonation);
     this.emitStatus();
-    return donation;
+    return storedDonation;
   }
 
   simulateDonation(params?: {
@@ -356,10 +373,24 @@ export class SaweriaService {
     return this.getStatus();
   }
 
-  consumeNextDonationPrompt(): { prompt: string; donation: SaweriaDonation } | null {
+  consumeNextDonationPrompt(): {
+    prompt: string;
+    donation: SaweriaDonation;
+    safetyTrigger?: SafetyCategory;
+  } | null {
     const donation = this.pendingQueue.shift();
     if (!donation) return null;
     this.emitStatus();
+
+    const unsafeMatch = donation.message.match(/^\[UNSAFE:([a-z]+)\]$/);
+    if (unsafeMatch) {
+      const category = unsafeMatch[1] as SafetyCategory;
+      return {
+        donation: { ...donation, message: censorUnsafeMessage(donation.message) },
+        safetyTrigger: category,
+        prompt: `[Saweria Masuk - Konten Sensitif/Privasi (${category.toUpperCase()})] ${donation.donator} mengirim saweran sebesar ${donation.formattedAmount}, tetapi pesannya melanggar aturan (SARA/politik/pornografi/privasi). Awali dengan [angry]. Ucapkan terima kasih atas sawerannya tapi tegur dengan tegas bahwa pesannya tidak bisa dibacakan demi menjaga privasi & kenyamanan live.`
+      };
+    }
 
     const msgPart = donation.message
       ? ` dengan pesan: "${donation.message}"`

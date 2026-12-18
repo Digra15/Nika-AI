@@ -7,6 +7,7 @@ import {
   type IdleHostTurn,
   type LiveEvent
 } from "./ZytheraLiveHostService.js";
+import { classifyLiveSafety, type SafetyCategory } from "./LiveModeration.js";
 
 export interface TikTokLiveStatus {
   connected: boolean;
@@ -272,7 +273,11 @@ export class TikTokLiveConnectorService {
     return event;
   }
 
-  consumeNextTurnPrompt(now = Date.now()): { prompt: string; event: LiveEvent } | null {
+  consumeNextTurnPrompt(now = Date.now()): {
+    prompt: string;
+    event: LiveEvent;
+    safetyTrigger?: SafetyCategory;
+  } | null {
     // Drain gift & like events into summary buffer so gifts trigger pose + smartly woven shoutouts
     let lastGiftEv: LiveEvent | null = null;
     while (true) {
@@ -343,6 +348,24 @@ export class TikTokLiveConnectorService {
     if (comments.length > 0) {
       this.hostTurnCount += 1;
       this.emitStatus();
+
+      const unsafeComment = comments.find((c) => !classifyLiveSafety(c.text).safe);
+      if (unsafeComment) {
+        const safety = classifyLiveSafety(unsafeComment.text);
+        if (safety.category === "privacy") {
+          return {
+            event: unsafeComment,
+            safetyTrigger: "privacy",
+            prompt: `[TikTok Live - Jaga Privasi]\nPenonton @${unsafeComment.user} menanyakan/membahas hal privasi pribadi. Awali dengan [angry]. Tolak dengan tegas dan marah ringan, tegaskan bahwa data pribadi Master maupun Nika tidak boleh dibahas di live, tanpa menyebutkan data sensitif apa pun.`
+          };
+        }
+        return {
+          event: unsafeComment,
+          safetyTrigger: safety.category,
+          prompt: `[TikTok Live - Peringatan Topik Sensitif (${safety.category.toUpperCase()})]\nPenonton @${unsafeComment.user} membahas topik sensitif (${safety.reason ?? "SARA/politik/pornografi"}). Awali dengan [angry]. Tegur dengan tegas karena tidak pantas dibahas di live Nika, JANGAN ulangi kata vulgar/sensitifnya, lalu alihkan suasana ke topik positif.`
+        };
+      }
+
       const commentList = comments.map((c) => `@${c.user}: "${c.text}"`).join(" | ");
       rememberTurn(
         comments.map((c) => c.user),
