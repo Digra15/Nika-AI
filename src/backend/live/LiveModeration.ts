@@ -10,7 +10,7 @@ const SARA_REGEX =
   /\b(kafir|penistaan|rasis|sara|pribumi|aseng|kadrun|cebong|antek|agama\s+(?:lu|mu|kalian)\s+(?:sesat|jelek)|hina\s+(?:agama|suku|ras))\b/i;
 
 const POLITIK_REGEX =
-  /\b(pilpres|pemilu|pilkada|capres|cawapres|parpol|partai\s+politik|dpr|mpr|kampanye|coblos|nyoblos|rezim|dinasti\s+politik|buzzer\s+politik|prabowo|jokowi|anies|ganjar|pdip|gerindra|golkar|pkb|pks|nasdem)\b/i;
+  /\b(pilpres|pemilu|pilkada|capres|cawapres|parpol|partai\s+politik|dpr|mpr|dpd|kampanye|coblos|nyoblos|rezim|dinasti\s+politik|buzzer(?:\s+politik)?|oligarki|nepotisme|korupsi|koruptor|kpk|presiden|wapres|menteri|kabinet|pemerintah|istana|mbg|makan\s+bergizi(?:\s+gratis)?|kopdes|koperasi\s+desa|danantara|ikn|tapera|ppn\s*12|efisiensi\s+anggaran|ruu\s+tni|ruu\s+polri|dwifungsi|indonesia\s+gelap|peringatan\s+darurat|bansos|prabowo|jokowi|gibran|fufufafa|mulyono|anies|ganjar|megawati|luhut|bahlil|pdip|gerindra|golkar|pkb|pks|nasdem|demokrat|psi|pan)\b/i;
 
 const NSFW_REGEX =
   /\b(bokep|porno|pornografi|sange|coli|colmek|bugil|telanjang|ngentot|memek|kontol|pepek|toket|tobrut|open\s*bo|vcs|seks|mesum|hentai|nsfw|xxx)\b/i;
