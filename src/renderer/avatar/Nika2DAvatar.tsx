@@ -7,7 +7,136 @@ import type {
 } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import { SpriteController, type AvatarGestureType } from "./AvatarController";
-import { NikaWireframeRenderer } from "./NikaWireframeRenderer";
+
+let cachedWireAt = 0;
+let cachedWireCols = 0;
+let cachedWireRows = 0;
+let cachedWireVerts: Array<{ x: number; y: number; luma: number; active: boolean }> = [];
+
+function drawNikaWireframeMesh(
+  ctx: CanvasRenderingContext2D,
+  charCanvas: HTMLCanvasElement,
+  sampleCanvas: HTMLCanvasElement,
+  w: number,
+  h: number,
+  t: number,
+  voiceEnergy: number,
+  pal: { hue1: number; hue2: number }
+): void {
+  const boost = Math.min(1, voiceEnergy * 1.5);
+  const nowMs = performance.now();
+  const cols = 54;
+  const rows = 72;
+
+  if (nowMs - cachedWireAt >= 100 || cachedWireVerts.length === 0) {
+    cachedWireAt = nowMs;
+    if (sampleCanvas.width !== cols || sampleCanvas.height !== rows) {
+      sampleCanvas.width = cols;
+      sampleCanvas.height = rows;
+    }
+    const sCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+    if (sCtx) {
+      sCtx.clearRect(0, 0, cols, rows);
+      sCtx.drawImage(charCanvas, 0, 0, cols, rows);
+      const img = sCtx.getImageData(0, 0, cols, rows).data;
+      const sx = w / (cols - 1);
+      const sy = h / (rows - 1);
+      const verts: typeof cachedWireVerts = new Array(cols * rows);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const i = r * cols + c;
+          const p = i * 4;
+          const a = img[p + 3];
+          const luma = (0.299 * img[p] + 0.587 * img[p + 1] + 0.114 * img[p + 2]) / 255;
+          verts[i] = {
+            x: c * sx,
+            y: r * sy,
+            luma,
+            active: a >= 45
+          };
+        }
+      }
+      cachedWireCols = cols;
+      cachedWireRows = rows;
+      cachedWireVerts = verts;
+    }
+  }
+
+  ctx.save();
+  // 1. Draw Nika's live animated character cleanly underneath so face, eyes & lip-sync are 100% Nika
+  ctx.globalAlpha = 0.62 + boost * 0.12;
+  ctx.drawImage(charCanvas, 0, 0, w, h);
+
+  // 2. Soft holographic tint overlay (screen blend, zero lag)
+  ctx.globalCompositeOperation = "screen";
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = `hsl(${pal.hue1}, 92%, 58%)`;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+
+  // 3. Draw triangulated wireframe mesh directly over Nika's exact silhouette in just 2 stroke calls
+  const cCount = cachedWireCols;
+  const rCount = cachedWireRows;
+  const verts = cachedWireVerts;
+  if (cCount > 1 && rCount > 1 && verts.length === cCount * rCount) {
+    ctx.beginPath();
+    for (let r = 0; r < rCount - 1; r++) {
+      for (let c = 0; c < cCount - 1; c++) {
+        const i0 = r * cCount + c;
+        const vA = verts[i0];
+        const vB = verts[i0 + 1];
+        const vD = verts[i0 + cCount];
+        const vE = verts[i0 + cCount + 1];
+        if (!vA.active || !vB.active || !vD.active || !vE.active) continue;
+
+        // Subtle living hologram micro-wave on mesh vertices
+        const wA = Math.sin(t * 3.2 + r * 0.25 + c * 0.15) * (0.9 + boost * 2.2);
+        const wB = Math.sin(t * 3.2 + r * 0.25 + (c + 1) * 0.15) * (0.9 + boost * 2.2);
+        const wD = Math.sin(t * 3.2 + (r + 1) * 0.25 + c * 0.15) * (0.9 + boost * 2.2);
+        const wE = Math.sin(t * 3.2 + (r + 1) * 0.25 + (c + 1) * 0.15) * (0.9 + boost * 2.2);
+
+        // Triangle 1: A -> B -> D -> A, plus diagonal B -> D -> E -> B
+        ctx.moveTo(vA.x + wA, vA.y);
+        ctx.lineTo(vB.x + wB, vB.y);
+        ctx.lineTo(vD.x + wD, vD.y);
+        ctx.lineTo(vA.x + wA, vA.y);
+
+        ctx.moveTo(vB.x + wB, vB.y);
+        ctx.lineTo(vE.x + wE, vE.y);
+        ctx.lineTo(vD.x + wD, vD.y);
+      }
+    }
+    ctx.strokeStyle = `hsla(${pal.hue1}, 96%, 72%, ${(0.34 + boost * 0.18).toFixed(3)})`;
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+
+    // Brighter accent contour lines on high-contrast features (eyes, bangs, mouth, headphones)
+    ctx.beginPath();
+    for (let r = 0; r < rCount - 1; r++) {
+      for (let c = 0; c < cCount - 1; c++) {
+        const i0 = r * cCount + c;
+        const vA = verts[i0];
+        const vB = verts[i0 + 1];
+        const vD = verts[i0 + cCount];
+        if (!vA.active) continue;
+        if (vB.active && Math.abs(vA.luma - vB.luma) > 0.16) {
+          ctx.moveTo(vA.x, vA.y);
+          ctx.lineTo(vB.x, vB.y);
+        }
+        if (vD.active && Math.abs(vA.luma - vD.luma) > 0.16) {
+          ctx.moveTo(vA.x, vA.y);
+          ctx.lineTo(vD.x, vD.y);
+        }
+      }
+    }
+    ctx.strokeStyle = `hsla(${pal.hue2}, 98%, 78%, ${(0.62 + boost * 0.24).toFixed(3)})`;
+    ctx.lineWidth = 1.35;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
 
 // Auto-discover pose video loops placed in src/renderer/assets/avatar/loops/<pose>.mp4|.webm
 const POSE_VIDEO_MODULES = import.meta.glob("../assets/avatar/loops/*.{mp4,webm}", {
@@ -1302,7 +1431,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     let camPanX = 0;
     let camPanY = 0;
     let vcamCanvas: HTMLCanvasElement | null = null;
-    let wireframeRenderer: NikaWireframeRenderer | null = null;
+    let charCanvas: HTMLCanvasElement | null = null;
+    let sampleCanvas: HTMLCanvasElement | null = null;
 
     const anim = {
       t: 0,
@@ -1596,11 +1726,12 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         canvas.height = rig.h;
       }
 
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
+      const mainCtx = canvas.getContext("2d");
+      if (!mainCtx) {
         rafId = requestAnimationFrame(renderFrame);
         return;
       }
+      let ctx: CanvasRenderingContext2D = mainCtx;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
 
@@ -1689,34 +1820,21 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
 
-      if (stateRef.current.avatarStyle === "wireframe") {
-        if (!wireframeRenderer) {
-          wireframeRenderer = new NikaWireframeRenderer(480, 560);
+      const isWireframe = stateRef.current.avatarStyle === "wireframe";
+      if (isWireframe) {
+        if (!charCanvas || charCanvas.width !== rig.w || charCanvas.height !== rig.h) {
+          charCanvas = document.createElement("canvas");
+          charCanvas.width = rig.w;
+          charCanvas.height = rig.h;
         }
-        wireframeRenderer.render({
-          t: anim.t,
-          blink: anim.blink,
-          headRot: anim.headRot,
-          headX: anim.headX,
-          headY: anim.headY,
-          eyeLookX: anim.eyeLookX,
-          eyeLookY: anim.eyeLookY,
-          talkMix: anim.talkMix,
-          happyMix: anim.happyMix,
-          emotion: emo,
-          hue1: holoPal.hue1,
-          hue2: holoPal.hue2,
-          mouth
-        });
-        ctx.drawImage(
-          wireframeRenderer.canvas,
-          rig.w * 0.06,
-          rig.h * 0.04,
-          rig.w * 0.88,
-          rig.h * 0.72
-        );
-      } else {
-        // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
+        const cCtx = charCanvas.getContext("2d");
+        if (cCtx) {
+          cCtx.clearRect(0, 0, rig.w, rig.h);
+          ctx = cCtx;
+        }
+      }
+
+      // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
       ctx.save();
       ctx.translate(neckPivotX + anim.headX, neckPivotY + anim.headY);
       ctx.rotate(anim.headRot);
@@ -1949,6 +2067,24 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       drawHeadAccents(ctx, rig.w, rig.h, anim.t, emo, act);
 
       ctx.restore();
+
+      if (isWireframe && charCanvas) {
+        ctx = mainCtx;
+        if (!sampleCanvas) {
+          sampleCanvas = document.createElement("canvas");
+          sampleCanvas.width = 54;
+          sampleCanvas.height = 72;
+        }
+        drawNikaWireframeMesh(
+          ctx,
+          charCanvas,
+          sampleCanvas,
+          rig.w,
+          rig.h,
+          anim.t,
+          mouth.volume,
+          holoPal
+        );
       }
 
       // 3h. Cyberpunk Hologram FX around Nika (emotion-reactive + anti-loop live motion)
@@ -2012,10 +2148,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     };
 
     rafId = requestAnimationFrame(renderFrame);
-    return () => {
-      cancelAnimationFrame(rafId);
-      wireframeRenderer?.dispose();
-    };
+    return () => cancelAnimationFrame(rafId);
   }, [audioPipeline]);
 
   const aura = getAuraColor(emotion, avatarState);
