@@ -214,8 +214,16 @@ function VRMModel({
             emissiveIntensity: 0.25,
             clippingPlanes: bustClipPlanes
           });
+          const nikaHairMat = new THREE.MeshStandardMaterial({
+            color: 0xd9cef7,
+            roughness: 0.55,
+            metalness: 0.1,
+            emissive: 0x4c1d95,
+            emissiveIntensity: 0.18,
+            clippingPlanes: bustClipPlanes
+          });
           const hiddenSubMat = new THREE.MeshBasicMaterial({ visible: false });
-          wireMaterialsRef.current.push(flatSkinMat, nikaJacketMat, hiddenSubMat);
+          wireMaterialsRef.current.push(flatSkinMat, nikaJacketMat, nikaHairMat, hiddenSubMat);
 
           const wireOverlayMat = new THREE.MeshBasicMaterial({
             color: 0xf472b6,
@@ -250,6 +258,21 @@ function VRMModel({
                 }
                 if (/_SKIN|skin/i.test(m.name)) {
                   return flatSkinMat;
+                }
+                if (/_HAIR|hair/i.test(m.name)) {
+                  return nikaHairMat;
+                }
+                if (/eyeiris|iris/i.test(m.name)) {
+                  const eyeMat = m as THREE.MeshStandardMaterial & { shadeColorFactor?: THREE.Color };
+                  if (eyeMat.color instanceof THREE.Color) {
+                    eyeMat.color.set(0xc084fc);
+                  }
+                  if (eyeMat.shadeColorFactor instanceof THREE.Color) {
+                    eyeMat.shadeColorFactor.set(0x6b21a8);
+                  }
+                  if (eyeMat.emissive instanceof THREE.Color) {
+                    eyeMat.emissive.set(0x4c1d95);
+                  }
                 }
                 m.clippingPlanes = bustClipPlanes;
                 if ("clipping" in m) {
@@ -335,19 +358,29 @@ function VRMModel({
     const t = state.clock.elapsedTime;
     const exp = vrm.expressionManager;
 
-    // 1. Lip-sync (balanced scale & normalization so mouth movement is clear without over-opening)
+    // 1. Lip-sync (syllabic jaw pulse + vowel contrast so speaking clearly opens, closes, and articulates)
     const mouth = audioPipeline.getMouthMetrics();
-    const mouthScale = 0.68;
-    const rawSum = mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh;
-    const norm = rawSum > 1.35 ? 1.35 / rawSum : 1;
-    const s = avatarState === "talking" ? mouthScale * norm : 0;
-    const targetAa = mouth.aa * s;
-    const targetIh = mouth.ih * s;
-    const targetOu = mouth.ou * s;
-    const targetEe = mouth.ee * s;
-    const targetOh = mouth.oh * s;
+    const vol = avatarState === "talking" ? Math.min(1, Math.max(mouth.volume, mouth.aa * 0.85)) : 0;
+    const isAudible = vol > 0.03;
+    const syllable = isAudible
+      ? 0.22 + 0.78 * Math.max(0, Math.sin(t * 16.5) * 0.65 + Math.cos(t * 23.0) * 0.35 + 0.25)
+      : 0;
+    const maxV = Math.max(0.05, mouth.aa, mouth.ih, mouth.ou, mouth.ee, mouth.oh);
+    const wAa = Math.pow(mouth.aa / maxV, 2);
+    const wIh = Math.pow(mouth.ih / maxV, 2) * (0.55 + 0.45 * Math.max(0, Math.sin(t * 11.2)));
+    const wOu = Math.pow(mouth.ou / maxV, 2) * (0.55 + 0.45 * Math.max(0, Math.cos(t * 9.7)));
+    const wEe = Math.pow(mouth.ee / maxV, 2) * (0.55 + 0.45 * Math.max(0, Math.sin(t * 13.4 + 1.2)));
+    const wOh = Math.pow(mouth.oh / maxV, 2) * (0.55 + 0.45 * Math.max(0, Math.cos(t * 12.1 + 0.7)));
+    const wSum = Math.max(0.001, wAa + wIh + wOu + wEe + wOh);
+    const drive = 0.64 * Math.pow(vol, 0.85) * syllable;
 
-    const lerpRate = Math.min(1, delta * 18);
+    const targetAa = isAudible ? (wAa / wSum) * drive : 0;
+    const targetIh = isAudible ? (wIh / wSum) * drive : 0;
+    const targetOu = isAudible ? (wOu / wSum) * drive : 0;
+    const targetEe = isAudible ? (wEe / wSum) * drive : 0;
+    const targetOh = isAudible ? (wOh / wSum) * drive : 0;
+
+    const lerpRate = Math.min(1, delta * 24);
     smoothMouth.current.aa = THREE.MathUtils.lerp(smoothMouth.current.aa, targetAa, lerpRate);
     smoothMouth.current.ih = THREE.MathUtils.lerp(smoothMouth.current.ih, targetIh, lerpRate);
     smoothMouth.current.ou = THREE.MathUtils.lerp(smoothMouth.current.ou, targetOu, lerpRate);
@@ -379,8 +412,9 @@ function VRMModel({
         sp.scale.set(0.048, sy, 1);
       }
 
-      // 3. Emotion expression
-      exp.setValue("happy", emotion === "happy" || emotion === "laugh" ? 0.85 : 0);
+      // 3. Emotion expression (soften happy while talking so smile doesn't lock mouth open)
+      const happyWeight = emotion === "happy" || emotion === "laugh" ? (avatarState === "talking" ? 0.25 : 0.75) : 0;
+      exp.setValue("happy", happyWeight);
       exp.setValue("sad", emotion === "sad" ? 0.85 : 0);
       exp.setValue("angry", emotion === "angry" ? 0.85 : 0);
       exp.setValue("surprised", emotion === "surprised" ? 0.85 : 0);
