@@ -143,7 +143,18 @@ function VRMModel({
   const { scene } = useThree();
   const [vrm, setVrm] = useState<VRM | null>(null);
   const [rawGroup, setRawGroup] = useState<THREE.Object3D | null>(null);
-  const blinkRef = useRef({ timer: 0, nextBlink: 3.2 });
+  const blinkRef = useRef({ timer: 0, nextBlink: 3.2, doublePending: false });
+  const idlePoseRef = useRef({
+    timer: 0,
+    nextSwitch: 1.8,
+    headY: 0,
+    headX: 0,
+    headZ: 0,
+    spineY: 0,
+    spineZ: 0,
+    eyeX: 0,
+    eyeY: 1.44
+  });
   const smoothMouth = useRef({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
   const wireMaterialsRef = useRef<THREE.Material[]>([]);
   const eyeGlowSpritesRef = useRef<THREE.Sprite[]>([]);
@@ -528,7 +539,7 @@ function VRMModel({
       exp.setValue("ee", smoothMouth.current.ee);
       exp.setValue("oh", smoothMouth.current.oh);
 
-      // 2. Blinking
+      // 2. Blinking (with occasional natural double-blink)
       blinkRef.current.timer += delta;
       let blinkVal = 0;
       if (blinkRef.current.timer > blinkRef.current.nextBlink) {
@@ -537,7 +548,13 @@ function VRMModel({
           blinkVal = Math.sin((elapsed / 0.14) * Math.PI);
         } else {
           blinkRef.current.timer = 0;
-          blinkRef.current.nextBlink = 2.4 + Math.random() * 2.8;
+          if (!blinkRef.current.doublePending && Math.random() < 0.22) {
+            blinkRef.current.doublePending = true;
+            blinkRef.current.nextBlink = 0.18;
+          } else {
+            blinkRef.current.doublePending = false;
+            blinkRef.current.nextBlink = 2.0 + Math.random() * 3.4;
+          }
         }
       }
       exp.setValue("blink", blinkVal);
@@ -555,21 +572,76 @@ function VRMModel({
       exp.setValue("relaxed", emotion === "neutral" ? 0.25 : 0);
     }
 
-    // 4. Procedural head, relaxed arms & idle animation + eye tracking
+    // 4. Non-looping organic head, shoulder/spine & eye-glance animation
+    idlePoseRef.current.timer += delta;
+    if (idlePoseRef.current.timer >= idlePoseRef.current.nextSwitch) {
+      idlePoseRef.current.timer = 0;
+      idlePoseRef.current.nextSwitch =
+        avatarState === "talking" ? 1.1 + Math.random() * 1.8 : 1.5 + Math.random() * 2.7;
+
+      const roll = Math.random();
+      if (roll < 0.42) {
+        // Look left or right with subtle shoulder follow and head tilt
+        const dir = Math.random() > 0.5 ? 1 : -1;
+        const mag = 0.12 + Math.random() * 0.16;
+        idlePoseRef.current.headY = dir * mag;
+        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.09;
+        idlePoseRef.current.headZ = -dir * (0.03 + Math.random() * 0.05);
+        idlePoseRef.current.spineY = dir * (0.03 + Math.random() * 0.04);
+        idlePoseRef.current.spineZ = dir * 0.02;
+        idlePoseRef.current.eyeX = -dir * (0.18 + Math.random() * 0.16);
+        idlePoseRef.current.eyeY = 1.44 + (Math.random() - 0.5) * 0.08;
+      } else if (roll < 0.68) {
+        // Curious head tilt / slight upward or downward glance
+        const tiltDir = Math.random() > 0.5 ? 1 : -1;
+        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.12;
+        idlePoseRef.current.headX = -0.05 + (Math.random() - 0.5) * 0.08;
+        idlePoseRef.current.headZ = tiltDir * (0.06 + Math.random() * 0.06);
+        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.04;
+        idlePoseRef.current.spineZ = tiltDir * 0.025;
+        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.16;
+        idlePoseRef.current.eyeY = 1.46 + (Math.random() - 0.5) * 0.07;
+      } else {
+        // Return gaze toward viewer with slight natural offset
+        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.06;
+        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.04;
+        idlePoseRef.current.headZ = (Math.random() - 0.5) * 0.04;
+        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.02;
+        idlePoseRef.current.spineZ = 0;
+        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.06;
+        idlePoseRef.current.eyeY = 1.44 + (Math.random() - 0.5) * 0.03;
+      }
+    }
+
     const head = vrm.humanoid?.getNormalizedBoneNode("head");
     const spine = vrm.humanoid?.getNormalizedBoneNode("spine");
     const leftUpperArm = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
     const rightUpperArm = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
+    const poseLerp = Math.min(1, delta * (avatarState === "talking" ? 3.8 : 2.3));
+
     if (head) {
-      const targetY = state.pointer.x * 0.25 + (avatarState === "talking" ? Math.sin(t * 3.1) * 0.05 : 0);
+      const talkNod = avatarState === "talking" ? Math.sin(t * 3.7) * 0.035 + Math.cos(t * 2.1) * 0.02 : 0;
+      const talkSway = avatarState === "talking" ? Math.sin(t * 2.4) * 0.045 : 0;
+      const breathHead = Math.sin(t * 1.17) * 0.015 + Math.sin(t * 0.61) * 0.01;
+      const targetY = state.pointer.x * 0.2 + idlePoseRef.current.headY + talkSway;
       const targetX =
-        -state.pointer.y * 0.12 +
-        (avatarState === "thinking" ? -0.12 : avatarState === "listening" ? 0.05 : Math.sin(t * 1.2) * 0.025);
-      head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetY, delta * 5);
-      head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetX, delta * 5);
+        -state.pointer.y * 0.1 +
+        (avatarState === "thinking"
+          ? -0.12
+          : avatarState === "listening"
+            ? 0.05
+            : idlePoseRef.current.headX + breathHead + talkNod);
+      const targetZ = idlePoseRef.current.headZ + Math.sin(t * 0.83) * 0.015;
+
+      head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetY, poseLerp);
+      head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetX, poseLerp);
+      head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, targetZ, poseLerp);
     }
     if (spine) {
-      spine.rotation.x = Math.sin(t * 1.5) * 0.015;
+      const breathSpine = Math.sin(t * 1.31) * 0.014 + Math.sin(t * 0.73) * 0.008;
+      spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, breathSpine, poseLerp);
+      spine.rotation.y = THREE.MathUtils.lerp(spine.rotation.y, idlePoseRef.current.spineY, poseLerp);
+      spine.rotation.z = THREE.MathUtils.lerp(spine.rotation.z, idlePoseRef.current.spineZ, poseLerp);
     }
     if (leftUpperArm) {
       leftUpperArm.rotation.z = 1.32;
@@ -579,10 +651,12 @@ function VRMModel({
     }
 
     if (vrm.lookAt) {
-      // Lively natural micro-saccades + pointer tracking so eyes feel alive
-      const saccadeX = Math.sin(t * 1.15) * 0.14 + Math.sin(t * 2.9) * 0.05 + state.pointer.x * 0.28;
-      const saccadeY = 1.44 + Math.cos(t * 0.85) * 0.06 + state.pointer.y * 0.12;
-      lookTargetRef.current.position.set(saccadeX, saccadeY, 0.95);
+      // Natural irregular eye glances + micro-saccades + pointer tracking
+      const saccadeX = idlePoseRef.current.eyeX + Math.sin(t * 2.3) * 0.03 + state.pointer.x * 0.25;
+      const saccadeY = idlePoseRef.current.eyeY + Math.cos(t * 1.7) * 0.025 + state.pointer.y * 0.1;
+      lookTargetRef.current.position.x = THREE.MathUtils.lerp(lookTargetRef.current.position.x, saccadeX, delta * 6);
+      lookTargetRef.current.position.y = THREE.MathUtils.lerp(lookTargetRef.current.position.y, saccadeY, delta * 6);
+      lookTargetRef.current.position.z = 0.95;
       vrm.lookAt.target = lookTargetRef.current;
     }
 
