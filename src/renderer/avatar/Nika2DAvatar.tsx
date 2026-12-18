@@ -1198,6 +1198,9 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     let rafId = 0;
     let lastTime = performance.now();
     let lastVcamAt = 0;
+    let camScale = 1;
+    let camPanX = 0;
+    let camPanY = 0;
     let vcamCanvas: HTMLCanvasElement | null = null;
 
     const anim = {
@@ -1563,6 +1566,25 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       drawHologramNetwork(ctx, rig.w, rig.h, anim.t, holoPal.hue1, holoPal.hue2);
       drawFloatingNikaText(ctx, rig.w, rig.h, anim.t);
 
+      // Dynamic virtual camera framing (Normal -> Close-up -> Left -> Right every 18s)
+      const camShot = Math.floor(anim.t / 18) % 4;
+      const targetCam =
+        camShot === 1
+          ? { scale: 1.15, panX: 0, panY: 0.055 }
+          : camShot === 2
+            ? { scale: 1.07, panX: -0.065, panY: 0.02 }
+            : camShot === 3
+              ? { scale: 1.07, panX: 0.065, panY: 0.02 }
+              : { scale: 1.0, panX: 0, panY: 0 };
+      camScale = lerp(camScale, targetCam.scale, delta * 1.35);
+      camPanX = lerp(camPanX, targetCam.panX, delta * 1.35);
+      camPanY = lerp(camPanY, targetCam.panY, delta * 1.35);
+
+      ctx.save();
+      ctx.translate(rig.w * (0.5 + camPanX), rig.h * (0.45 + camPanY));
+      ctx.scale(camScale, camScale);
+      ctx.translate(-rig.w * 0.5, -rig.h * 0.45);
+
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
 
@@ -1802,6 +1824,9 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       // 3h. Cyberpunk Hologram FX around Nika (emotion-reactive + anti-loop live motion)
       drawNikaHologramFX(ctx, rig.w, rig.h, anim.t, mouth.volume, holoPal.hue1, holoPal.hue2);
+
+      // End dynamic virtual camera framing transform
+      ctx.restore();
 
       // 3i. Live Comment / Gift / Like Milestone Spotlight Card on screen
       drawLiveSpotlightCard(ctx, rig.w, rig.h, anim.t, stateRef.current.liveSpotlight, holoPal);

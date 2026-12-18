@@ -23,6 +23,7 @@ import type {
   AppSettings,
   AvatarActivityState,
   ChatMessage,
+  LiveChatFeedItem,
   LiveSpotlightCard,
   EmotionType,
   ListeningMode,
@@ -59,6 +60,7 @@ export default function App() {
   const [subtitleStartedAt, setSubtitleStartedAt] = useState(0);
   const [subtitleDurationMs, setSubtitleDurationMs] = useState(0);
   const [liveSpotlight, setLiveSpotlight] = useState<LiveSpotlightCard | null>(null);
+  const [liveChatFeed, setLiveChatFeed] = useState<LiveChatFeedItem[]>([]);
   const [partialTranscript, setPartialTranscript] = useState("");
   const [inputText, setInputText] = useState("");
 
@@ -424,7 +426,18 @@ export default function App() {
       void sendPromptToNika(turn.prompt, { isLiveTurn: true });
     });
     const offLiveEv = window.nikaAPI?.onTikTokLiveEvent?.((ev) => {
-      if (ev.type === "gift") {
+      if (ev.type === "comment" && ev.text) {
+        setLiveChatFeed((prev) => [
+          ...prev.slice(-5),
+          {
+            id: `lc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "comment",
+            user: ev.user,
+            text: ev.text!,
+            timestamp: ev.timestamp
+          }
+        ]);
+      } else if (ev.type === "gift") {
         const reaction = resolveGiftPoseAndEmotion(ev.giftName, ev.giftCount ?? 1);
         setEmotion(reaction.emotion);
         setGestureSignal({ type: reaction.gesture, seq: Date.now() });
@@ -435,6 +448,27 @@ export default function App() {
           giftCount: ev.giftCount,
           seq: Date.now()
         });
+        setLiveChatFeed((prev) => [
+          ...prev.slice(-5),
+          {
+            id: `lg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "gift",
+            user: ev.user,
+            text: `kirim ${ev.giftName ?? "Gift"} x${ev.giftCount ?? 1}`,
+            timestamp: ev.timestamp
+          }
+        ]);
+      } else if (ev.type === "join" && ev.user.toLowerCase() !== "penonton") {
+        setLiveChatFeed((prev) => [
+          ...prev.slice(-5),
+          {
+            id: `lj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "join",
+            user: ev.user,
+            text: "baru gabung",
+            timestamp: ev.timestamp
+          }
+        ]);
       } else if (ev.type === "follow") {
         setEmotion("happy");
         setGestureSignal({ type: "wave", seq: Date.now() });
@@ -748,6 +782,7 @@ export default function App() {
       subtitleStartedAt,
       subtitleDurationMs,
       liveSpotlight,
+      liveChatFeed,
       mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
       mouthMetrics: isSpeaking
         ? audioPipelineRef.current?.getMouthMetrics()
@@ -767,6 +802,7 @@ export default function App() {
     subtitleStartedAt,
     subtitleDurationMs,
     liveSpotlight,
+    liveChatFeed,
     isSpeaking
   ]);
 

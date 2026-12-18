@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AvatarActivityState,
   EmotionType,
+  LiveChatFeedItem,
   LiveSpotlightCard,
   MoodType
 } from "../../shared/types/index";
@@ -26,14 +27,27 @@ interface OverlayState {
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
+  liveChatFeed?: LiveChatFeedItem[];
 }
 
-type BgPresetId = "cyber" | "dark" | "green" | "blue" | "transparent" | "custom-color" | "custom-image";
+type BgPresetId = "auto" | "cyber" | "dark" | "green" | "blue" | "transparent" | "custom-color" | "custom-image";
+
+const AUTO_THEMES = [
+  "radial-gradient(circle at 50% 40%, #3b0764 0%, #1e1b4b 45%, #090612 100%)",
+  "radial-gradient(circle at 42% 38%, #0e7490 0%, #172554 48%, #060914 100%)",
+  "radial-gradient(circle at 58% 42%, #831843 0%, #311042 48%, #0a0514 100%)",
+  "radial-gradient(circle at 48% 36%, #065f46 0%, #0f172a 50%, #050811 100%)",
+  "radial-gradient(circle at 52% 44%, #4338ca 0%, #1e1b4b 48%, #070612 100%)"
+];
 
 const BG_PRESETS: Record<Exclude<BgPresetId, "custom-color" | "custom-image">, { label: string; css: string }> = {
+  auto: {
+    label: "Auto Dinamis",
+    css: AUTO_THEMES[0]
+  },
   cyber: {
     label: "Cyber Neon",
-    css: "radial-gradient(circle at 50% 40%, #3b0764 0%, #1e1b4b 45%, #090612 100%)"
+    css: AUTO_THEMES[0]
   },
   dark: {
     label: "Studio Dark",
@@ -70,8 +84,9 @@ export const OverlayView: React.FC = () => {
 
   const [bgPreset, setBgPreset] = useState<BgPresetId>(() => {
     const saved = localStorage.getItem("nika_overlay_bg_preset") as BgPresetId | null;
-    return saved || "cyber";
+    return saved || "auto";
   });
+  const [autoThemeIdx, setAutoThemeIdx] = useState(0);
   const [customColor, setCustomColor] = useState<string>(
     () => localStorage.getItem("nika_overlay_bg_color") || "#1a1033"
   );
@@ -130,6 +145,14 @@ export const OverlayView: React.FC = () => {
     return () => es.close();
   }, []);
 
+  useEffect(() => {
+    if (bgPreset !== "auto") return;
+    const timer = window.setInterval(() => {
+      setAutoThemeIdx((i) => (i + 1) % AUTO_THEMES.length);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [bgPreset]);
+
   const backgroundStyle: React.CSSProperties =
     bgPreset === "custom-image" && customImage
       ? {
@@ -139,7 +162,9 @@ export const OverlayView: React.FC = () => {
         }
       : bgPreset === "custom-color"
         ? { background: customColor }
-        : { background: BG_PRESETS[bgPreset === "custom-image" ? "cyber" : bgPreset].css };
+        : bgPreset === "auto"
+          ? { background: AUTO_THEMES[autoThemeIdx], transition: "background 2.4s ease" }
+          : { background: BG_PRESETS[bgPreset === "custom-image" ? "cyber" : bgPreset].css };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -216,6 +241,54 @@ export const OverlayView: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {state.liveChatFeed && state.liveChatFeed.length > 0 && (
+            <div
+              style={{
+                position: "absolute",
+                left: 14,
+                bottom: 54,
+                zIndex: 18,
+                width: 240,
+                display: "flex",
+                flexDirection: "column",
+                gap: 5,
+                pointerEvents: "none"
+              }}
+            >
+              {state.liveChatFeed.slice(-5).map((item) => (
+                <div
+                  key={item.id}
+                  style={{
+                    padding: "5px 9px",
+                    borderRadius: 10,
+                    background: "rgba(9, 13, 30, 0.72)",
+                    border: "1px solid rgba(56, 239, 255, 0.28)",
+                    backdropFilter: "blur(6px)",
+                    fontSize: 11.5,
+                    lineHeight: 1.3,
+                    color: "#f8fafc",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.28)"
+                  }}
+                >
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      color:
+                        item.kind === "gift"
+                          ? "#fde047"
+                          : item.kind === "join"
+                            ? "#67e8f9"
+                            : "#c084fc"
+                    }}
+                  >
+                    @{item.user}
+                  </span>{" "}
+                  <span style={{ opacity: 0.92 }}>{item.text}</span>
+                </div>
+              ))}
             </div>
           )}
         </>

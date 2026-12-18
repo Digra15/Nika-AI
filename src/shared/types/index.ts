@@ -228,3 +228,11 @@ export interface LiveSpotlightCard {
   totalLikes?: number;
   seq: number;
 }
+
+export interface LiveChatFeedItem {
+  id: string;
+  kind: "comment" | "gift" | "join";
+  user: string;
+  text: string;
+  timestamp: number;
+}
