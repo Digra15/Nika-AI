@@ -387,7 +387,7 @@ export class TikTokLiveConnectorService {
         this.emitStatus();
         return {
           event: lastGiftEv ?? { type: "gift", user: "penonton", timestamp: now },
-          prompt: `[TikTok Live - Rangkuman Gift]\nGift yang baru masuk: ${summary}.${contextHint}\n${vibe}\nUcapkan terima kasih secara rangkuman yang seru & hangat, lalu lempar satu topik/pertanyaan seru ke penonton biar chat ramai!`
+          prompt: `[TikTok Live - Rangkuman Gift]\nGift yang baru masuk: ${summary}.${contextHint}\n${vibe}\nUcapkan terima kasih secara rangkuman yang seru & hangat, boleh selipkan info singkat kalau link web/kontak/saweran ada di bio zythera.web.id, lalu lempar satu topik/pertanyaan seru ke penonton!`
         };
       }
     }

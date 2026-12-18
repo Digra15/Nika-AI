@@ -86,6 +86,12 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showStageDemo, setShowStageDemo] = useState(false);
   const [petMode, setPetMode] = useState(false);
+  const [cleanStreamHud, setCleanStreamHud] = useState(false);
+  const [liveHudStatus, setLiveHudStatus] = useState<{
+    connected: boolean;
+    username: string | null;
+    viewerCount: number;
+  }>({ connected: false, username: null, viewerCount: 0 });
   const [petChatOpen, setPetChatOpen] = useState(false);
   const [pttActive, setPttActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
@@ -309,12 +315,22 @@ export default function App() {
   useEffect(() => {
     void window.nikaAPI?.getTikTokLiveStatus?.().then((status) => {
       liveConnectedRef.current = Boolean(status?.connected);
+      setLiveHudStatus({
+        connected: Boolean(status?.connected),
+        username: status?.username ?? null,
+        viewerCount: status?.viewerCount ?? 0
+      });
       if (status?.connected && (status.queueSize ?? 0) > 0) {
         scheduleLiveTurn(250);
       }
     });
     const offStatus = window.nikaAPI?.onTikTokLiveStatus?.((status) => {
       liveConnectedRef.current = Boolean(status?.connected);
+      setLiveHudStatus({
+        connected: Boolean(status?.connected),
+        username: status?.username ?? null,
+        viewerCount: status?.viewerCount ?? 0
+      });
       if (status?.connected && (status.queueSize ?? 0) > 0) {
         scheduleLiveTurn(250);
       }
@@ -917,12 +933,106 @@ export default function App() {
       <main className="nika-main">
         <section className="nika-stage">
           <div className="nika-hud-top-left">
-            <span className="nika-pill cyan">State: {avatarState.toUpperCase()}</span>
-            <span className="nika-pill">Emotion: {emotion}</span>
-            <span className="nika-pill" title={`Happiness ${mind.happiness} | Energy ${mind.energy} | Trust ${mind.trust}`}>
-              Mood: {mind.mood} · ❤️ {mind.affection}%
+            <span className="nika-pill cyan">
+              <span
+                className={`nika-hud-dot ${
+                  avatarState === "talking"
+                    ? "talking"
+                    : avatarState === "thinking"
+                      ? "thinking"
+                      : avatarState === "listening"
+                        ? "listening"
+                        : "idle"
+                }`}
+              />
+              {avatarState === "talking"
+                ? "SPEAKING"
+                : avatarState === "thinking"
+                  ? "THINKING"
+                  : avatarState === "listening"
+                    ? "LISTENING"
+                    : "STANDBY"}
             </span>
-            {lastSpeaker && (
+
+            {!cleanStreamHud && (
+              <>
+                <span
+                  className="nika-pill"
+                  style={{
+                    borderColor:
+                      emotion === "happy" || emotion === "excited" || emotion === "laugh"
+                        ? "rgba(250, 204, 21, 0.45)"
+                        : emotion === "love" || emotion === "shy"
+                          ? "rgba(244, 114, 182, 0.5)"
+                          : emotion === "angry"
+                            ? "rgba(248, 113, 113, 0.5)"
+                            : emotion === "sad"
+                              ? "rgba(96, 165, 250, 0.5)"
+                              : "rgba(167, 139, 250, 0.35)"
+                  }}
+                >
+                  {emotion === "happy"
+                    ? "😊"
+                    : emotion === "excited"
+                      ? "✨"
+                      : emotion === "laugh"
+                        ? "😄"
+                        : emotion === "love"
+                          ? "💖"
+                          : emotion === "thinking"
+                            ? "🤔"
+                            : emotion === "surprised"
+                              ? "😮"
+                              : emotion === "sad"
+                                ? "🥺"
+                                : emotion === "angry"
+                                  ? "😤"
+                                  : emotion === "shy"
+                                    ? "😳"
+                                    : emotion === "smug"
+                                      ? "😏"
+                                      : emotion === "sleepy"
+                                        ? "😴"
+                                        : emotion === "confused"
+                                          ? "😵"
+                                          : "🟣"}{" "}
+                  {emotion}
+                </span>
+
+                <span
+                  className="nika-pill"
+                  title={`Mood: ${mind.mood} | Happiness ${mind.happiness}% | Energy ${mind.energy}% | Trust ${mind.trust}%`}
+                >
+                  <span>{mind.mood}</span>
+                  <span className="nika-affection-track">
+                    <span
+                      className="nika-affection-fill"
+                      style={{ width: `${Math.max(0, Math.min(100, mind.affection))}%` }}
+                    />
+                  </span>
+                  <span>❤️ {mind.affection}%</span>
+                </span>
+              </>
+            )}
+
+            {liveHudStatus.connected && (
+              <span className="nika-pill live">
+                <span className="nika-hud-dot live" />
+                LIVE {liveHudStatus.username ? `@${liveHudStatus.username}` : ""} · 👥{" "}
+                {liveHudStatus.viewerCount}
+              </span>
+            )}
+
+            <button
+              type="button"
+              className="nika-pill bio"
+              title="Web, Kontak & Saweran: https://zythera.web.id (Klik untuk salin)"
+              onClick={() => void navigator.clipboard?.writeText("https://zythera.web.id")}
+            >
+              🔗 zythera.web.id
+            </button>
+
+            {!cleanStreamHud && lastSpeaker && (
               <span className="nika-pill">
                 {lastSpeaker}
                 {lastVoiceEmotion && lastVoiceEmotion !== "neutral"
@@ -930,14 +1040,23 @@ export default function App() {
                   : ""}
               </span>
             )}
-            {activePlan && (
+            {!cleanStreamHud && activePlan && (
               <span className="nika-pill" title={activePlan.goal}>
                 Plan: {activePlan.doneCount}/{activePlan.totalCount}
               </span>
             )}
-            {activeTool && (
+            {!cleanStreamHud && activeTool && (
               <span className="nika-pill cyan">Agent: {activeTool}</span>
             )}
+
+            <button
+              type="button"
+              className="nika-hud-toggle"
+              title={cleanStreamHud ? "Tampilkan semua status HUD" : "Mode Clean Stream (HUD Minimal)"}
+              onClick={() => setCleanStreamHud((v) => !v)}
+            >
+              {cleanStreamHud ? "◉" : "◎"}
+            </button>
           </div>
 
           {audioPipelineRef.current && (

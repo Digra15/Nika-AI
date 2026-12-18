@@ -121,12 +121,19 @@ body,
 
 .nika-hud-top-left {
   position: absolute;
-  top: 16px;
-  left: 16px;
+  top: 14px;
+  left: 14px;
+  right: 14px;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   z-index: 10;
+  pointer-events: none;
+}
+
+.nika-hud-top-left > * {
+  pointer-events: auto;
 }
 
 .nika-pill {
@@ -135,18 +142,119 @@ body,
   gap: 7px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  backdrop-filter: blur(12px);
+  background: rgba(15, 12, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
 }
 
 .nika-pill.cyan {
   border-color: var(--border-accent);
   color: var(--cyan-soft);
+}
+
+.nika-pill.live {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fecdd3;
+}
+
+.nika-pill.bio {
+  border-color: rgba(168, 85, 247, 0.45);
+  background: rgba(88, 28, 135, 0.28);
+  color: #e9d5ff;
+  cursor: pointer;
+}
+
+.nika-pill.bio:hover {
+  border-color: rgba(192, 132, 252, 0.8);
+  transform: translateY(-1px);
+}
+
+.nika-hud-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.nika-hud-dot.idle {
+  background: #a78bfa;
+  box-shadow: 0 0 8px rgba(167, 139, 250, 0.6);
+}
+
+.nika-hud-dot.listening {
+  background: #34d399;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.8);
+  animation: nikaPulse 1.5s infinite ease-in-out;
+}
+
+.nika-hud-dot.talking {
+  background: #f472b6;
+  box-shadow: 0 0 10px rgba(244, 114, 182, 0.85);
+  animation: nikaPulse 0.75s infinite ease-in-out;
+}
+
+.nika-hud-dot.thinking {
+  background: #38bdf8;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+  animation: nikaPulse 1s infinite ease-in-out;
+}
+
+.nika-hud-dot.live {
+  background: #fb7185;
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.9);
+  animation: nikaPulse 1.1s infinite ease-in-out;
+}
+
+.nika-affection-track {
+  width: 42px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.nika-affection-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f472b6, #a855f7);
+  transition: width 300ms ease;
+}
+
+.nika-hud-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 12, 28, 0.65);
+  color: var(--text-secondary);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+
+.nika-hud-toggle:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+@keyframes nikaPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.65;
+  }
 }
 
 .nika-status-dot {
@@ -359,6 +467,131 @@ body,
   width: 100%;
   min-width: 0;
   margin: 4px 0 0;
+}
+
+/* Frameless desktop window and compact NIKA pet layout. */
+.nika-topbar {
+  -webkit-app-region: drag;
+}
+
+.nika-topbar button,
+.nika-topbar select {
+  -webkit-app-region: no-drag;
+}
+
+.pet-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  -webkit-app-region: no-drag;
+}
+
+.pet-window-controls .nika-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+.pet-window-controls .pet-chat-toggle {
+  display: none;
+}
+
+body.pet-mode,
+body.pet-mode #root {
+  background: transparent;
+}
+
+.nika-shell.pet-mode {
+  grid-template-rows: 42px 1fr;
+  background: transparent;
+  border: 1px solid rgba(216, 180, 254, 0.34);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.38), 0 0 22px rgba(168, 85, 247, 0.16);
+}
+
+.pet-mode .nika-topbar {
+  padding: 0 10px 0 14px;
+  background: rgba(14, 10, 24, 0.9);
+  border-bottom: 1px solid rgba(216, 180, 254, 0.18);
+}
+
+.pet-mode .nika-brand-sub,
+.pet-mode .nika-topbar-actions {
+  display: none;
+}
+
+.pet-mode .pet-window-controls {
+  margin-left: auto;
+}
+
+.pet-mode .pet-chat-toggle {
+  display: inline-flex;
+}
+
+.pet-mode .nika-main {
+  display: block;
+  min-height: 0;
+  background: transparent;
+}
+
+.pet-mode .nika-stage {
+  background: transparent;
+}
+
+.pet-mode .nika-hud-top-left {
+  display: none;
+}
+
+.pet-mode .nika-voice-dock {
+  bottom: 12px;
+  left: 50%;
+  padding: 5px;
+  transform: translateX(-50%);
+  background: rgba(14, 10, 24, 0.86);
+  border-color: rgba(216, 180, 254, 0.2);
+}
+
+.pet-mode .nika-voice-dock > .nika-select,
+.pet-mode .nika-voice-dock button[title*="Kamera"],
+.pet-mode .nika-voice-dock button[title*="Layar"] {
+  display: none;
+}
+
+.pet-mode .nika-voice-dock .nika-btn {
+  min-height: 34px;
+}
+
+.pet-mode .nika-transcript-float {
+  bottom: 62px;
+  max-width: calc(100% - 32px);
+}
+
+.pet-mode .nika-sidebar {
+  display: none;
+}
+
+.pet-mode.pet-chat-open .nika-sidebar {
+  position: absolute;
+  right: 8px;
+  bottom: 58px;
+  display: flex;
+  width: calc(100% - 16px);
+  height: 52%;
+  border: 1px solid rgba(216, 180, 254, 0.24);
+  border-radius: 14px;
+  background: rgba(13, 12, 22, 0.96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+}
+
+.pet-mode .nika-chat-list {
+  padding: 10px;
+}
+
+.pet-mode .nika-input-bar {
+  padding: 8px;
 }
 
 .nika-select:focus {
