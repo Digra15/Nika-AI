@@ -146,6 +146,7 @@ function VRMModel({
   const blinkRef = useRef({ timer: 0, nextBlink: 3.2 });
   const smoothMouth = useRef({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
   const wireMaterialsRef = useRef<THREE.MeshBasicMaterial[]>([]);
+  const eyeGlowSpritesRef = useRef<THREE.Sprite[]>([]);
 
   useEffect(() => {
     if (!avatarBase64 && !avatarUrl) {
@@ -179,18 +180,40 @@ function VRMModel({
         wireMaterialsRef.current = [];
 
         if (wireframeHolo) {
+          const isHeadMesh = (name: string): boolean => {
+            if (/body|cloth|top|bottom|skirt|pant|dress|shoe|sock|arm|leg|hand|torso|ribbon|tie/i.test(name)) {
+              return false;
+            }
+            return /face|head|hair|eye|brow|lash|mouth|tongue|teeth|ear|accessory/i.test(name);
+          };
+
+          const makeHoloMat = (matName: string): THREE.MeshBasicMaterial => {
+            const isIris = /eyeiris|eyehighlight|iris|pupil/i.test(matName);
+            const isEyeWhite = /eyewhite|sclera/i.test(matName);
+            const isMouth = /mouth|lip/i.test(matName);
+            const mat = new THREE.MeshBasicMaterial({
+              color: isIris ? 0x67e8f9 : isMouth ? 0xfb7185 : isEyeWhite ? 0x1e1b4b : 0xf472b6,
+              wireframe: !isIris && !isMouth,
+              transparent: true,
+              opacity: isIris ? 1.0 : isEyeWhite ? 0.35 : isMouth ? 0.92 : 0.78,
+              toneMapped: false
+            });
+            wireMaterialsRef.current.push(mat);
+            return mat;
+          };
+
           gltf.scene.traverse((obj) => {
             if ((obj as THREE.Mesh).isMesh) {
               const mesh = obj as THREE.Mesh;
-              const isEye = /eye|iris|pupil|highlight/i.test(mesh.name);
-              const wireMat = new THREE.MeshBasicMaterial({
-                color: isEye ? 0x67e8f9 : 0xf472b6,
-                wireframe: !isEye,
-                transparent: true,
-                opacity: isEye ? 0.92 : 0.78
-              });
-              wireMaterialsRef.current.push(wireMat);
-              mesh.material = wireMat;
+              if (!isHeadMesh(mesh.name)) {
+                mesh.visible = false;
+                return;
+              }
+              if (Array.isArray(mesh.material)) {
+                mesh.material = mesh.material.map((m) => makeHoloMat(m?.name || mesh.name));
+              } else {
+                mesh.material = makeHoloMat(mesh.material?.name || mesh.name);
+              }
             }
           });
         }
@@ -199,6 +222,45 @@ function VRMModel({
           VRMUtils.removeUnnecessaryVertices(gltf.scene);
           VRMUtils.combineSkeletons(gltf.scene);
           loadedVrm.scene.rotation.y = Math.PI;
+
+          // Attach additive neon glow sprites to left & right eyes when in wireframeHolo mode
+          eyeGlowSpritesRef.current = [];
+          if (wireframeHolo) {
+            const glowCanvas = document.createElement("canvas");
+            glowCanvas.width = 64;
+            glowCanvas.height = 64;
+            const gCtx = glowCanvas.getContext("2d");
+            if (gCtx) {
+              const grad = gCtx.createRadialGradient(32, 32, 2, 32, 32, 32);
+              grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+              grad.addColorStop(0.28, "rgba(103, 232, 249, 0.92)");
+              grad.addColorStop(0.6, "rgba(244, 114, 182, 0.4)");
+              grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+              gCtx.fillStyle = grad;
+              gCtx.fillRect(0, 0, 64, 64);
+            }
+            const glowTex = new THREE.CanvasTexture(glowCanvas);
+            for (const boneName of ["leftEye", "rightEye"] as const) {
+              const eyeBone = loadedVrm.humanoid?.getNormalizedBoneNode(boneName);
+              if (eyeBone) {
+                const sprite = new THREE.Sprite(
+                  new THREE.SpriteMaterial({
+                    map: glowTex,
+                    color: 0x67e8f9,
+                    transparent: true,
+                    opacity: 0.85,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                  })
+                );
+                sprite.position.set(0, 0, 0.032);
+                sprite.scale.set(0.075, 0.075, 1);
+                eyeBone.add(sprite);
+                eyeGlowSpritesRef.current.push(sprite);
+              }
+            }
+          }
+
           setVrm(loadedVrm);
           setRawGroup(null);
         } else {
@@ -260,6 +322,10 @@ function VRMModel({
         }
       }
       exp.setValue("blink", blinkVal);
+      for (const sp of eyeGlowSpritesRef.current) {
+        const sy = Math.max(0.008, 0.075 * (1 - blinkVal * 0.92));
+        sp.scale.set(0.075, sy, 1);
+      }
 
       // 3. Emotion expression
       exp.setValue("happy", emotion === "happy" || emotion === "laugh" ? 0.85 : 0);
@@ -307,12 +373,12 @@ function VRMModel({
 }
 
 const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
-  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.44, 0.78] : [0, 1.35, 1.8];
-  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.4, 0] : [0, 1.2, 0];
+  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.47, 0.56] : [0, 1.35, 1.8];
+  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.44, 0] : [0, 1.2, 0];
 
   return (
     <Canvas
-      camera={{ position: camPos, fov: props.wireframeHolo ? 32 : 35 }}
+      camera={{ position: camPos, fov: props.wireframeHolo ? 30 : 35 }}
       shadows={!props.wireframeHolo}
       gl={{ alpha: true, antialias: true }}
     >
