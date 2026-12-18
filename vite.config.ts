@@ -4,6 +4,7 @@ import path from "path";
 
 export default defineConfig({
   plugins: [react()],
+  assetsInclude: ["**/*.vrm"],
   root: path.resolve(__dirname, "src/renderer"),
   base: "./",
   resolve: {

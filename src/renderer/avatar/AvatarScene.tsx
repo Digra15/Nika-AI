@@ -8,6 +8,7 @@ import type {
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import type { AvatarGestureType } from "./AvatarController";
 import { Nika2DAvatar } from "./Nika2DAvatar";
+import nikaVrmUrl from "../assets/avatar/nika_3d.vrm?url";
 
 const LazyAvatar3DCanvas = React.lazy(() => import("./Avatar3DCanvas"));
 
@@ -30,6 +31,47 @@ interface AvatarSceneProps {
 }
 
 export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
+  if (!props.avatarBase64 && props.avatarStyle === "wireframe") {
+    return (
+      <div style={{ position: "relative", width: "100%", height: "100%" }}>
+        <Suspense fallback={null}>
+          <LazyAvatar3DCanvas
+            avatarBase64={null}
+            avatarUrl={nikaVrmUrl}
+            wireframeHolo={true}
+            avatarState={props.avatarState}
+            emotion={props.emotion}
+            mood={props.mood}
+            gestureSignal={props.gestureSignal}
+            activeTool={props.activeTool}
+            cameraActive={props.cameraActive}
+            petMode={true}
+            audioPipeline={props.audioPipeline}
+          />
+        </Suspense>
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+          <Nika2DAvatar
+            avatarState={props.avatarState}
+            emotion={props.emotion}
+            mood={props.mood}
+            gestureSignal={props.gestureSignal}
+            activeTool={props.activeTool}
+            cameraActive={props.cameraActive}
+            transparentBackground={true}
+            virtualCamActive={props.virtualCamActive}
+            subtitleText={props.subtitleText}
+            subtitleStartedAt={props.subtitleStartedAt}
+            subtitleDurationMs={props.subtitleDurationMs}
+            liveSpotlight={props.liveSpotlight}
+            avatarStyle="anime"
+            hideCharacter={true}
+            audioPipeline={props.audioPipeline}
+          />
+        </div>
+      </div>
+    );
+  }
+
   if (!props.avatarBase64) {
     return (
       <Nika2DAvatar

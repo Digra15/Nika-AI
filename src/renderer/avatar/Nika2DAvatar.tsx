@@ -177,6 +177,7 @@ interface Nika2DAvatarProps {
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
   avatarStyle?: "anime" | "wireframe";
+  hideCharacter?: boolean;
   audioPipeline: AudioPipeline;
 }
 
@@ -1108,6 +1109,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   subtitleDurationMs = 0,
   liveSpotlight = null,
   avatarStyle = "anime",
+  hideCharacter = false,
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1127,7 +1129,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleStartedAt,
     subtitleDurationMs,
     liveSpotlight,
-    avatarStyle
+    avatarStyle,
+    hideCharacter
   });
   stateRef.current = {
     avatarState,
@@ -1140,7 +1143,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleStartedAt,
     subtitleDurationMs,
     liveSpotlight,
-    avatarStyle
+    avatarStyle,
+    hideCharacter
   };
 
   useEffect(() => {
@@ -1819,21 +1823,22 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
 
-      const isWireframe = stateRef.current.avatarStyle === "wireframe";
-      if (isWireframe) {
-        if (!charCanvas || charCanvas.width !== rig.w || charCanvas.height !== rig.h) {
-          charCanvas = document.createElement("canvas");
-          charCanvas.width = rig.w;
-          charCanvas.height = rig.h;
+      if (!stateRef.current.hideCharacter) {
+        const isWireframe = stateRef.current.avatarStyle === "wireframe";
+        if (isWireframe) {
+          if (!charCanvas || charCanvas.width !== rig.w || charCanvas.height !== rig.h) {
+            charCanvas = document.createElement("canvas");
+            charCanvas.width = rig.w;
+            charCanvas.height = rig.h;
+          }
+          const cCtx = charCanvas.getContext("2d");
+          if (cCtx) {
+            cCtx.clearRect(0, 0, rig.w, rig.h);
+            ctx = cCtx;
+          }
         }
-        const cCtx = charCanvas.getContext("2d");
-        if (cCtx) {
-          cCtx.clearRect(0, 0, rig.w, rig.h);
-          ctx = cCtx;
-        }
-      }
 
-      // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
+        // 1. Back Hair Layer (behind torso & head, sways in wind from crown pivot)
       ctx.save();
       ctx.translate(neckPivotX + anim.headX, neckPivotY + anim.headY);
       ctx.rotate(anim.headRot);
@@ -2067,7 +2072,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       ctx.restore();
 
-      if (isWireframe && charCanvas) {
+      if (stateRef.current.avatarStyle === "wireframe" && charCanvas) {
         ctx = mainCtx;
         if (!sampleCanvas) {
           sampleCanvas = document.createElement("canvas");
@@ -2084,6 +2089,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
           mouth.volume,
           holoPal
         );
+      }
       }
 
       // 3h. Cyberpunk Hologram FX around Nika (emotion-reactive + anti-loop live motion)

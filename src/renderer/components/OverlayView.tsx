@@ -97,7 +97,7 @@ export const OverlayView: React.FC = () => {
     () => localStorage.getItem("nika_overlay_show_hud") !== "0"
   );
   const [avatarStyle, setAvatarStyle] = useState<"wireframe" | "anime">(() => {
-    const saved = localStorage.getItem("nika_overlay_avatar_style_v2");
+    const saved = localStorage.getItem("nika_overlay_avatar_style_v4");
     return saved === "anime" ? "anime" : "wireframe";
   });
   const [controlsOpen, setControlsOpen] = useState(false);
@@ -133,7 +133,7 @@ export const OverlayView: React.FC = () => {
   }, [showHud]);
 
   useEffect(() => {
-    localStorage.setItem("nika_overlay_avatar_style_v2", avatarStyle);
+    localStorage.setItem("nika_overlay_avatar_style_v4", avatarStyle);
   }, [avatarStyle]);
 
   useEffect(() => {
