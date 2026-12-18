@@ -379,6 +379,9 @@ function drawLiveSpotlightCard(
   ctx.restore();
 }
 
+let cachedHoloSampleAt = 0;
+let cachedHoloPts: Array<{ x: number; y: number; s: number; tier: 0 | 1 | 2; seed: number }> = [];
+
 function drawNikaParticleHologram(
   ctx: CanvasRenderingContext2D,
   charCanvas: HTMLCanvasElement,
@@ -389,85 +392,88 @@ function drawNikaParticleHologram(
   voiceEnergy: number,
   pal: { hue1: number; hue2: number }
 ): void {
-  const sw = sampleCanvas.width;
-  const sh = sampleCanvas.height;
-  const sCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
-  if (!sCtx) return;
-
-  sCtx.clearRect(0, 0, sw, sh);
-  sCtx.drawImage(charCanvas, 0, 0, sw, sh);
-  const img = sCtx.getImageData(0, 0, sw, sh).data;
-
-  const scaleX = w / sw;
-  const scaleY = h / sh;
   const boost = Math.min(1, voiceEnergy * 1.6);
+  const nowMs = performance.now();
 
-  ctx.save();
-  // 1. Faint holographic silhouette underneath so Nika's eyes, mouth & expressions stay crystal clear
-  ctx.globalAlpha = 0.22 + boost * 0.08;
-  ctx.filter = `hue-rotate(${Math.round(pal.hue1 - 190)}deg) saturate(1.4) brightness(1.15)`;
-  ctx.drawImage(charCanvas, 0, 0, w, h);
-  ctx.filter = "none";
-  ctx.globalAlpha = 1;
+  // Re-sample silhouette at ~8 Hz (every 120ms) on a tiny 90x120 grid to avoid GPU->CPU stalls
+  if (nowMs - cachedHoloSampleAt >= 120 || cachedHoloPts.length === 0) {
+    cachedHoloSampleAt = nowMs;
+    const sw = sampleCanvas.width;
+    const sh = sampleCanvas.height;
+    const sCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+    if (sCtx) {
+      sCtx.clearRect(0, 0, sw, sh);
+      sCtx.drawImage(charCanvas, 0, 0, sw, sh);
+      const img = sCtx.getImageData(0, 0, sw, sh).data;
+      const scaleX = w / sw;
+      const scaleY = h / sh;
+      const nextPts: typeof cachedHoloPts = [];
+      const step = 3;
 
-  // 2. Render live animated Nika silhouette as glowing JARVIS hologram particles
-  ctx.globalCompositeOperation = "screen";
-  const step = 2;
-  const brightPts: Array<[number, number, number]> = [];
-  const midPts: Array<[number, number, number]> = [];
-  const accentPts: Array<[number, number, number]> = [];
+      for (let sy = 1; sy < sh - 1; sy += step) {
+        for (let sx = 1; sx < sw - 1; sx += step) {
+          const idx = (sy * sw + sx) * 4;
+          const a = img[idx + 3];
+          if (a < 50) continue;
 
-  for (let sy = 1; sy < sh - 1; sy += step) {
-    for (let sx = 1; sx < sw - 1; sx += step) {
-      const idx = (sy * sw + sx) * 4;
-      const a = img[idx + 3];
-      if (a < 45) continue;
+          const luma = (0.299 * img[idx] + 0.587 * img[idx + 1] + 0.114 * img[idx + 2]) / 255;
+          const aRight = img[(sy * sw + (sx + 1)) * 4 + 3];
+          const aDown = img[((sy + 1) * sw + sx) * 4 + 3];
+          const isEdge = aRight < 50 || aDown < 50;
 
-      const r = img[idx];
-      const g = img[idx + 1];
-      const b = img[idx + 2];
-      const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-
-      // Edge detection against right/bottom neighbor for crisp contour particles
-      const aRight = img[((sy * sw + (sx + 1)) * 4) + 3];
-      const aDown = img[(((sy + 1) * sw + sx) * 4) + 3];
-      const isEdge = aRight < 45 || aDown < 45;
-
-      const seed = sx * 0.37 + sy * 0.71;
-      const shimmerX = Math.sin(t * 4.5 + seed) * (1.0 + boost * 3.2);
-      const shimmerY = Math.cos(t * 3.8 + seed * 1.3) * (0.9 + boost * 2.4);
-      const px = sx * scaleX + shimmerX;
-      const py = sy * scaleY + shimmerY;
-      const pSize = isEdge ? 2.6 + boost * 1.1 : 1.7 + luma * 1.4;
-
-      if (isEdge || luma > 0.72) {
-        brightPts.push([px, py, pSize]);
-      } else if ((sx + sy) % 4 === 0) {
-        accentPts.push([px, py, pSize]);
-      } else {
-        midPts.push([px, py, pSize]);
+          const tier: 0 | 1 | 2 = isEdge || luma > 0.72 ? 2 : (sx + sy) % 2 === 0 ? 1 : 0;
+          nextPts.push({
+            x: sx * scaleX,
+            y: sy * scaleY,
+            s: isEdge ? 2.8 : 2.0 + luma * 1.1,
+            tier,
+            seed: sx * 0.37 + sy * 0.71
+          });
+        }
       }
+      cachedHoloPts = nextPts;
     }
   }
 
-  ctx.fillStyle = `hsla(${pal.hue1}, 98%, 74%, 0.72)`;
-  for (let i = 0; i < midPts.length; i++) {
-    const [px, py, s] = midPts[i];
-    ctx.fillRect(px, py, s, s);
+  ctx.save();
+  // 1. Fast holographic Nika base (no expensive ctx.filter)
+  ctx.globalAlpha = 0.42 + boost * 0.12;
+  ctx.drawImage(charCanvas, 0, 0, w, h);
+
+  // Fast cyan/emotion hologram tint pass
+  ctx.globalCompositeOperation = "screen";
+  ctx.globalAlpha = 0.24;
+  ctx.fillStyle = `hsl(${pal.hue1}, 95%, 60%)`;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+
+  // 2. Render cached JARVIS silhouette particles with ZERO shadowBlur (60 FPS)
+  ctx.fillStyle = `hsla(${pal.hue1}, 98%, 74%, 0.68)`;
+  for (let i = 0; i < cachedHoloPts.length; i++) {
+    const p = cachedHoloPts[i];
+    if (p.tier !== 0) continue;
+    const dx = Math.sin(t * 4.2 + p.seed) * (1.0 + boost * 2.8);
+    const dy = Math.cos(t * 3.6 + p.seed) * (0.9 + boost * 2.2);
+    ctx.fillRect(p.x + dx, p.y + dy, p.s, p.s);
   }
 
-  ctx.fillStyle = `hsla(${pal.hue2}, 96%, 72%, 0.78)`;
-  for (let i = 0; i < accentPts.length; i++) {
-    const [px, py, s] = accentPts[i];
-    ctx.fillRect(px, py, s, s);
+  ctx.fillStyle = `hsla(${pal.hue2}, 96%, 72%, 0.76)`;
+  for (let i = 0; i < cachedHoloPts.length; i++) {
+    const p = cachedHoloPts[i];
+    if (p.tier !== 1) continue;
+    const dx = Math.sin(t * 4.2 + p.seed) * (1.0 + boost * 2.8);
+    const dy = Math.cos(t * 3.6 + p.seed) * (0.9 + boost * 2.2);
+    ctx.fillRect(p.x + dx, p.y + dy, p.s, p.s);
   }
 
-  ctx.fillStyle = `hsla(${pal.hue1}, 100%, 88%, 0.94)`;
-  ctx.shadowColor = `hsla(${pal.hue1}, 100%, 70%, 0.85)`;
-  ctx.shadowBlur = 8;
-  for (let i = 0; i < brightPts.length; i++) {
-    const [px, py, s] = brightPts[i];
-    ctx.fillRect(px, py, s, s);
+  ctx.fillStyle = `hsla(${pal.hue1}, 100%, 88%, 0.92)`;
+  for (let i = 0; i < cachedHoloPts.length; i++) {
+    const p = cachedHoloPts[i];
+    if (p.tier !== 2) continue;
+    const dx = Math.sin(t * 4.2 + p.seed) * (1.0 + boost * 2.8);
+    const dy = Math.cos(t * 3.6 + p.seed) * (0.9 + boost * 2.2);
+    const sz = p.s + boost * 0.9;
+    ctx.fillRect(p.x + dx, p.y + dy, sz, sz);
   }
 
   ctx.restore();
@@ -2036,8 +2042,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         ctx = mainCtx;
         if (!sampleCanvas) {
           sampleCanvas = document.createElement("canvas");
-          sampleCanvas.width = 150;
-          sampleCanvas.height = 200;
+          sampleCanvas.width = 90;
+          sampleCanvas.height = 120;
         }
         drawNikaParticleHologram(
           ctx,
