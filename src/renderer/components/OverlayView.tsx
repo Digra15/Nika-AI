@@ -98,7 +98,7 @@ export const OverlayView: React.FC = () => {
   );
   const [avatarStyle, setAvatarStyle] = useState<"wireframe" | "anime">(() => {
     const saved = localStorage.getItem("nika_overlay_avatar_style");
-    return saved === "anime" ? "anime" : "wireframe";
+    return saved === "wireframe" ? "wireframe" : "anime";
   });
   const [controlsOpen, setControlsOpen] = useState(false);
 
