@@ -187,18 +187,18 @@ function VRMModel({
         }
 
         if (wireframeHolo) {
-          const isHeadMesh = (name: string): boolean => {
-            if (/body|cloth|top|bottom|skirt|pant|dress|shoe|sock|arm|leg|hand|torso|ribbon|tie/i.test(name)) {
+          const isBustMesh = (name: string): boolean => {
+            if (/bottom|skirt|pant|shoe|sock|leg/i.test(name)) {
               return false;
             }
-            return /face|head|hair|eye|brow|lash|mouth|tongue|teeth|ear|accessory/i.test(name);
+            return true;
           };
 
           const wireOverlayMat = new THREE.MeshBasicMaterial({
             color: 0xf472b6,
             wireframe: true,
             transparent: true,
-            opacity: 0.42,
+            opacity: 0.36,
             polygonOffset: true,
             polygonOffsetFactor: -1,
             polygonOffsetUnits: -1,
@@ -206,20 +206,20 @@ function VRMModel({
           });
           wireMaterialsRef.current.push(wireOverlayMat);
 
-          const headMeshes: THREE.Mesh[] = [];
+          const bustMeshes: THREE.Mesh[] = [];
           gltf.scene.traverse((obj) => {
             if ((obj as THREE.Mesh).isMesh) {
               const mesh = obj as THREE.Mesh;
-              if (!isHeadMesh(mesh.name)) {
+              if (!isBustMesh(mesh.name)) {
                 mesh.visible = false;
                 return;
               }
-              headMeshes.push(mesh);
+              bustMeshes.push(mesh);
             }
           });
 
-          // Keep original opaque 3D face/eyes/mouth/hair and overlay a synced neon wireframe mesh on top
-          for (const mesh of headMeshes) {
+          // Keep original opaque 3D upper-body/face/eyes/mouth/hair and overlay a synced neon wireframe mesh on top
+          for (const mesh of bustMeshes) {
             if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
               const sm = mesh as THREE.SkinnedMesh;
               const wireClone = new THREE.SkinnedMesh(sm.geometry, wireOverlayMat);
@@ -282,11 +282,11 @@ function VRMModel({
     const t = state.clock.elapsedTime;
     const exp = vrm.expressionManager;
 
-    // 1. Lip-sync (scaled & normalized so VRM mouth opens naturally instead of wide-open)
+    // 1. Lip-sync (balanced scale & normalization so mouth movement is clear without over-opening)
     const mouth = audioPipeline.getMouthMetrics();
-    const mouthScale = 0.42;
+    const mouthScale = 0.68;
     const rawSum = mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh;
-    const norm = rawSum > 1.1 ? 1.1 / rawSum : 1;
+    const norm = rawSum > 1.35 ? 1.35 / rawSum : 1;
     const s = avatarState === "talking" ? mouthScale * norm : 0;
     const targetAa = mouth.aa * s;
     const targetIh = mouth.ih * s;
@@ -334,9 +334,11 @@ function VRMModel({
       exp.setValue("relaxed", emotion === "neutral" ? 0.25 : 0);
     }
 
-    // 4. Procedural head & idle animation + eye tracking
+    // 4. Procedural head, relaxed arms & idle animation + eye tracking
     const head = vrm.humanoid?.getNormalizedBoneNode("head");
     const spine = vrm.humanoid?.getNormalizedBoneNode("spine");
+    const leftUpperArm = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
+    const rightUpperArm = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
     if (head) {
       const targetY = state.pointer.x * 0.25 + (avatarState === "talking" ? Math.sin(t * 3.1) * 0.05 : 0);
       const targetX =
@@ -348,12 +350,18 @@ function VRMModel({
     if (spine) {
       spine.rotation.x = Math.sin(t * 1.5) * 0.015;
     }
+    if (leftUpperArm) {
+      leftUpperArm.rotation.z = -1.18 + Math.sin(t * 1.2) * 0.015;
+    }
+    if (rightUpperArm) {
+      rightUpperArm.rotation.z = 1.18 - Math.sin(t * 1.2) * 0.015;
+    }
 
     if (vrm.lookAt) {
       // Lively natural micro-saccades + pointer tracking so eyes feel alive
       const saccadeX = Math.sin(t * 1.15) * 0.14 + Math.sin(t * 2.9) * 0.05 + state.pointer.x * 0.28;
-      const saccadeY = 1.46 + Math.cos(t * 0.85) * 0.06 + state.pointer.y * 0.12;
-      lookTargetRef.current.position.set(saccadeX, saccadeY, 0.65);
+      const saccadeY = 1.44 + Math.cos(t * 0.85) * 0.06 + state.pointer.y * 0.12;
+      lookTargetRef.current.position.set(saccadeX, saccadeY, 0.95);
       vrm.lookAt.target = lookTargetRef.current;
     }
 
@@ -382,8 +390,8 @@ function VRMModel({
 }
 
 const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
-  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.46, 0.6] : [0, 1.35, 1.8];
-  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.46, 0] : [0, 1.2, 0];
+  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.34, 1.12] : [0, 1.35, 1.8];
+  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.34, 0] : [0, 1.2, 0];
 
   return (
     <Canvas
