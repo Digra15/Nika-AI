@@ -64,18 +64,18 @@ function drawNikaWireframeMesh(
   }
 
   ctx.save();
-  // 1. Draw Nika's live animated character cleanly underneath so face, eyes & lip-sync are 100% Nika
-  ctx.globalAlpha = 0.62 + boost * 0.12;
+  // 1. Subtle holographic ghost base so Nika's face, eyes & lip-sync remain clear without looking like flat 2D paint
+  ctx.globalAlpha = 0.18 + boost * 0.08;
   ctx.drawImage(charCanvas, 0, 0, w, h);
 
-  // 2. Soft holographic tint overlay (screen blend, zero lag)
+  // 2. Holographic neon wash (screen blend)
   ctx.globalCompositeOperation = "screen";
-  ctx.globalAlpha = 0.22;
-  ctx.fillStyle = `hsl(${pal.hue1}, 92%, 58%)`;
+  ctx.globalAlpha = 0.28;
+  ctx.fillStyle = `hsl(${pal.hue1}, 96%, 56%)`;
   ctx.fillRect(0, 0, w, h);
   ctx.globalAlpha = 1;
 
-  // 3. Draw triangulated wireframe mesh directly over Nika's exact silhouette in just 2 stroke calls
+  // 3. Bold glowing triangulated wireframe mesh in the exact shape of Nika
   const cCount = cachedWireCols;
   const rCount = cachedWireRows;
   const verts = cachedWireVerts;
@@ -91,12 +91,11 @@ function drawNikaWireframeMesh(
         if (!vA.active || !vB.active || !vD.active || !vE.active) continue;
 
         // Subtle living hologram micro-wave on mesh vertices
-        const wA = Math.sin(t * 3.2 + r * 0.25 + c * 0.15) * (0.9 + boost * 2.2);
-        const wB = Math.sin(t * 3.2 + r * 0.25 + (c + 1) * 0.15) * (0.9 + boost * 2.2);
-        const wD = Math.sin(t * 3.2 + (r + 1) * 0.25 + c * 0.15) * (0.9 + boost * 2.2);
-        const wE = Math.sin(t * 3.2 + (r + 1) * 0.25 + (c + 1) * 0.15) * (0.9 + boost * 2.2);
+        const wA = Math.sin(t * 3.2 + r * 0.25 + c * 0.15) * (1.2 + boost * 2.6);
+        const wB = Math.sin(t * 3.2 + r * 0.25 + (c + 1) * 0.15) * (1.2 + boost * 2.6);
+        const wD = Math.sin(t * 3.2 + (r + 1) * 0.25 + c * 0.15) * (1.2 + boost * 2.6);
+        const wE = Math.sin(t * 3.2 + (r + 1) * 0.25 + (c + 1) * 0.15) * (1.2 + boost * 2.6);
 
-        // Triangle 1: A -> B -> D -> A, plus diagonal B -> D -> E -> B
         ctx.moveTo(vA.x + wA, vA.y);
         ctx.lineTo(vB.x + wB, vB.y);
         ctx.lineTo(vD.x + wD, vD.y);
@@ -107,11 +106,11 @@ function drawNikaWireframeMesh(
         ctx.lineTo(vD.x + wD, vD.y);
       }
     }
-    ctx.strokeStyle = `hsla(${pal.hue1}, 96%, 72%, ${(0.34 + boost * 0.18).toFixed(3)})`;
-    ctx.lineWidth = 0.85;
+    ctx.strokeStyle = `hsla(${pal.hue1}, 98%, 74%, ${(0.58 + boost * 0.24).toFixed(3)})`;
+    ctx.lineWidth = 1.25;
     ctx.stroke();
 
-    // Brighter accent contour lines on high-contrast features (eyes, bangs, mouth, headphones)
+    // Bright neon contour lines on high-contrast features (eyes, bangs, mouth, headphones)
     ctx.beginPath();
     for (let r = 0; r < rCount - 1; r++) {
       for (let c = 0; c < cCount - 1; c++) {
@@ -120,18 +119,18 @@ function drawNikaWireframeMesh(
         const vB = verts[i0 + 1];
         const vD = verts[i0 + cCount];
         if (!vA.active) continue;
-        if (vB.active && Math.abs(vA.luma - vB.luma) > 0.16) {
+        if (vB.active && Math.abs(vA.luma - vB.luma) > 0.13) {
           ctx.moveTo(vA.x, vA.y);
           ctx.lineTo(vB.x, vB.y);
         }
-        if (vD.active && Math.abs(vA.luma - vD.luma) > 0.16) {
+        if (vD.active && Math.abs(vA.luma - vD.luma) > 0.13) {
           ctx.moveTo(vA.x, vA.y);
           ctx.lineTo(vD.x, vD.y);
         }
       }
     }
-    ctx.strokeStyle = `hsla(${pal.hue2}, 98%, 78%, ${(0.62 + boost * 0.24).toFixed(3)})`;
-    ctx.lineWidth = 1.35;
+    ctx.strokeStyle = `hsla(${pal.hue2}, 100%, 80%, ${(0.88 + boost * 0.12).toFixed(3)})`;
+    ctx.lineWidth = 2.0;
     ctx.stroke();
   }
 
