@@ -269,21 +269,24 @@ function drawLiveSpotlightCard(
 ): void {
   if (!card) return;
   ctx.save();
-  const boxW = Math.min(w * 0.56, 360);
-  const padX = 16;
-  const padY = 12;
+
+  // Big RPG-style dialogue panel centered across lower-mid frame (below face, above spectrum/subtitle)
+  const boxW = Math.min(w * 0.88, 620);
+  const padX = 24;
+  const padY = 18;
   const maxTextW = boxW - padX * 2;
-  const titleFont = `900 13px "Orbitron", "Plus Jakarta Sans", sans-serif`;
-  const bodyFont = `800 16.5px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
+  const bodySize = Math.max(18, Math.round(w * 0.032));
+  const bodyFont = `800 ${bodySize}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
+  const tagFont = `900 ${Math.max(12, Math.round(bodySize * 0.62))}px "Orbitron", "Plus Jakarta Sans", sans-serif`;
 
   let badgeLabel = "💬 KOMENTAR";
   let bodyText = card.text?.trim() || "";
   if (card.kind === "gift") {
     badgeLabel = "🎁 GIFT MASUK";
-    bodyText = `${card.giftName ?? "Gift"} x${card.giftCount ?? 1}`;
+    bodyText = `Mengirim ${card.giftName ?? "Gift"} x${card.giftCount ?? 1}!`;
   } else if (card.kind === "like_milestone") {
     badgeLabel = "❤️ TAP-TAP MILESTONE";
-    bodyText = `${(card.totalLikes ?? 500).toLocaleString("id-ID")} LIKES!`;
+    bodyText = `Tembus ${(card.totalLikes ?? 500).toLocaleString("id-ID")} Likes!`;
   }
 
   ctx.font = bodyFont;
@@ -302,41 +305,76 @@ function drawLiveSpotlightCard(
   if (cur) lines.push(cur);
   const visibleLines = lines.slice(0, 3);
 
-  const lineStep = 22;
-  const boxH = padY * 2 + 44 + visibleLines.length * lineStep;
-  const boxX = w - boxW - w * 0.035;
-  const boxY = h * 0.07 + Math.sin(t * 1.4) * 3;
+  const lineStep = Math.round(bodySize * 1.35);
+  const boxH = Math.max(92, padY * 2 + 12 + visibleLines.length * lineStep);
+  const boxX = (w - boxW) * 0.5;
+  const boxY = h * 0.64 - boxH * 0.5 + Math.sin(t * 1.6) * 2.5;
 
   const borderGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-  borderGrad.addColorStop(0, `hsla(${pal.hue1}, 95%, 68%, 0.92)`);
-  borderGrad.addColorStop(1, `hsla(${pal.hue2}, 95%, 68%, 0.92)`);
+  borderGrad.addColorStop(0, `hsla(${pal.hue1}, 95%, 68%, 0.95)`);
+  borderGrad.addColorStop(1, `hsla(${pal.hue2}, 95%, 68%, 0.95)`);
 
-  ctx.fillStyle = "rgba(9, 13, 30, 0.88)";
+  // Outer RPG dialogue frame
+  ctx.fillStyle = "rgba(8, 11, 26, 0.91)";
   ctx.strokeStyle = borderGrad;
-  ctx.lineWidth = 2.2;
-  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 62%, 0.52)`;
-  ctx.shadowBlur = 16;
+  ctx.lineWidth = 3;
+  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 62%, 0.55)`;
+  ctx.shadowBlur = 20;
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 14);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 16);
   ctx.fill();
   ctx.stroke();
 
+  // Inner subtle RPG double-border line
   ctx.shadowBlur = 0;
-  ctx.font = titleFont;
-  ctx.fillStyle = `hsl(${pal.hue1}, 95%, 74%)`;
+  ctx.strokeStyle = `hsla(${pal.hue2}, 95%, 74%, 0.35)`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(boxX + 6, boxY + 6, boxW - 12, boxH - 12, 11);
+  ctx.stroke();
+
+  // RPG Nameplate Tab on top-left corner of the dialogue box
+  ctx.font = tagFont;
+  const plateText = `${badgeLabel}  ·  @${card.user}`;
+  const plateW = Math.min(boxW - 32, ctx.measureText(plateText).width + 26);
+  const plateH = 28;
+  const plateX = boxX + 18;
+  const plateY = boxY - plateH * 0.58;
+
+  ctx.fillStyle = borderGrad;
+  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 60%, 0.6)`;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.roundRect(plateX, plateY, plateW, plateH, 10);
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#080b1a";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(plateText, plateX + 13, plateY + plateH * 0.52, plateW - 26);
+
+  // RPG Dialogue Body Text
+  ctx.font = bodyFont;
+  ctx.strokeStyle = "rgba(4, 6, 16, 0.95)";
+  ctx.lineWidth = 4;
+  ctx.fillStyle = "#f8fafc";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(badgeLabel, boxX + padX, boxY + padY);
-
-  ctx.font = `900 15.5px "Plus Jakarta Sans", sans-serif`;
-  ctx.fillStyle = "#fde047";
-  ctx.fillText(`@${card.user}`, boxX + padX, boxY + padY + 19);
-
-  ctx.font = bodyFont;
-  ctx.fillStyle = "#f8fafc";
   visibleLines.forEach((line, idx) => {
-    ctx.fillText(line, boxX + padX, boxY + padY + 43 + idx * lineStep);
+    const ly = boxY + padY + 8 + idx * lineStep;
+    ctx.strokeText(line, boxX + padX, ly);
+    ctx.fillText(line, boxX + padX, ly);
   });
+
+  // Animated RPG "▼" continue indicator at bottom-right
+  const blinkAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t * 4.5));
+  ctx.fillStyle = `hsla(${pal.hue1}, 95%, 72%, ${blinkAlpha.toFixed(3)})`;
+  ctx.font = `900 ${Math.max(12, Math.round(bodySize * 0.72))}px sans-serif`;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "bottom";
+  ctx.fillText("▼", boxX + boxW - 14, boxY + boxH - 10);
+
   ctx.restore();
 }
 
