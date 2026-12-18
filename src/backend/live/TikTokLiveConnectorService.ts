@@ -15,8 +15,41 @@ export interface TikTokLiveStatus {
   roomId: string | null;
   viewerCount: number;
   queueSize: number;
+  activeViewers?: string[];
   lastError: string | null;
 }
+
+const COMMENT_STYLES = [
+  "Gaya: santai, singkat, dan apa adanya.",
+  "Gaya: ramah tapi hemat kata, langsung jawab inti.",
+  "Gaya: ekspresif ringan, celetuk natural tanpa basa-basi.",
+  "Gaya: akrab kayak teman nongkrong, tanggapan pendek aja.",
+  "Gaya: kalem tapi hangat, respon spontan.",
+  "Gaya: ceria tipis, tanggapi dengan kalimat segar."
+];
+
+const FOLLOW_STYLES = [
+  "Ucapkan makasih hangat dalam 1 kalimat pendek yang beda dari biasanya.",
+  "Sambut santai kayak teman baru nongkrong dalam 1 kalimat singkat.",
+  "Apresiasi singkat dan ceria dalam 1 kalimat pendek aja.",
+  "Celetuk terima kasih yang akrab dan natural dalam 1 kalimat pendek."
+];
+
+const GIFT_STYLES = [
+  "Ucapkan terima kasih yang tulus & ceria dalam 1 kalimat pendek tanpa bertele-tele.",
+  "Kagum ringan & ucapkan makasih hangat dalam 1 kalimat pendek.",
+  "Respon spontan yang akrab untuk apresiasi gift ini dalam 1 kalimat pendek.",
+  "Terima kasih singkat dengan gaya santai dan senang dalam 1 kalimat pendek.",
+  "Puji kebaikan pengirimnya secara natural dalam 1 kalimat pendek aja."
+];
+
+const JOIN_STYLES = [
+  "Sapa santai yang baru mampir dalam 1 kalimat pendek.",
+  "Sambut hangat biar betah nongkrong dalam 1 kalimat singkat.",
+  "Lempar sapaan akrab yang beda dari biasanya dalam 1 kalimat pendek.",
+  "Sapa ringan dan tanya kabarnya tipis-tipis dalam 1 kalimat pendek.",
+  "Ajak gabung ngobrol santai dalam 1 kalimat pendek aja."
+];
 
 export interface TikTokLiveConnectorCallbacks {
   onEvent?: (event: LiveEvent) => void;
@@ -60,9 +93,12 @@ export class TikTokLiveConnectorService {
   private lastActivityAt = 0;
   private lastJoinGreetAt = 0;
   private hostTurnCount = 0;
-  private lastVibeIdx = -1;
   private recentUsers: string[] = [];
   private recentSnippets: string[] = [];
+  private readonly usedCommentStyles = new Set<number>();
+  private readonly usedFollowStyles = new Set<number>();
+  private readonly usedGiftStyles = new Set<number>();
+  private readonly usedJoinStyles = new Set<number>();
   private pendingGiftSummary = new Map<string, { user: string; giftName: string; count: number }>();
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleInFlight = false;
@@ -70,8 +106,19 @@ export class TikTokLiveConnectorService {
   constructor(options: TikTokLiveConnectorOptions = {}) {
     this.host = options.host ?? new ZytheraLiveHostService();
     this.callbacks = options.callbacks ?? {};
-    this.idleMs = options.idleMs ?? 45_000;
+    this.idleMs = options.idleMs ?? 22_000;
     this.pollIntervalMs = options.pollIntervalMs ?? 5_000;
+  }
+
+  private pickFreshStyle(pool: string[], used: Set<number>): string {
+    if (used.size >= pool.length) used.clear();
+    const available: number[] = [];
+    for (let i = 0; i < pool.length; i += 1) {
+      if (!used.has(i)) available.push(i);
+    }
+    const idx = available[Math.floor(Math.random() * available.length)] ?? 0;
+    used.add(idx);
+    return pool[idx];
   }
 
   getStatus(): TikTokLiveStatus {
@@ -81,6 +128,7 @@ export class TikTokLiveConnectorService {
       roomId: this.roomId,
       viewerCount: this.viewerCount,
       queueSize: this.host.getQueueSize(),
+      activeViewers: this.host.getActiveViewers(20),
       lastError: this.lastError
     };
   }
@@ -140,6 +188,10 @@ export class TikTokLiveConnectorService {
     this.pendingGiftSummary.clear();
     this.recentUsers = [];
     this.recentSnippets = [];
+    this.usedCommentStyles.clear();
+    this.usedFollowStyles.clear();
+    this.usedGiftStyles.clear();
+    this.usedJoinStyles.clear();
 
     this.username = clean;
     this.lastError = null;
@@ -224,6 +276,16 @@ export class TikTokLiveConnectorService {
 
     conn.on(WebcastEvent.ROOM_USER, (data: any) => {
       const count = Number(data?.viewerCount);
+      const rosterSources = [
+        ...(Array.isArray(data?.ranksList) ? data.ranksList : []),
+        ...(Array.isArray(data?.topViewers) ? data.topViewers : [])
+      ];
+      for (const entry of rosterSources) {
+        const name = extractUser(entry);
+        if (name && name.toLowerCase() !== "penonton") {
+          this.host.registerViewer(name, Date.now());
+        }
+      }
       if (Number.isFinite(count) && count >= 0) {
         this.viewerCount = count;
         this.emitStatus();
@@ -296,18 +358,12 @@ export class TikTokLiveConnectorService {
     const excludeSet = new Set(this.recentUsers.slice(-3));
     const comments = this.host.pickMixedComments(1, excludeSet);
 
-    const hostVibes = [
-      "Gaya: santai, singkat, dan apa adanya.",
-      "Gaya: ramah tapi hemat kata, langsung jawab inti.",
-      "Gaya: ekspresif ringan, tidak bertele-tele.",
-      "Gaya: akrab dan kalem, cukup tanggapan pendek."
-    ];
-    let vibeIdx = Math.floor(Math.random() * hostVibes.length);
-    if (vibeIdx === this.lastVibeIdx) {
-      vibeIdx = (vibeIdx + 1) % hostVibes.length;
-    }
-    this.lastVibeIdx = vibeIdx;
-    const vibe = hostVibes[vibeIdx];
+    const vibe = this.pickFreshStyle(COMMENT_STYLES, this.usedCommentStyles);
+    const activeViewers = this.host.getActiveViewers(10, now);
+    const rosterLine =
+      activeViewers.length > 0
+        ? `\nDaftar penonton aktif: ${activeViewers.join(", ")}. Jangan mengarang nama penonton di luar daftar ini.`
+        : `\nJangan mengarang atau menebak nama penonton yang tidak tertulis di event.`;
 
     const flushGiftSummary = (): string => {
       if (this.pendingGiftSummary.size === 0) return "";
@@ -336,13 +392,13 @@ export class TikTokLiveConnectorService {
 
     const contextHint =
       this.recentSnippets.length > 0
-        ? `\nKonteks obrolan barusan: ${this.recentSnippets.slice(-2).join(" | ")}`
+        ? `\nKonteks obrolan barusan (pakai gaya kalimat berbeda, jangan ulangi kata-kata yang sama): ${this.recentSnippets.slice(-2).join(" | ")}`
         : "";
 
     // Sprinkle a follow or join occasionally even when comments exist so everyone feels noticed
-    const maybeFollow = Math.random() < 0.28 ? this.host.nextEventOfType("follow") : null;
+    const maybeFollow = Math.random() < 0.35 ? this.host.nextEventOfType("follow") : null;
     const maybeJoin =
-      !maybeFollow && now - this.lastJoinGreetAt >= 20_000 && Math.random() < 0.25
+      !maybeFollow && now - this.lastJoinGreetAt >= 15_000 && Math.random() < 0.4
         ? this.host.nextEventOfType("join", true)
         : null;
     if (maybeJoin) this.lastJoinGreetAt = now;
@@ -374,12 +430,11 @@ export class TikTokLiveConnectorService {
         `${comments[0].user}: ${comments[0].text ?? ""}`
       );
 
-      const shouldIncludeGifts =
-        this.pendingGiftSummary.size >= 3 ||
-        (this.pendingGiftSummary.size > 0 && Math.random() < 0.35);
-      const giftNote = shouldIncludeGifts
-        ? `\nApresiasi singkat gift masuk: ${flushGiftSummary()}`
-        : "";
+      // Always acknowledge pending gifts promptly alongside comments
+      const giftNote =
+        this.pendingGiftSummary.size > 0
+          ? `\nApresiasi singkat gift masuk: ${flushGiftSummary()}`
+          : "";
       const socialNote = maybeFollow
         ? `\nSapaan tambahan: @${maybeFollow.user} baru follow!`
         : maybeJoin
@@ -388,7 +443,7 @@ export class TikTokLiveConnectorService {
 
       return {
         event: comments[0],
-        prompt: `[TikTok Live - Smart Host]\nKomentar: ${commentList}${giftNote}${socialNote}${contextHint}\n${vibe}\nJawab singkat seadanya dalam 1 kalimat pendek saja (maksimal 15 kata), langsung ke inti tanpa basa-basi.`
+        prompt: `[TikTok Live - Smart Host]\nKomentar: ${commentList}${giftNote}${socialNote}${rosterLine}${contextHint}\n${vibe}\nJawab singkat seadanya dalam 1 kalimat pendek saja (maksimal 15 kata), langsung ke inti tanpa basa-basi.`
       };
     }
 
@@ -397,11 +452,12 @@ export class TikTokLiveConnectorService {
       this.hostTurnCount += 1;
       this.emitStatus();
       rememberTurn([follow.user], `follow @${follow.user}`);
+      const followStyle = this.pickFreshStyle(FOLLOW_STYLES, this.usedFollowStyles);
       const giftNote =
         this.pendingGiftSummary.size > 0 ? ` Sekalian makasih singkat untuk gift: ${flushGiftSummary()}.` : "";
       return {
         event: follow,
-        prompt: `[TikTok Live - Smart Host] @${follow.user} baru follow! Ucapkan makasih dalam 1 kalimat pendek saja.${giftNote}`
+        prompt: `[TikTok Live - Smart Host] @${follow.user} baru follow! ${followStyle}${giftNote}${rosterLine}`
       };
     }
 
@@ -410,9 +466,11 @@ export class TikTokLiveConnectorService {
       if (summary) {
         this.hostTurnCount += 1;
         this.emitStatus();
+        const giftStyle = this.pickFreshStyle(GIFT_STYLES, this.usedGiftStyles);
+        rememberTurn([lastGiftEv?.user ?? ""], `gift ${summary}`);
         return {
           event: lastGiftEv ?? { type: "gift", user: "penonton", timestamp: now },
-          prompt: `[TikTok Live - Rangkuman Gift]\nGift masuk: ${summary}.\nUcapkan terima kasih singkat & apa adanya dalam 1 kalimat pendek (boleh sebut bio zythera.web.id sesekali).`
+          prompt: `[TikTok Live - Rangkuman Gift]\nGift masuk: ${summary}.\n${giftStyle}${contextHint}`
         };
       }
     }
@@ -420,13 +478,15 @@ export class TikTokLiveConnectorService {
     const join = maybeJoin ?? this.host.nextEventOfType("join", true);
     if (join) {
       this.emitStatus();
-      if (now - this.lastJoinGreetAt >= 30_000) {
+      // More sensitive when chat is quiet (8s cooldown instead of 30s)
+      if (now - this.lastJoinGreetAt >= 8_000) {
         this.lastJoinGreetAt = now;
         this.hostTurnCount += 1;
+        const joinStyle = this.pickFreshStyle(JOIN_STYLES, this.usedJoinStyles);
         rememberTurn([join.user], `join @${join.user}`);
         return {
           event: join,
-          prompt: `[TikTok Live - Smart Host] @${join.user} baru gabung. Sapa singkat dalam 1 kalimat pendek saja.`
+          prompt: `[TikTok Live - Smart Host] @${join.user} baru gabung. ${joinStyle}${rosterLine}${contextHint}`
         };
       }
     }

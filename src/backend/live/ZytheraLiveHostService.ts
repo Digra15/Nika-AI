@@ -133,8 +133,19 @@ export class ZytheraLiveHostService {
 
   registerViewer(username: string, now = Date.now()): void {
     const clean = username.trim();
-    if (!clean) return;
+    if (!clean || clean.toLowerCase() === "penonton") return;
     this.viewerLastSeen.set(clean, now);
+  }
+
+  getActiveViewers(maxCount = 20, now = Date.now()): string[] {
+    const recent: Array<[string, number]> = [];
+    for (const [name, lastSeen] of this.viewerLastSeen.entries()) {
+      if (now - lastSeen <= 15 * 60 * 1000) {
+        recent.push([name, lastSeen]);
+      }
+    }
+    recent.sort((a, b) => b[1] - a[1]);
+    return recent.slice(0, maxCount).map(([name]) => name);
   }
 
   pickUnseenViewers(maxCount = 3, now = Date.now()): string[] {
@@ -313,6 +324,11 @@ export class ZytheraLiveHostService {
   async buildIdleHostTurn(now = Date.now()): Promise<IdleHostTurn> {
     const slot = this.idleStep % 4;
     this.idleStep += 1;
+    const activeViewers = this.getActiveViewers(10, now);
+    const viewerRosterNote =
+      activeViewers.length > 0
+        ? ` Daftar penonton aktif: ${activeViewers.join(", ")}. DILARANG mengarang nama penonton di luar daftar ini.`
+        : " Belum ada nama penonton terdeteksi, jadi jangan menyebut atau mengarang nama orang.";
 
     if (slot === 0) {
       const repo = FALLBACK_REPOS[this.repoCursor % FALLBACK_REPOS.length];
@@ -321,7 +337,7 @@ export class ZytheraLiveHostService {
       return {
         kind: "repo_teardown",
         repo,
-        prompt: `Sebagai Nika dari Zythera, lempar celetukan santai 1 kalimat pendek soal "${topic}" dengan gaya teman nongkrong, jangan bahas coding atau AI.`
+        prompt: `Sebagai Nika dari Zythera, lempar celetukan santai 1 kalimat pendek yang unik soal "${topic}" dengan gaya teman nongkrong, jangan bahas coding atau AI.${viewerRosterNote}`
       };
     }
 
@@ -332,7 +348,7 @@ export class ZytheraLiveHostService {
         return {
           kind: "greet_viewers",
           viewers,
-          prompt: `Sapa santai ${names} dalam 1 kalimat pendek yang akrab dan natural, tanpa bahas coding atau AI.`
+          prompt: `Sapa santai ${names} dalam 1 kalimat pendek yang akrab, variatif, dan natural (hanya sebut nama yang tertulis ini, jangan mengarang nama lain, dan jangan bahas coding atau AI).`
         };
       }
     }
@@ -342,7 +358,7 @@ export class ZytheraLiveHostService {
       this.qaCursor += 1;
       return {
         kind: "qa_prompt",
-        prompt: `Celetuk santai 1 kalimat pendek ke penonton dengan pertanyaan ringan ini (jangan bahas coding atau AI): "${q}"`
+        prompt: `Celetuk santai 1 kalimat pendek ke penonton dengan pertanyaan ringan ini (pakai gaya bahasa berbeda tiap kali, jangan bahas coding atau AI): "${q}"${viewerRosterNote}`
       };
     }
 
@@ -350,7 +366,7 @@ export class ZytheraLiveHostService {
     this.topicCursor += 1;
     return {
       kind: "zythera_topic",
-      prompt: `Ngobrol santai 1 kalimat pendek soal "${topic}" dengan gaya kasual seperti teman nongkrong, jangan bahas coding, AI, atau promosi.`
+      prompt: `Ngobrol santai 1 kalimat pendek dengan gaya unik soal "${topic}", jangan bahas coding, AI, atau promosi.${viewerRosterNote}`
     };
   }
 }

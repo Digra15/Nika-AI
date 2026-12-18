@@ -35,7 +35,7 @@ def _resolve_ref_wav() -> str:
 
 
 DEFAULT_NIKA_REF_TEXT = (
-    "Halo, namaku Nika. Hari ini aku ingin bercerita sedikit tentang kegiatan sehari-hari."
+    "Hai semuanya! Aku Nika, senang banget bisa nemenin kalian hari ini."
 )
 
 

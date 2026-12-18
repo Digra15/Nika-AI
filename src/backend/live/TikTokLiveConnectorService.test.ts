@@ -10,6 +10,7 @@ describe("TikTokLiveConnectorService", () => {
       roomId: null,
       viewerCount: 0,
       queueSize: 0,
+      activeViewers: [],
       lastError: null
     });
   });
