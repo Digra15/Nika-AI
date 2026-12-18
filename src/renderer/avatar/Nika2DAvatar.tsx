@@ -38,6 +38,7 @@ interface Nika2DAvatarProps {
   cameraActive?: boolean;
   transparentBackground?: boolean;
   virtualCamActive?: boolean;
+  subtitleText?: string;
   audioPipeline: AudioPipeline;
 }
 
@@ -140,6 +141,152 @@ function drawHologramScreen(
     ctx.arc(px, py, 2.6, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+function drawHologramSpectrum(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  mouth: { volume: number; aa: number; ih: number; ou: number; ee: number; oh: number }
+): void {
+  const energy = Math.min(
+    1,
+    Math.max(mouth.volume, (mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh) * 0.42)
+  );
+  const barCount = 26;
+  const half = barCount / 2;
+  const panelW = w * 0.54;
+  const stepX = panelW / barCount;
+  const barW = Math.max(3, stepX * 0.56);
+  const cx = w * 0.5;
+  const baseY = h * 0.805;
+  const maxBarH = h * 0.068;
+
+  ctx.save();
+  // Soft holographic baseline glow
+  const lineGrad = ctx.createLinearGradient(cx - panelW * 0.5, baseY, cx + panelW * 0.5, baseY);
+  lineGrad.addColorStop(0, "rgba(34, 211, 238, 0)");
+  lineGrad.addColorStop(0.5, "rgba(56, 239, 255, 0.85)");
+  lineGrad.addColorStop(1, "rgba(168, 85, 247, 0)");
+  ctx.strokeStyle = lineGrad;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "rgba(34, 211, 238, 0.85)";
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.moveTo(cx - panelW * 0.5, baseY);
+  ctx.lineTo(cx + panelW * 0.5, baseY);
+  ctx.stroke();
+
+  for (let i = 0; i < barCount; i++) {
+    const distFromCenter = Math.abs(i - (half - 0.5)) / half;
+    const envelope = Math.max(0.22, 1 - distFromCenter * 0.72);
+    const vowelBoost =
+      i % 5 === 0
+        ? mouth.aa
+        : i % 5 === 1
+          ? mouth.ee
+          : i % 5 === 2
+            ? mouth.ih
+            : i % 5 === 3
+              ? mouth.oh
+              : mouth.ou;
+    const wave =
+      0.35 +
+      0.65 * Math.abs(Math.sin(t * 11.5 + i * 0.58) * Math.cos(t * 5.2 - i * 0.31));
+    const amp = Math.min(1, 0.14 + (energy * 0.75 + vowelBoost * 0.55) * wave) * envelope;
+    const bh = Math.max(5, amp * maxBarH);
+    const bx = cx - panelW * 0.5 + i * stepX + (stepX - barW) * 0.5;
+    const by = baseY - bh;
+
+    const barGrad = ctx.createLinearGradient(bx, by, bx, baseY + bh * 0.28);
+    barGrad.addColorStop(0, "rgba(165, 243, 252, 0.96)");
+    barGrad.addColorStop(0.55, "rgba(34, 211, 238, 0.84)");
+    barGrad.addColorStop(1, "rgba(168, 85, 247, 0.72)");
+    ctx.fillStyle = barGrad;
+    ctx.shadowColor = "rgba(56, 239, 255, 0.7)";
+    ctx.shadowBlur = 10;
+
+    ctx.beginPath();
+    ctx.roundRect(bx, by, barW, bh, 3);
+    ctx.fill();
+
+    // Subtle mirror reflection below baseline
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(56, 239, 255, 0.24)";
+    ctx.beginPath();
+    ctx.roundRect(bx, baseY + 3, barW, Math.max(2, bh * 0.32), 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawHologramSubtitle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  rawText: string
+): void {
+  const clean = rawText
+    .replace(/\[[^\]]+\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return;
+
+  ctx.save();
+  const fontSize = Math.max(15, Math.round(w * 0.025));
+  ctx.font = `600 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
+  const maxBoxW = w * 0.82;
+  const padX = 18;
+  const padY = 10;
+  const maxTextW = maxBoxW - padX * 2;
+
+  const words = clean.split(" ");
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxTextW) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+
+  const visibleLines = lines.slice(-2);
+  const lineHeight = Math.round(fontSize * 1.32);
+  const widestLine = visibleLines.reduce(
+    (max, line) => Math.max(max, ctx.measureText(line).width),
+    0
+  );
+  const boxW = Math.min(maxBoxW, Math.max(w * 0.34, widestLine + padX * 2));
+  const boxH = visibleLines.length * lineHeight + padY * 2;
+  const boxX = (w - boxW) * 0.5;
+  const boxY = h * 0.91 - boxH * 0.5;
+
+  // Holographic glass subtitle backdrop
+  ctx.fillStyle = "rgba(8, 12, 26, 0.78)";
+  ctx.strokeStyle = "rgba(56, 239, 255, 0.55)";
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = "rgba(34, 211, 238, 0.35)";
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
+  ctx.shadowBlur = 4;
+  ctx.fillStyle = "#f8fafc";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  visibleLines.forEach((line, idx) => {
+    const ly = boxY + padY + lineHeight * (idx + 0.5);
+    ctx.fillText(line, w * 0.5, ly);
+  });
   ctx.restore();
 }
 
@@ -363,6 +510,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   cameraActive,
   transparentBackground = false,
   virtualCamActive = false,
+  subtitleText = "",
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -371,8 +519,24 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   const spriteCtrlRef = useRef(new SpriteController());
   const [activeLoopVideoUrl, setActiveLoopVideoUrl] = useState<string | null>(null);
   const [videoReady, setVideoReady] = useState(false);
-  const stateRef = useRef({ avatarState, emotion, mood, activeTool, cameraActive, virtualCamActive });
-  stateRef.current = { avatarState, emotion, mood, activeTool, cameraActive, virtualCamActive };
+  const stateRef = useRef({
+    avatarState,
+    emotion,
+    mood,
+    activeTool,
+    cameraActive,
+    virtualCamActive,
+    subtitleText
+  });
+  stateRef.current = {
+    avatarState,
+    emotion,
+    mood,
+    activeTool,
+    cameraActive,
+    virtualCamActive,
+    subtitleText
+  };
 
   useEffect(() => {
     if (gestureSignal && gestureSignal.type !== "none") {
@@ -1265,6 +1429,16 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       // 5. Camera-looking HUD indicator when webcam is active or camera_see runs
       if (camOn || curTool === "camera_see") {
         drawCameraLookOverlay(ctx, rig.w, rig.h, anim.t, curTool === "camera_see");
+      }
+
+      // 6. Hologram audio spectrum when Nika is speaking
+      if (act === "talking" || act === "laughing" || mouth.volume > 0.025) {
+        drawHologramSpectrum(ctx, rig.w, rig.h, anim.t, mouth);
+      }
+
+      // 7. Live subtitle overlay (synced to Electron, Browser Overlay, and Virtual Cam)
+      if (stateRef.current.subtitleText) {
+        drawHologramSubtitle(ctx, rig.w, rig.h, stateRef.current.subtitleText);
       }
 
       if (stateRef.current.virtualCamActive && now - lastVcamAt >= 41) {

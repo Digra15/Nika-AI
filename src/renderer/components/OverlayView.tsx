@@ -17,6 +17,7 @@ interface OverlayState {
   liveStatus: { connected: boolean; username: string | null; viewerCount: number };
   saweriaToast: { donator: string; formattedAmount: string; message: string } | null;
   saweriaLeaderboard: Array<{ donator: string; formattedTotal: string; count: number }>;
+  subtitleText?: string;
 }
 
 type BgPresetId = "cyber" | "dark" | "green" | "blue" | "transparent" | "custom-color" | "custom-image";
@@ -176,7 +177,8 @@ export const OverlayView: React.FC = () => {
           {state.saweriaToast && (
             <div className="nika-saweria-toast">
               <div style={{ fontSize: 12, fontWeight: 700, color: "#fde68a" }}>
-                💖 SAWERIA · {state.saweriaToast.donator} · {state.saweriaToast.formattedAmount}
+                💖 {state.liveStatus.connected ? "Apresiasi" : "SAWERIA"} · {state.saweriaToast.donator} ·{" "}
+                {state.saweriaToast.formattedAmount}
               </div>
               {state.saweriaToast.message && (
                 <div style={{ fontSize: 12.5, marginTop: 3, color: "#ffffff" }}>
@@ -189,7 +191,7 @@ export const OverlayView: React.FC = () => {
           {state.saweriaLeaderboard.length > 0 && (
             <div className="nika-saweria-board">
               <div style={{ fontWeight: 700, color: "#fde68a", marginBottom: 5 }}>
-                🏆 Top Sawer
+                🏆 {state.liveStatus.connected ? "Top Support" : "Top Sawer"}
               </div>
               <div style={{ display: "grid", gap: 4 }}>
                 {state.saweriaLeaderboard.slice(0, 3).map((entry, idx) => (
@@ -221,6 +223,7 @@ export const OverlayView: React.FC = () => {
           activeTool={state.activeTool}
           cameraActive={state.cameraActive}
           petMode={true}
+          subtitleText={state.subtitleText}
           audioPipeline={stubAudioPipeline}
         />
       </div>

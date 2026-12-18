@@ -54,6 +54,7 @@ export default function App() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streamingText, setStreamingText] = useState("");
+  const [subtitleText, setSubtitleText] = useState("");
   const [partialTranscript, setPartialTranscript] = useState("");
   const [inputText, setInputText] = useState("");
 
@@ -559,7 +560,11 @@ export default function App() {
       ? window.nikaAPI.onChatStream((ev) => {
           if (ev.requestId !== activeRequestIdRef.current) return;
           if (ev.type === "token") {
-            setStreamingText((prev) => prev + ev.delta);
+            setStreamingText((prev) => {
+              const next = prev + ev.delta;
+              setSubtitleText(next.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim());
+              return next;
+            });
           } else if (ev.type === "transcript_corrected") {
             setMessages((prev) =>
               prev.map((m) =>
@@ -581,10 +586,17 @@ export default function App() {
             setActiveTool(ev.tool.status === "running" ? ev.tool.name : null);
           } else if (ev.type === "sentence") {
             enqueueSentenceTTS(ev.sentence);
+            const cleanSentence = ev.sentence.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
+            if (cleanSentence) setSubtitleText(cleanSentence);
           } else if (ev.type === "done") {
             setIsGenerating(false);
             setActiveTool(null);
             setStreamingText("");
+            const finalSub = (ev.message?.content ?? "")
+              .replace(/\[[^\]]+\]/g, " ")
+              .replace(/\s+/g, " ")
+              .trim();
+            if (finalSub) setSubtitleText(finalSub);
             setMessages((prev) => [...prev, ev.message]);
           }
         })
@@ -655,6 +667,12 @@ export default function App() {
   }, [isSpeaking, isGenerating, vadActive, emotion]);
 
   useEffect(() => {
+    if (isSpeaking || isGenerating || !subtitleText) return;
+    const timer = window.setTimeout(() => setSubtitleText(""), 2800);
+    return () => window.clearTimeout(timer);
+  }, [isSpeaking, isGenerating, subtitleText]);
+
+  useEffect(() => {
     window.nikaAPI?.publishOverlayState?.({
       avatarState,
       emotion,
@@ -669,6 +687,7 @@ export default function App() {
       liveStatus: liveHudStatus,
       saweriaToast,
       saweriaLeaderboard,
+      subtitleText,
       mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
       mouthMetrics: isSpeaking
         ? audioPipelineRef.current?.getMouthMetrics()
@@ -684,6 +703,7 @@ export default function App() {
     liveHudStatus,
     saweriaToast,
     saweriaLeaderboard,
+    subtitleText,
     isSpeaking
   ]);
 
@@ -1142,14 +1162,16 @@ export default function App() {
               </span>
             )}
 
-            <button
-              type="button"
-              className="nika-pill bio"
-              title="Web, Kontak & Saweran: https://zythera.web.id (Klik untuk salin)"
-              onClick={() => void navigator.clipboard?.writeText("https://zythera.web.id")}
-            >
-              🔗 zythera.web.id
-            </button>
+            {!cleanStreamHud && !liveHudStatus.connected && (
+              <button
+                type="button"
+                className="nika-pill bio"
+                title="Web, Kontak & Saweran: https://zythera.web.id (Klik untuk salin)"
+                onClick={() => void navigator.clipboard?.writeText("https://zythera.web.id")}
+              >
+                🔗 zythera.web.id
+              </button>
+            )}
 
             {!cleanStreamHud && lastSpeaker && (
               <span className="nika-pill">
@@ -1181,7 +1203,8 @@ export default function App() {
           {saweriaToast && (
             <div className="nika-saweria-toast">
               <div style={{ fontSize: 12, fontWeight: 700, color: "#fde68a" }}>
-                💖 SAWERIA · {saweriaToast.donator} · {saweriaToast.formattedAmount}
+                💖 {liveHudStatus.connected ? "Apresiasi" : "SAWERIA"} · {saweriaToast.donator} ·{" "}
+                {saweriaToast.formattedAmount}
               </div>
               {saweriaToast.message && (
                 <div style={{ fontSize: 12.5, marginTop: 3, color: "#ffffff" }}>
@@ -1194,7 +1217,7 @@ export default function App() {
           {saweriaLeaderboard.length > 0 && !petMode && (
             <div className="nika-saweria-board">
               <div style={{ fontWeight: 700, color: "#fde68a", marginBottom: 5 }}>
-                🏆 Top Sawer
+                🏆 {liveHudStatus.connected ? "Top Support" : "Top Sawer"}
               </div>
               <div style={{ display: "grid", gap: 4 }}>
                 {saweriaLeaderboard.slice(0, 3).map((entry, idx) => (
@@ -1225,6 +1248,7 @@ export default function App() {
               cameraActive={cameraActive}
               petMode={petMode}
               virtualCamActive={virtualCamActive}
+              subtitleText={subtitleText}
               audioPipeline={audioPipelineRef.current}
             />
           )}
