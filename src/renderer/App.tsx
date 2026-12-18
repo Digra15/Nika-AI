@@ -641,6 +641,45 @@ export default function App() {
   }, [isSpeaking, isGenerating, vadActive, emotion]);
 
   useEffect(() => {
+    window.nikaAPI?.publishOverlayState?.({
+      avatarState,
+      emotion,
+      mood: mind.mood,
+      affection: mind.affection,
+      happiness: mind.happiness,
+      energy: mind.energy,
+      trust: mind.trust,
+      activeTool,
+      cameraActive,
+      gestureSignal,
+      liveStatus: liveHudStatus,
+      saweriaToast,
+      saweriaLeaderboard,
+      mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0
+    });
+  }, [
+    avatarState,
+    emotion,
+    mind,
+    activeTool,
+    cameraActive,
+    gestureSignal,
+    liveHudStatus,
+    saweriaToast,
+    saweriaLeaderboard,
+    isSpeaking
+  ]);
+
+  useEffect(() => {
+    if (!isSpeaking) return;
+    const timer = window.setInterval(() => {
+      const vol = audioPipelineRef.current?.getMouthMetrics().volume ?? 0;
+      window.nikaAPI?.publishOverlayState?.({ mouthVolume: vol });
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [isSpeaking]);
+
+  useEffect(() => {
     const offFrame = window.nikaAPI?.onNativeCameraFrame?.((b64) => {
       if (nativeCameraActiveRef.current && nativeCameraImgRef.current) {
         nativeCameraImgRef.current.src = `data:image/jpeg;base64,${b64}`;

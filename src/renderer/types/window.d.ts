@@ -156,6 +156,8 @@ export interface NikaAPI {
   consumeSaweriaTurn: () => Promise<{ prompt: string; donation: SaweriaDonationDTO } | null>;
   onSaweriaStatus: (cb: (status: SaweriaStatusDTO) => void) => () => void;
   onSaweriaDonation: (cb: (donation: SaweriaDonationDTO) => void) => () => void;
+  getOverlayUrl: () => Promise<string>;
+  publishOverlayState: (state: Record<string, unknown>) => void;
 }
 
 declare global {

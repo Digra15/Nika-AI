@@ -24,6 +24,7 @@ import { AgentBrowserService } from "../backend/browser/AgentBrowserService.js";
 import { ConfigManager } from "../backend/core/config/ConfigManager.js";
 import { TikTokLiveConnectorService } from "../backend/live/TikTokLiveConnectorService.js";
 import { SaweriaService } from "../backend/live/SaweriaService.js";
+import { OverlayServer } from "../backend/live/OverlayServer.js";
 import { Logger } from "../backend/core/logging/Logger.js";
 import { MemoryManager } from "../backend/memory/MemoryManager.js";
 import { VoiceSidecarManager } from "../backend/voice/SidecarManager.js";
@@ -76,6 +77,13 @@ const saweria = new SaweriaService({
       mainWindow?.webContents.send("nika:saweria-status", status);
     }
   }
+});
+
+const overlayServer = new OverlayServer({
+  port: 3950,
+  distDir: path.join(__dirname, "../../dist"),
+  devUrl:
+    process.env.VITE_DEV_SERVER_URL || (!app.isPackaged ? "http://localhost:5173" : null)
 });
 
 let latestCameraFrame: { base64: string; updatedAt: number } | null = null;
@@ -489,7 +497,11 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("nika:voice-health", async () => {
-    const { voice } = configManager.getSettings();
+    void overlayServer.start().then(() => {
+    logger.info(`[OverlayServer] Browser Source ready at ${overlayServer.getUrl()}`);
+  });
+
+  const { voice } = configManager.getSettings();
     return voiceSidecar.checkHealth(voice);
   });
 
@@ -687,7 +699,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     "nika:tts-synthesize",
     async (_event, payload: { text: string; language?: string }) => {
-      const { voice } = configManager.getSettings();
+      void overlayServer.start().then(() => {
+    logger.info(`[OverlayServer] Browser Source ready at ${overlayServer.getUrl()}`);
+  });
+
+  const { voice } = configManager.getSettings();
       const result = await voiceSidecar.synthesize({
         text: payload.text,
         config: voice,
@@ -822,6 +838,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle("nika:saweria-reset", () => saweria.resetLeaderboard());
   ipcMain.handle("nika:saweria-next-turn", () => saweria.consumeNextDonationPrompt());
 
+  ipcMain.handle("nika:overlay-url", () => overlayServer.getUrl());
+  ipcMain.on("nika:overlay-publish", (_event, state: Record<string, unknown>) => {
+    overlayServer.publishState(state);
+  });
+
   ipcMain.handle("nika:live-demo", async () => {
     const now = Date.now();
     const demoEvents = [
@@ -903,6 +924,10 @@ app.whenReady().then(async () => {
     mainWindow.hide();
   });
 
+  void overlayServer.start().then(() => {
+    logger.info(`[OverlayServer] Browser Source ready at ${overlayServer.getUrl()}`);
+  });
+
   const { voice } = configManager.getSettings();
   void voiceSidecar.start(voice).catch((err) => {
     logger.error("Failed to start voice sidecar", err);
@@ -918,6 +943,7 @@ app.on("before-quit", () => {
   nativeCamera.stop();
   void tiktokLive.disconnect();
   saweria.disconnect();
+  overlayServer.stop();
   void agentBrowser.close();
   voiceSidecar.stop();
   trayManager.destroy();

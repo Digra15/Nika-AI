@@ -1155,6 +1155,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     )}
                   </div>
 
+                  <div
+                    style={{
+                      marginTop: 8,
+                      paddingTop: 10,
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      display: "grid",
+                      gap: 6
+                    }}
+                  >
+                    <strong style={{ fontSize: 12.5, color: "#67e8f9" }}>
+                      🌐 Browser Source Overlay (TikTok LIVE Studio / OBS)
+                    </strong>
+                    <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                      Tempel URL ini di TikTok LIVE Studio → Add Source → Link/Browser Source (800×1000, 60fps) supaya transparan 100% dan anti-lag:
+                    </div>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        className="nika-input"
+                        style={{ flex: 1 }}
+                        readOnly
+                        value="http://127.0.0.1:3950/overlay"
+                      />
+                      <button
+                        className="nika-btn"
+                        type="button"
+                        onClick={() =>
+                          void navigator.clipboard?.writeText("http://127.0.0.1:3950/overlay")
+                        }
+                      >
+                        Salin URL
+                      </button>
+                    </div>
+                  </div>
+
                   {onPreviewAvatar && (
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 4 }}>
                       <span style={{ fontSize: 11.5, color: "#94a3b8", width: "100%" }}>

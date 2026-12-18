@@ -80,5 +80,7 @@ contextBridge.exposeInMainWorld("nikaAPI", {
     const listener = (_event, donation) => callback(donation);
     ipcRenderer.on("nika:saweria-donation", listener);
     return () => ipcRenderer.removeListener("nika:saweria-donation", listener);
-  }
+  },
+  getOverlayUrl: () => ipcRenderer.invoke("nika:overlay-url"),
+  publishOverlayState: (state) => ipcRenderer.send("nika:overlay-publish", state)
 });
