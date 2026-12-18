@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { AvatarActivityState, EmotionType, MoodType } from "../../shared/types/index";
+import type {
+  AvatarActivityState,
+  EmotionType,
+  LiveSpotlightCard,
+  MoodType
+} from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import { SpriteController, type AvatarGestureType } from "./AvatarController";
 
@@ -41,6 +46,7 @@ interface Nika2DAvatarProps {
   subtitleText?: string;
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
+  liveSpotlight?: LiveSpotlightCard | null;
   audioPipeline: AudioPipeline;
 }
 
@@ -224,11 +230,122 @@ function drawHologramSpectrum(
   ctx.restore();
 }
 
+function getEmotionHoloPalette(
+  emotion: EmotionType,
+  mood: MoodType | undefined,
+  t: number
+): { hue1: number; hue2: number } {
+  const drift = Math.sin(t * 0.9) * 14;
+  switch (emotion) {
+    case "happy":
+    case "laugh":
+      return { hue1: 184 + drift, hue2: 46 + drift };
+    case "excited":
+    case "surprised":
+      return { hue1: 48 + drift, hue2: 192 + drift };
+    case "love":
+      return { hue1: 326 + drift, hue2: 276 + drift };
+    case "angry":
+      return { hue1: 354 + drift * 0.5, hue2: 22 + drift * 0.5 };
+    case "sad":
+      return { hue1: 215 + drift * 0.6, hue2: 248 + drift * 0.6 };
+    case "thinking":
+      return { hue1: 266 + drift, hue2: 192 + drift };
+    default:
+      if (mood === "affectionate") return { hue1: 318 + drift, hue2: 270 + drift };
+      if (mood === "melancholy" || mood === "calm") return { hue1: 218 + drift * 0.5, hue2: 256 + drift * 0.5 };
+      if (mood === "annoyed") return { hue1: 352 + drift * 0.5, hue2: 26 + drift * 0.5 };
+      return { hue1: 188 + drift, hue2: 278 + drift };
+  }
+}
+
+function drawLiveSpotlightCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  card: LiveSpotlightCard | null | undefined,
+  pal: { hue1: number; hue2: number }
+): void {
+  if (!card) return;
+  ctx.save();
+  const boxW = Math.min(w * 0.42, 245);
+  const padX = 12;
+  const padY = 9;
+  const maxTextW = boxW - padX * 2;
+  const titleFont = `900 11px "Orbitron", "Plus Jakarta Sans", sans-serif`;
+  const bodyFont = `700 13px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
+
+  let badgeLabel = "💬 KOMENTAR";
+  let bodyText = card.text?.trim() || "";
+  if (card.kind === "gift") {
+    badgeLabel = "🎁 GIFT MASUK";
+    bodyText = `${card.giftName ?? "Gift"} x${card.giftCount ?? 1}`;
+  } else if (card.kind === "like_milestone") {
+    badgeLabel = "❤️ TAP-TAP MILESTONE";
+    bodyText = `${(card.totalLikes ?? 500).toLocaleString("id-ID")} LIKES!`;
+  }
+
+  ctx.font = bodyFont;
+  const words = bodyText.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (const word of words) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (ctx.measureText(next).width <= maxTextW) {
+      cur = next;
+    } else {
+      if (cur) lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  const visibleLines = lines.slice(0, 2);
+
+  const boxH = padY * 2 + 34 + visibleLines.length * 17;
+  const boxX = w - boxW - w * 0.04;
+  const boxY = h * 0.075 + Math.sin(t * 1.4) * 3;
+
+  const borderGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
+  borderGrad.addColorStop(0, `hsla(${pal.hue1}, 95%, 68%, 0.92)`);
+  borderGrad.addColorStop(1, `hsla(${pal.hue2}, 95%, 68%, 0.92)`);
+
+  ctx.fillStyle = "rgba(9, 13, 30, 0.84)";
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 1.8;
+  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 62%, 0.48)`;
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  ctx.font = titleFont;
+  ctx.fillStyle = `hsl(${pal.hue1}, 95%, 74%)`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(badgeLabel, boxX + padX, boxY + padY);
+
+  ctx.font = `800 12.5px "Plus Jakarta Sans", sans-serif`;
+  ctx.fillStyle = "#fde047";
+  ctx.fillText(`@${card.user}`, boxX + padX, boxY + padY + 15);
+
+  ctx.font = bodyFont;
+  ctx.fillStyle = "#f8fafc";
+  visibleLines.forEach((line, idx) => {
+    ctx.fillText(line, boxX + padX, boxY + padY + 34 + idx * 17);
+  });
+  ctx.restore();
+}
+
 function drawHologramNetwork(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  t: number
+  t: number,
+  hue1 = 188,
+  hue2 = 278
 ): void {
   ctx.save();
   const nodeCount = 22;
@@ -239,7 +356,7 @@ function drawHologramNetwork(
     const baseY = ((Math.cos(seed * 2.3) * 0.5 + 0.5) * 0.86 + 0.07) * h;
     const x = baseX + Math.sin(t * (0.35 + (i % 4) * 0.08) + seed * 4) * (w * 0.055);
     const y = baseY + Math.cos(t * (0.3 + (i % 3) * 0.09) + seed * 3) * (h * 0.045);
-    const hue = 185 + ((i * 23 + t * 18) % 110);
+    const hue = i % 2 === 0 ? hue1 + ((i * 7) % 24) : hue2 + ((i * 7) % 24);
     nodes.push({ x, y, r: 2.2 + (i % 3) * 0.9, hue });
   }
 
@@ -319,11 +436,12 @@ function drawNikaHologramFX(
   w: number,
   h: number,
   t: number,
-  voiceEnergy: number
+  voiceEnergy: number,
+  hue1 = 188,
+  hue2 = 278
 ): void {
   ctx.save();
   const cx = w * 0.5;
-  const hue = (t * 40) % 360;
   const boost = 1 + Math.min(0.6, voiceEnergy * 1.4);
 
   // 1. Rotating dual cyberpunk holographic projection rings around Nika's lower body
@@ -333,9 +451,9 @@ function drawNikaHologramFX(
 
   ctx.save();
   ctx.translate(cx, ringY);
-  ctx.strokeStyle = `hsla(${188 + Math.sin(t) * 20}, 95%, 65%, ${(0.38 * boost).toFixed(3)})`;
+  ctx.strokeStyle = `hsla(${hue1}, 95%, 65%, ${(0.42 * boost).toFixed(3)})`;
   ctx.lineWidth = 2;
-  ctx.shadowColor = "rgba(34, 211, 238, 0.75)";
+  ctx.shadowColor = `hsla(${hue1}, 95%, 62%, 0.75)`;
   ctx.shadowBlur = 14;
   ctx.setLineDash([28, 14, 10, 14]);
   ctx.lineDashOffset = -t * 55;
@@ -343,7 +461,7 @@ function drawNikaHologramFX(
   ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = `hsla(${(hue + 280) % 360}, 92%, 68%, ${(0.32 * boost).toFixed(3)})`;
+  ctx.strokeStyle = `hsla(${hue2}, 92%, 68%, ${(0.34 * boost).toFixed(3)})`;
   ctx.lineWidth = 1.5;
   ctx.setLineDash([16, 22]);
   ctx.lineDashOffset = t * 42;
@@ -355,7 +473,7 @@ function drawNikaHologramFX(
   // 2. Subtle cyberpunk hologram scanlines + sweeping light beam across Nika
   ctx.save();
   ctx.globalCompositeOperation = "screen";
-  ctx.fillStyle = "rgba(56, 239, 255, 0.045)";
+  ctx.fillStyle = `hsla(${hue1}, 95%, 68%, 0.048)`;
   const lineOffset = (t * 28) % 6;
   for (let y = lineOffset; y < h * 0.86; y += 6) {
     ctx.fillRect(w * 0.16, y, w * 0.68, 1.5);
@@ -363,9 +481,9 @@ function drawNikaHologramFX(
 
   const sweepY = ((t * 0.28) % 1.15) * h * 0.82;
   const beamGrad = ctx.createLinearGradient(0, sweepY - 36, 0, sweepY + 36);
-  beamGrad.addColorStop(0, "rgba(34, 211, 238, 0)");
-  beamGrad.addColorStop(0.5, `hsla(${190 + (hue % 90)}, 95%, 68%, 0.18)`);
-  beamGrad.addColorStop(1, "rgba(168, 85, 247, 0)");
+  beamGrad.addColorStop(0, `hsla(${hue1}, 95%, 68%, 0)`);
+  beamGrad.addColorStop(0.5, `hsla(${hue1}, 95%, 68%, 0.2)`);
+  beamGrad.addColorStop(1, `hsla(${hue2}, 95%, 68%, 0)`);
   ctx.fillStyle = beamGrad;
   ctx.fillRect(w * 0.14, sweepY - 36, w * 0.72, 72);
   ctx.restore();
@@ -375,17 +493,15 @@ function drawNikaHologramFX(
     const px = cx + Math.sin(t * 1.1 + i * 1.9) * (w * 0.34);
     const py = h * 0.82 - ((t * (26 + (i % 4) * 9) + i * 53) % (h * 0.7));
     const alpha = 0.35 + 0.45 * Math.sin(t * 3 + i);
-    ctx.fillStyle =
-      i % 2 === 0
-        ? `rgba(103, 232, 249, ${alpha.toFixed(3)})`
-        : `rgba(217, 70, 239, ${alpha.toFixed(3)})`;
-    ctx.shadowColor = i % 2 === 0 ? "rgba(34, 211, 238, 0.8)" : "rgba(217, 70, 239, 0.8)";
+    const pHue = i % 2 === 0 ? hue1 : hue2;
+    ctx.fillStyle = `hsla(${pHue}, 95%, 72%, ${alpha.toFixed(3)})`;
+    ctx.shadowColor = `hsla(${pHue}, 95%, 65%, 0.8)`;
     ctx.shadowBlur = 8;
     ctx.fillRect(px, py, 3, 3);
   }
 
   // 4. Subtle cyberpunk corner telemetry brackets
-  ctx.strokeStyle = "rgba(56, 239, 255, 0.42)";
+  ctx.strokeStyle = `hsla(${hue1}, 95%, 68%, 0.46)`;
   ctx.lineWidth = 1.6;
   const pad = w * 0.04;
   const len = 18;
@@ -765,6 +881,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   subtitleText = "",
   subtitleStartedAt = 0,
   subtitleDurationMs = 0,
+  liveSpotlight = null,
   audioPipeline
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -782,7 +899,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     virtualCamActive,
     subtitleText,
     subtitleStartedAt,
-    subtitleDurationMs
+    subtitleDurationMs,
+    liveSpotlight
   });
   stateRef.current = {
     avatarState,
@@ -793,7 +911,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     virtualCamActive,
     subtitleText,
     subtitleStartedAt,
-    subtitleDurationMs
+    subtitleDurationMs,
+    liveSpotlight
   };
 
   useEffect(() => {
@@ -1439,8 +1558,9 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       ctx.clearRect(0, 0, rig.w, rig.h);
 
-      // 0. Holographic network & color-cycling floating NIKA badge in background
-      drawHologramNetwork(ctx, rig.w, rig.h, anim.t);
+      // 0. Holographic network & color-cycling floating NIKA badge in background (emotion-reactive)
+      const holoPal = getEmotionHoloPalette(emo, currentMood, anim.t);
+      drawHologramNetwork(ctx, rig.w, rig.h, anim.t, holoPal.hue1, holoPal.hue2);
       drawFloatingNikaText(ctx, rig.w, rig.h, anim.t);
 
       const neckPivotX = rig.w * 0.5;
@@ -1680,8 +1800,11 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       ctx.restore();
 
-      // 3h. Cyberpunk Hologram FX around Nika (anti-loop live motion)
-      drawNikaHologramFX(ctx, rig.w, rig.h, anim.t, mouth.volume);
+      // 3h. Cyberpunk Hologram FX around Nika (emotion-reactive + anti-loop live motion)
+      drawNikaHologramFX(ctx, rig.w, rig.h, anim.t, mouth.volume, holoPal.hue1, holoPal.hue2);
+
+      // 3i. Live Comment / Gift / Like Milestone Spotlight Card on screen
+      drawLiveSpotlightCard(ctx, rig.w, rig.h, anim.t, stateRef.current.liveSpotlight, holoPal);
 
       // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)
       const curPose = ctrl.gesture.getActiveGesture(now);

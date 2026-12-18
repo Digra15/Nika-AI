@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { AvatarActivityState, EmotionType, MoodType } from "../../shared/types/index";
+import type {
+  AvatarActivityState,
+  EmotionType,
+  LiveSpotlightCard,
+  MoodType
+} from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import type { AvatarGestureType } from "../avatar/AvatarController";
 import { AvatarScene } from "../avatar/AvatarScene";
@@ -20,6 +25,7 @@ interface OverlayState {
   subtitleText?: string;
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
+  liveSpotlight?: LiveSpotlightCard | null;
 }
 
 type BgPresetId = "cyber" | "dark" | "green" | "blue" | "transparent" | "custom-color" | "custom-image";
@@ -228,6 +234,7 @@ export const OverlayView: React.FC = () => {
           subtitleText={state.subtitleText}
           subtitleStartedAt={state.subtitleStartedAt}
           subtitleDurationMs={state.subtitleDurationMs}
+          liveSpotlight={state.liveSpotlight}
           audioPipeline={stubAudioPipeline}
         />
       </div>

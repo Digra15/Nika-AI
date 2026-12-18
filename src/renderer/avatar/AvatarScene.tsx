@@ -1,5 +1,10 @@
 import React, { Suspense } from "react";
-import type { AvatarActivityState, EmotionType, MoodType } from "../../shared/types/index";
+import type {
+  AvatarActivityState,
+  EmotionType,
+  LiveSpotlightCard,
+  MoodType
+} from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import type { AvatarGestureType } from "./AvatarController";
 import { Nika2DAvatar } from "./Nika2DAvatar";
@@ -19,6 +24,7 @@ interface AvatarSceneProps {
   subtitleText?: string;
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
+  liveSpotlight?: LiveSpotlightCard | null;
   audioPipeline: AudioPipeline;
 }
 
@@ -37,6 +43,7 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
         subtitleText={props.subtitleText}
         subtitleStartedAt={props.subtitleStartedAt}
         subtitleDurationMs={props.subtitleDurationMs}
+        liveSpotlight={props.liveSpotlight}
         audioPipeline={props.audioPipeline}
       />
     );
@@ -57,6 +64,7 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
           subtitleText={props.subtitleText}
           subtitleStartedAt={props.subtitleStartedAt}
           subtitleDurationMs={props.subtitleDurationMs}
+          liveSpotlight={props.liveSpotlight}
           audioPipeline={props.audioPipeline}
         />
       }

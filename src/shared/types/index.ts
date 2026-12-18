@@ -218,3 +218,13 @@ export interface PipelineState {
   isGenerating: boolean;
   lastError?: string;
 }
+
+export interface LiveSpotlightCard {
+  kind: "comment" | "gift" | "like_milestone";
+  user: string;
+  text?: string;
+  giftName?: string;
+  giftCount?: number;
+  totalLikes?: number;
+  seq: number;
+}

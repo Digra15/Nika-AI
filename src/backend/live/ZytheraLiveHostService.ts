@@ -6,6 +6,8 @@ export interface LiveEvent {
   text?: string;
   giftName?: string;
   giftCount?: number;
+  likeCount?: number;
+  totalLikes?: number;
   timestamp: number;
 }
 

@@ -23,6 +23,7 @@ import type {
   AppSettings,
   AvatarActivityState,
   ChatMessage,
+  LiveSpotlightCard,
   EmotionType,
   ListeningMode,
   NikaMindState,
@@ -57,6 +58,7 @@ export default function App() {
   const [subtitleText, setSubtitleText] = useState("");
   const [subtitleStartedAt, setSubtitleStartedAt] = useState(0);
   const [subtitleDurationMs, setSubtitleDurationMs] = useState(0);
+  const [liveSpotlight, setLiveSpotlight] = useState<LiveSpotlightCard | null>(null);
   const [partialTranscript, setPartialTranscript] = useState("");
   const [inputText, setInputText] = useState("");
 
@@ -337,6 +339,30 @@ export default function App() {
       ) {
         if (turn.safetyTrigger && turn.safetyTrigger !== "safe") {
           setEmotion("angry");
+        } else if (turn.event?.type === "comment") {
+          setLiveSpotlight({
+            kind: "comment",
+            user: turn.event.user,
+            text: turn.event.text,
+            seq: Date.now()
+          });
+        } else if (turn.event?.type === "gift") {
+          setLiveSpotlight({
+            kind: "gift",
+            user: turn.event.user,
+            giftName: turn.event.giftName,
+            giftCount: turn.event.giftCount,
+            seq: Date.now()
+          });
+        } else if (turn.event?.type === "like" && turn.event.totalLikes) {
+          setEmotion("laugh");
+          setGestureSignal({ type: "dance", seq: Date.now() });
+          setLiveSpotlight({
+            kind: "like_milestone",
+            user: turn.event.user,
+            totalLikes: turn.event.totalLikes,
+            seq: Date.now()
+          });
         }
         isGeneratingRef.current = true;
         await sendPromptToNika(turn.prompt);
@@ -400,9 +426,26 @@ export default function App() {
         const reaction = resolveGiftPoseAndEmotion(ev.giftName, ev.giftCount ?? 1);
         setEmotion(reaction.emotion);
         setGestureSignal({ type: reaction.gesture, seq: Date.now() });
+        setLiveSpotlight({
+          kind: "gift",
+          user: ev.user,
+          giftName: ev.giftName,
+          giftCount: ev.giftCount,
+          seq: Date.now()
+        });
       } else if (ev.type === "follow") {
         setEmotion("happy");
         setGestureSignal({ type: "wave", seq: Date.now() });
+      } else if (ev.type === "like" && ev.totalLikes) {
+        setEmotion("laugh");
+        setGestureSignal({ type: "dance", seq: Date.now() });
+        setLiveSpotlight({
+          kind: "like_milestone",
+          user: ev.user,
+          totalLikes: ev.totalLikes,
+          seq: Date.now()
+        });
+        scheduleLiveTurn(350);
       }
       if (ev.type !== "like") {
         scheduleLiveTurn(450);
@@ -679,6 +722,12 @@ export default function App() {
   }, [isSpeaking, isGenerating, subtitleText]);
 
   useEffect(() => {
+    if (!liveSpotlight) return;
+    const timer = window.setTimeout(() => setLiveSpotlight(null), 5500);
+    return () => window.clearTimeout(timer);
+  }, [liveSpotlight]);
+
+  useEffect(() => {
     window.nikaAPI?.publishOverlayState?.({
       avatarState,
       emotion,
@@ -696,6 +745,7 @@ export default function App() {
       subtitleText,
       subtitleStartedAt,
       subtitleDurationMs,
+      liveSpotlight,
       mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
       mouthMetrics: isSpeaking
         ? audioPipelineRef.current?.getMouthMetrics()
@@ -714,6 +764,7 @@ export default function App() {
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
+    liveSpotlight,
     isSpeaking
   ]);
 
@@ -1261,6 +1312,7 @@ export default function App() {
               subtitleText={subtitleText}
               subtitleStartedAt={subtitleStartedAt}
               subtitleDurationMs={subtitleDurationMs}
+              liveSpotlight={liveSpotlight}
               audioPipeline={audioPipelineRef.current}
             />
           )}

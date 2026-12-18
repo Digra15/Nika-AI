@@ -48,6 +48,8 @@ export interface TikTokLiveEventDTO {
   text?: string;
   giftName?: string;
   giftCount?: number;
+  likeCount?: number;
+  totalLikes?: number;
   timestamp: number;
 }
 

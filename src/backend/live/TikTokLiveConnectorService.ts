@@ -93,6 +93,8 @@ export class TikTokLiveConnectorService {
   private lastActivityAt = 0;
   private lastJoinGreetAt = 0;
   private hostTurnCount = 0;
+  private totalLikes = 0;
+  private pendingLikeMilestone = 0;
   private recentUsers: string[] = [];
   private recentSnippets: string[] = [];
   private readonly usedCommentStyles = new Set<number>();
@@ -186,6 +188,8 @@ export class TikTokLiveConnectorService {
     await this.disconnect();
     this.host.clearSession();
     this.pendingGiftSummary.clear();
+    this.totalLikes = 0;
+    this.pendingLikeMilestone = 0;
     this.recentUsers = [];
     this.recentSnippets = [];
     this.usedCommentStyles.clear();
@@ -267,9 +271,21 @@ export class TikTokLiveConnectorService {
     });
 
     conn.on(WebcastEvent.LIKE, (data: any) => {
+      const likeCount = Math.max(1, Number(data?.likeCount || 1));
+      const reportedTotal = Number(data?.totalLikeCount || 0);
+      const prevTotal = this.totalLikes;
+      this.totalLikes = reportedTotal > prevTotal ? reportedTotal : prevTotal + likeCount;
+      const prevBucket = Math.floor(prevTotal / 500);
+      const nextBucket = Math.floor(this.totalLikes / 500);
+      const milestone = nextBucket > prevBucket && nextBucket > 0 ? nextBucket * 500 : undefined;
+      if (milestone) {
+        this.pendingLikeMilestone = milestone;
+      }
       this.pushEvent({
         type: "like",
         user: extractUser(data),
+        likeCount,
+        totalLikes: milestone,
         timestamp: Date.now()
       });
     });
@@ -473,6 +489,18 @@ export class TikTokLiveConnectorService {
           prompt: `[TikTok Live - Rangkuman Gift]\nGift masuk: ${summary}.\n${giftStyle}${contextHint}`
         };
       }
+    }
+
+    if (this.pendingLikeMilestone > 0) {
+      const milestone = this.pendingLikeMilestone;
+      this.pendingLikeMilestone = 0;
+      this.hostTurnCount += 1;
+      this.emitStatus();
+      rememberTurn([], `milestone ${milestone} likes`);
+      return {
+        event: { type: "like", user: "penonton", totalLikes: milestone, timestamp: now },
+        prompt: `[TikTok Live - Milestone Like]\nTap-tap layar baru saja tembus ${milestone.toLocaleString("id-ID")} likes! Ucapkan makasih super semangat dalam 1 kalimat pendek dan bilang Nika joget sebentar buat ngerayain.`
+      };
     }
 
     const join = maybeJoin ?? this.host.nextEventOfType("join", false);
