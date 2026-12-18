@@ -222,11 +222,102 @@ function drawHologramSpectrum(
   ctx.restore();
 }
 
+function drawHologramNetwork(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number
+): void {
+  ctx.save();
+  const nodeCount = 22;
+  const nodes: Array<{ x: number; y: number; r: number; hue: number }> = [];
+  for (let i = 0; i < nodeCount; i++) {
+    const seed = i * 1.6180339;
+    const baseX = ((Math.sin(seed * 3.1) * 0.5 + 0.5) * 0.88 + 0.06) * w;
+    const baseY = ((Math.cos(seed * 2.3) * 0.5 + 0.5) * 0.86 + 0.07) * h;
+    const x = baseX + Math.sin(t * (0.35 + (i % 4) * 0.08) + seed * 4) * (w * 0.055);
+    const y = baseY + Math.cos(t * (0.3 + (i % 3) * 0.09) + seed * 3) * (h * 0.045);
+    const hue = 185 + ((i * 23 + t * 18) % 110);
+    nodes.push({ x, y, r: 2.2 + (i % 3) * 0.9, hue });
+  }
+
+  const maxDist = Math.min(w, h) * 0.28;
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const dx = nodes[i].x - nodes[j].x;
+      const dy = nodes[i].y - nodes[j].y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < maxDist) {
+        const alpha = (1 - dist / maxDist) * 0.34;
+        ctx.strokeStyle = `hsla(${(nodes[i].hue + nodes[j].hue) * 0.5}, 92%, 66%, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(nodes[i].x, nodes[i].y);
+        ctx.lineTo(nodes[j].x, nodes[j].y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    const pulse = 0.55 + 0.45 * Math.sin(t * 2.2 + i);
+    ctx.fillStyle = `hsla(${n.hue}, 95%, 72%, ${(0.45 + 0.35 * pulse).toFixed(3)})`;
+    ctx.shadowColor = `hsla(${n.hue}, 95%, 65%, 0.75)`;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawFloatingNikaText(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number
+): void {
+  ctx.save();
+  const cx = w * 0.19 + Math.sin(t * 0.85) * (w * 0.035);
+  const cy = h * 0.13 + Math.cos(t * 1.15) * (h * 0.022);
+  const rot = Math.sin(t * 0.7) * 0.055;
+  const hue1 = (t * 55) % 360;
+  const hue2 = (hue1 + 75) % 360;
+  const fontSize = Math.max(24, Math.round(w * 0.052));
+
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.font = `900 ${fontSize}px "Orbitron", "Trebuchet MS", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const grad = ctx.createLinearGradient(-fontSize * 1.4, -fontSize * 0.4, fontSize * 1.4, fontSize * 0.4);
+  grad.addColorStop(0, `hsl(${hue1}, 95%, 68%)`);
+  grad.addColorStop(1, `hsl(${hue2}, 95%, 68%)`);
+
+  ctx.shadowColor = `hsla(${hue1}, 95%, 62%, 0.85)`;
+  ctx.shadowBlur = 18;
+  ctx.strokeStyle = "rgba(8, 12, 28, 0.75)";
+  ctx.lineWidth = 4;
+  ctx.strokeText("NIKA", 0, 0);
+  ctx.fillStyle = grad;
+  ctx.fillText("NIKA", 0, 0);
+
+  // Subtle floating mini-tag beneath
+  ctx.shadowBlur = 8;
+  ctx.font = `700 ${Math.max(9, Math.round(fontSize * 0.28))}px "Orbitron", sans-serif`;
+  ctx.fillStyle = `hsla(${hue2}, 95%, 80%, 0.88)`;
+  ctx.fillText("✦ VIRTUAL HOST ✦", 0, fontSize * 0.62);
+  ctx.restore();
+}
+
 function drawHologramSubtitle(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  rawText: string
+  rawText: string,
+  t: number
 ): void {
   const clean = rawText
     .replace(/\[[^\]]+\]/g, " ")
@@ -235,11 +326,11 @@ function drawHologramSubtitle(
   if (!clean) return;
 
   ctx.save();
-  const fontSize = Math.max(15, Math.round(w * 0.025));
-  ctx.font = `600 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
-  const maxBoxW = w * 0.82;
-  const padX = 18;
-  const padY = 10;
+  const fontSize = Math.max(16, Math.round(w * 0.027));
+  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Poppins", "Trebuchet MS", sans-serif`;
+  const maxBoxW = w * 0.86;
+  const padX = 20;
+  const padY = 12;
   const maxTextW = maxBoxW - padX * 2;
 
   const words = clean.split(" ");
@@ -257,34 +348,58 @@ function drawHologramSubtitle(
   if (current) lines.push(current);
 
   const visibleLines = lines.slice(-2);
-  const lineHeight = Math.round(fontSize * 1.32);
+  const lineHeight = Math.round(fontSize * 1.34);
   const widestLine = visibleLines.reduce(
     (max, line) => Math.max(max, ctx.measureText(line).width),
     0
   );
-  const boxW = Math.min(maxBoxW, Math.max(w * 0.34, widestLine + padX * 2));
+  const boxW = Math.min(maxBoxW, Math.max(w * 0.36, widestLine + padX * 2));
   const boxH = visibleLines.length * lineHeight + padY * 2;
   const boxX = (w - boxW) * 0.5;
   const boxY = h * 0.91 - boxH * 0.5;
 
+  const hue = (t * 45) % 360;
+  const borderGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
+  borderGrad.addColorStop(0, `hsla(${hue}, 92%, 68%, 0.85)`);
+  borderGrad.addColorStop(1, `hsla(${(hue + 80) % 360}, 92%, 68%, 0.85)`);
+
   // Holographic glass subtitle backdrop
-  ctx.fillStyle = "rgba(8, 12, 26, 0.78)";
-  ctx.strokeStyle = "rgba(56, 239, 255, 0.55)";
-  ctx.lineWidth = 1.5;
-  ctx.shadowColor = "rgba(34, 211, 238, 0.35)";
-  ctx.shadowBlur = 14;
+  ctx.fillStyle = "rgba(9, 13, 30, 0.82)";
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = `hsla(${hue}, 92%, 62%, 0.42)`;
+  ctx.shadowBlur = 16;
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 14);
   ctx.fill();
   ctx.stroke();
 
-  ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
-  ctx.shadowBlur = 4;
+  // Stylish "NIKA" speaker pill on top-left corner of subtitle box
+  ctx.shadowBlur = 8;
+  ctx.font = `800 ${Math.max(10, Math.round(fontSize * 0.56))}px "Orbitron", sans-serif`;
+  const tagW = 54;
+  const tagH = 18;
+  ctx.fillStyle = borderGrad;
+  ctx.beginPath();
+  ctx.roundRect(boxX + 14, boxY - tagH * 0.55, tagW, tagH, 9);
+  ctx.fill();
+  ctx.fillStyle = "#090d1e";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("NIKA", boxX + 14 + tagW * 0.5, boxY - tagH * 0.55 + tagH * 0.53);
+
+  // Stylish crisp subtitle text with dark outline + subtle glow
+  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Poppins", "Trebuchet MS", sans-serif`;
+  ctx.shadowColor = "rgba(34, 211, 238, 0.45)";
+  ctx.shadowBlur = 6;
+  ctx.strokeStyle = "rgba(6, 9, 22, 0.92)";
+  ctx.lineWidth = 3.5;
   ctx.fillStyle = "#f8fafc";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   visibleLines.forEach((line, idx) => {
-    const ly = boxY + padY + lineHeight * (idx + 0.5);
+    const ly = boxY + padY + lineHeight * (idx + 0.52);
+    ctx.strokeText(line, w * 0.5, ly);
     ctx.fillText(line, w * 0.5, ly);
   });
   ctx.restore();
@@ -1181,6 +1296,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       ctx.clearRect(0, 0, rig.w, rig.h);
 
+      // 0. Holographic network & color-cycling floating NIKA badge in background
+      drawHologramNetwork(ctx, rig.w, rig.h, anim.t);
+      drawFloatingNikaText(ctx, rig.w, rig.h, anim.t);
+
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
 
@@ -1438,7 +1557,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       // 7. Live subtitle overlay (synced to Electron, Browser Overlay, and Virtual Cam)
       if (stateRef.current.subtitleText) {
-        drawHologramSubtitle(ctx, rig.w, rig.h, stateRef.current.subtitleText);
+        drawHologramSubtitle(ctx, rig.w, rig.h, stateRef.current.subtitleText, anim.t);
       }
 
       if (stateRef.current.virtualCamActive && now - lastVcamAt >= 41) {

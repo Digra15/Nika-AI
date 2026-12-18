@@ -171,6 +171,8 @@ export default function App() {
           if (!activeRequestIdRef.current || signal.aborted) return;
           const fetched = await fetchPromise;
           if (!fetched || !activeRequestIdRef.current || signal.aborted) return;
+          const spokenSub = clean.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
+          if (spokenSub) setSubtitleText(spokenSub);
           await pipeline.playSpeechBuffer(fetched, {
             text: clean,
             config: voiceCfg,
@@ -202,6 +204,8 @@ export default function App() {
           text: clean,
           language: langHint
         });
+        const spokenSub = clean.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
+        if (spokenSub) setSubtitleText(spokenSub);
         await audioPipelineRef.current?.enqueueWavBase64(audioBase64);
       })
       .catch((err) => {
@@ -560,11 +564,7 @@ export default function App() {
       ? window.nikaAPI.onChatStream((ev) => {
           if (ev.requestId !== activeRequestIdRef.current) return;
           if (ev.type === "token") {
-            setStreamingText((prev) => {
-              const next = prev + ev.delta;
-              setSubtitleText(next.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim());
-              return next;
-            });
+            setStreamingText((prev) => prev + ev.delta);
           } else if (ev.type === "transcript_corrected") {
             setMessages((prev) =>
               prev.map((m) =>
@@ -586,17 +586,10 @@ export default function App() {
             setActiveTool(ev.tool.status === "running" ? ev.tool.name : null);
           } else if (ev.type === "sentence") {
             enqueueSentenceTTS(ev.sentence);
-            const cleanSentence = ev.sentence.replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
-            if (cleanSentence) setSubtitleText(cleanSentence);
           } else if (ev.type === "done") {
             setIsGenerating(false);
             setActiveTool(null);
             setStreamingText("");
-            const finalSub = (ev.message?.content ?? "")
-              .replace(/\[[^\]]+\]/g, " ")
-              .replace(/\s+/g, " ")
-              .trim();
-            if (finalSub) setSubtitleText(finalSub);
             setMessages((prev) => [...prev, ev.message]);
           }
         })
