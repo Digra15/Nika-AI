@@ -398,7 +398,7 @@ export class SaweriaService {
 
     return {
       donation,
-      prompt: `[Saweria Masuk!] ${donation.donator} baru saja mengirim saweran sebesar ${donation.formattedAmount}${msgPart}. Bacakan nama penyawer, sebut nominalnya, bacakan pesannya kalau ada, dan ucapkan terima kasih dengan antusias & hangat (1-3 kalimat)!`
+      prompt: `[Saweria Masuk!] ${donation.donator} sawer ${donation.formattedAmount}${msgPart}. Bacakan nama, nominal, dan pesannya dalam 1 kalimat pendek & hangat tanpa bertele-tele.`
     };
   }
 }

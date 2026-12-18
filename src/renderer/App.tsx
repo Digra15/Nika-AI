@@ -183,9 +183,9 @@ export default function App() {
         .finally(() => {
           pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
           if (pendingTtsCountRef.current === 0) {
-            liveCooldownUntilRef.current = Date.now() + 1500;
+            liveCooldownUntilRef.current = Date.now() + 4500;
             if (liveConnectedRef.current) {
-              scheduleLiveTurnRef.current?.(1500);
+              scheduleLiveTurnRef.current?.(4500);
             }
           }
         });
@@ -209,9 +209,9 @@ export default function App() {
       .finally(() => {
         pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
         if (pendingTtsCountRef.current === 0) {
-          liveCooldownUntilRef.current = Date.now() + 1500;
+          liveCooldownUntilRef.current = Date.now() + 4500;
           if (liveConnectedRef.current) {
-            scheduleLiveTurnRef.current?.(1500);
+            scheduleLiveTurnRef.current?.(4500);
           }
         }
       });

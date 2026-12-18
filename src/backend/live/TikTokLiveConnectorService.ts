@@ -70,7 +70,7 @@ export class TikTokLiveConnectorService {
   constructor(options: TikTokLiveConnectorOptions = {}) {
     this.host = options.host ?? new ZytheraLiveHostService();
     this.callbacks = options.callbacks ?? {};
-    this.idleMs = options.idleMs ?? 25_000;
+    this.idleMs = options.idleMs ?? 45_000;
     this.pollIntervalMs = options.pollIntervalMs ?? 5_000;
   }
 
@@ -290,15 +290,13 @@ export class TikTokLiveConnectorService {
     }
 
     const excludeSet = new Set(this.recentUsers.slice(-3));
-    const comments = this.host.pickMixedComments(2, excludeSet);
+    const comments = this.host.pickMixedComments(1, excludeSet);
 
     const hostVibes = [
-      "Gaya: witty & playful, kasih candaan ringan lalu lempar pertanyaan balik ke chat.",
-      "Gaya: penasaran & interaktif, ajak penonton polling cepat atau adu pendapat di komentar.",
-      "Gaya: hangat & inklusif, panggil nama penontonnya dengan akrab biar yang baru gabung ikut nimbrung.",
-      "Gaya: cerdas tapi santai, kasih insight atau reaksi tajam yang memancing diskusi seru.",
-      "Gaya: energik kayak VTuber pro, ekspresif dan spontan menanggapi suasana live.",
-      "Gaya: natural & nyambung, kaitkan komentar sekarang dengan obrolan sebelumnya biar terasa ngalir."
+      "Gaya: santai, singkat, dan apa adanya.",
+      "Gaya: ramah tapi hemat kata, langsung jawab inti.",
+      "Gaya: ekspresif ringan, tidak bertele-tele.",
+      "Gaya: akrab dan kalem, cukup tanggapan pendek."
     ];
     let vibeIdx = Math.floor(Math.random() * hostVibes.length);
     if (vibeIdx === this.lastVibeIdx) {
@@ -386,7 +384,7 @@ export class TikTokLiveConnectorService {
 
       return {
         event: comments[0],
-        prompt: `[TikTok Live - Smart Host]\nKomentar terpilih: ${commentList}${giftNote}${socialNote}${contextHint}\n${vibe}\nRespon secara alami, spontan, dan singkat (1-3 kalimat) tanpa terdengar seperti template.`
+        prompt: `[TikTok Live - Smart Host]\nKomentar: ${commentList}${giftNote}${socialNote}${contextHint}\n${vibe}\nJawab singkat seadanya dalam 1 kalimat pendek saja (maksimal 15 kata), langsung ke inti tanpa basa-basi.`
       };
     }
 
@@ -396,10 +394,10 @@ export class TikTokLiveConnectorService {
       this.emitStatus();
       rememberTurn([follow.user], `follow @${follow.user}`);
       const giftNote =
-        this.pendingGiftSummary.size > 0 ? ` Sekalian ucapkan makasih singkat untuk gift: ${flushGiftSummary()}.` : "";
+        this.pendingGiftSummary.size > 0 ? ` Sekalian makasih singkat untuk gift: ${flushGiftSummary()}.` : "";
       return {
         event: follow,
-        prompt: `[TikTok Live - Smart Host] @${follow.user} baru saja follow! Sapa dengan ceria, lempar pertanyaan ringan ke chat, dan jaga suasana tetap hidup.${giftNote}${contextHint}\n${vibe}`
+        prompt: `[TikTok Live - Smart Host] @${follow.user} baru follow! Ucapkan makasih dalam 1 kalimat pendek saja.${giftNote}`
       };
     }
 
@@ -410,7 +408,7 @@ export class TikTokLiveConnectorService {
         this.emitStatus();
         return {
           event: lastGiftEv ?? { type: "gift", user: "penonton", timestamp: now },
-          prompt: `[TikTok Live - Rangkuman Gift]\nGift yang baru masuk: ${summary}.${contextHint}\n${vibe}\nUcapkan terima kasih secara rangkuman yang seru & hangat, boleh selipkan info singkat kalau link web/kontak/saweran ada di bio zythera.web.id, lalu lempar satu topik/pertanyaan seru ke penonton!`
+          prompt: `[TikTok Live - Rangkuman Gift]\nGift masuk: ${summary}.\nUcapkan terima kasih singkat & apa adanya dalam 1 kalimat pendek (boleh sebut bio zythera.web.id sesekali).`
         };
       }
     }
@@ -418,13 +416,13 @@ export class TikTokLiveConnectorService {
     const join = maybeJoin ?? this.host.nextEventOfType("join", true);
     if (join) {
       this.emitStatus();
-      if (now - this.lastJoinGreetAt >= 20_000) {
+      if (now - this.lastJoinGreetAt >= 30_000) {
         this.lastJoinGreetAt = now;
         this.hostTurnCount += 1;
         rememberTurn([join.user], `join @${join.user}`);
         return {
           event: join,
-          prompt: `[TikTok Live - Smart Host] @${join.user} baru bergabung ke live! Sapa ramah dan lempar pertanyaan pemancing obrolan.${contextHint}\n${vibe}`
+          prompt: `[TikTok Live - Smart Host] @${join.user} baru gabung. Sapa singkat dalam 1 kalimat pendek saja.`
         };
       }
     }
