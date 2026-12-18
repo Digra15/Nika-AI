@@ -976,33 +976,8 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       anim.headRot = lerp(anim.headRot, targets.headRot, delta * 8);
       anim.hairWindRot = lerp(anim.hairWindRot, targets.hairWindRot, delta * 6);
       anim.hairWindX = lerp(anim.hairWindX, targets.hairWindX, delta * 6);
-      anim.leftArmRot = lerp(anim.leftArmRot, targets.leftArmRot, delta * 7);
-      anim.rightArmRot = lerp(anim.rightArmRot, targets.rightArmRot, delta * 7);
-
-      const activeGesture = ctrl.gesture.getActiveGesture(now);
-      // In Canvas 2D: negative leftForearmRot bends left forearm INWARD/UP; positive rightForearmRot bends right forearm INWARD/UP
-      let targetLeftForearm = -0.58 - Math.sin(anim.t * 1.6) * 0.06;
-      let targetRightForearm = 0.58 + Math.sin(anim.t * 1.6 + 0.5) * 0.06;
-      if (act === "talking" || anim.volume > 0.03) {
-        const talkGesture = Math.min(0.48, 0.14 + anim.volume * 0.85);
-        targetLeftForearm -= 0.22 + Math.sin(anim.t * 5.4) * talkGesture;
-        targetRightForearm += 0.24 + Math.cos(anim.t * 4.8) * talkGesture;
-      }
-      if (activeGesture === "wave") {
-        targetRightForearm = 1.25 + Math.sin(anim.t * 9.5) * 0.36;
-      } else if (activeGesture === "heart_pose" || activeGesture === "clap") {
-        targetLeftForearm = -1.25 - Math.sin(anim.t * 6) * 0.12;
-        targetRightForearm = 1.25 + Math.sin(anim.t * 6) * 0.12;
-      } else if (activeGesture === "celebrate" || activeGesture === "dance" || activeGesture === "cheer") {
-        targetLeftForearm = -1.05 - Math.sin(anim.t * 7.5) * 0.32;
-        targetRightForearm = 1.05 + Math.sin(anim.t * 7.5) * 0.32;
-      } else if (activeGesture === "peace_sign" || activeGesture === "salute") {
-        targetRightForearm = 1.18 + Math.sin(anim.t * 3.5) * 0.08;
-      } else if (activeGesture === "thinking_pose" || emo === "thinking" || act === "thinking") {
-        targetRightForearm = 1.12;
-      }
-      anim.leftForearmRot = lerp(anim.leftForearmRot, targetLeftForearm, delta * 9);
-      anim.rightForearmRot = lerp(anim.rightForearmRot, targetRightForearm, delta * 9);
+      anim.leftArmRot = 0;
+      anim.rightArmRot = 0;
       anim.eyeLookX = lerp(anim.eyeLookX, targets.eyeLookX, delta * 14);
       anim.eyeLookY = lerp(anim.eyeLookY, targets.eyeLookY, delta * 14);
       anim.browY = lerp(anim.browY, targets.browY, delta * 10);
@@ -1012,12 +987,6 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       anim.volume = lerp(anim.volume, mouth.volume, delta * 18);
 
       ctx.clearRect(0, 0, rig.w, rig.h);
-
-      // True Half-Body (Waist-Up) Keshin2D-style VTuber framing (head-to-waist)
-      ctx.save();
-      ctx.translate(rig.w * 0.5, rig.h * 0.95);
-      ctx.scale(1.42, 1.42);
-      ctx.translate(-rig.w * 0.5, -rig.h * 0.72);
 
       const neckPivotX = rig.w * 0.5;
       const neckPivotY = rig.h * 0.36;
@@ -1034,45 +1003,33 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       ctx.drawImage(rig.backHair, 0, 0);
       ctx.restore();
 
-      // 2. Torso & Articulated Arms Group (breathing chest + shoulder & elbow joints)
+      // 2. Torso & Static Arms Group (breathing chest, arms stay still; poses use dedicated video loops)
       ctx.save();
       ctx.translate(rig.w * 0.5, rig.h);
       ctx.scale(anim.bodySX, anim.bodySY);
       ctx.translate(-rig.w * 0.5, -rig.h + anim.bodyY);
 
-      // 2a. Left & Right Articulated Arms (upper arm + elbow-bent forearm)
-      const armScale = 0.74;
+      // 2a. Left & Right Arms kept static in resting pose
+      const armScale = 0.72;
       const leftShoulderX = rig.w * 0.272;
       const rightShoulderX = rig.w * 0.728;
       const shoulderY = rig.h * 0.495;
 
-      // Left arm (shoulder -> elbow -> forearm)
-      if (rig.leftUpperArm && rig.leftForearm) {
-        const uW = rig.leftUpperArm.width;
-        const uH = rig.leftUpperArm.height;
+      if (rig.leftArm) {
         ctx.save();
         ctx.translate(leftShoulderX, shoulderY);
-        ctx.rotate(anim.leftArmRot + 0.12);
+        ctx.rotate(0.14);
         ctx.scale(armScale, armScale);
-        ctx.drawImage(rig.leftUpperArm, -uW * 0.44, -uH * 0.28);
-        ctx.translate(0, uH * 0.62);
-        ctx.rotate(anim.leftForearmRot);
-        ctx.drawImage(rig.leftForearm, -rig.leftForearm.width * 0.44, -rig.leftForearm.height * 0.08);
+        ctx.drawImage(rig.leftArm, -rig.leftArm.width * 0.44, -rig.leftArm.height * 0.16);
         ctx.restore();
       }
 
-      // Right arm (shoulder -> elbow -> forearm)
-      if (rig.rightUpperArm && rig.rightForearm) {
-        const uW = rig.rightUpperArm.width;
-        const uH = rig.rightUpperArm.height;
+      if (rig.rightArm) {
         ctx.save();
         ctx.translate(rightShoulderX, shoulderY);
-        ctx.rotate(anim.rightArmRot - 0.12);
+        ctx.rotate(-0.14);
         ctx.scale(armScale, armScale);
-        ctx.drawImage(rig.rightUpperArm, -uW * 0.56, -uH * 0.28);
-        ctx.translate(0, uH * 0.62);
-        ctx.rotate(anim.rightForearmRot);
-        ctx.drawImage(rig.rightForearm, -rig.rightForearm.width * 0.56, -rig.rightForearm.height * 0.08);
+        ctx.drawImage(rig.rightArm, -rig.rightArm.width * 0.56, -rig.rightArm.height * 0.16);
         ctx.restore();
       }
 
@@ -1250,7 +1207,6 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       drawHeadAccents(ctx, rig.w, rig.h, anim.t, emo, act);
 
       ctx.restore();
-      ctx.restore(); // End half-body waist-up framing transform
 
       // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)
       const curPose = ctrl.gesture.getActiveGesture(now);
