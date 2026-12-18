@@ -145,7 +145,7 @@ function VRMModel({
   const [rawGroup, setRawGroup] = useState<THREE.Object3D | null>(null);
   const blinkRef = useRef({ timer: 0, nextBlink: 3.2 });
   const smoothMouth = useRef({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
-  const wireMaterialsRef = useRef<THREE.MeshBasicMaterial[]>([]);
+  const wireMaterialsRef = useRef<THREE.Material[]>([]);
   const eyeGlowSpritesRef = useRef<THREE.Sprite[]>([]);
   const lookTargetRef = useRef<THREE.Object3D>(new THREE.Object3D());
   const headBaseYRef = useRef<number>(1.45);
@@ -200,6 +200,15 @@ function VRMModel({
             new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.18)
           ];
 
+          const flatSkinMat = new THREE.MeshStandardMaterial({
+            color: 0xf7d7c8,
+            roughness: 0.8,
+            metalness: 0.02,
+            clippingPlanes: bustClipPlanes
+          });
+          const hiddenSubMat = new THREE.MeshBasicMaterial({ visible: false });
+          wireMaterialsRef.current.push(flatSkinMat, hiddenSubMat);
+
           const wireOverlayMat = new THREE.MeshBasicMaterial({
             color: 0xf472b6,
             wireframe: true,
@@ -221,25 +230,41 @@ function VRMModel({
                 mesh.visible = false;
                 return;
               }
-              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-              for (const m of mats) {
-                if (m) {
-                  m.clippingPlanes = bustClipPlanes;
-                  if ("clipping" in m) {
-                    (m as THREE.ShaderMaterial).clipping = true;
-                  }
-                  m.needsUpdate = true;
+              const isArr = Array.isArray(mesh.material);
+              const mats: THREE.Material[] = isArr ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
+              const mapped = mats.map((m) => {
+                if (!m) return m;
+                if (/_CLOTH|cloth|top|bottom|skirt|pant|dress|shoe|sock|ribbon|tie/i.test(m.name)) {
+                  return hiddenSubMat;
                 }
-              }
+                if (/_SKIN|skin/i.test(m.name)) {
+                  return flatSkinMat;
+                }
+                m.clippingPlanes = bustClipPlanes;
+                if ("clipping" in m) {
+                  (m as THREE.ShaderMaterial).clipping = true;
+                }
+                m.needsUpdate = true;
+                return m;
+              });
+              mesh.material = isArr ? mapped : mapped[0];
               bustMeshes.push(mesh);
             }
           });
 
-          // Keep original opaque 3D upper-body/face/eyes/mouth/hair and overlay a synced neon wireframe mesh on top
+          // Overlay synced neon wireframe only on visible non-cloth sub-materials
           for (const mesh of bustMeshes) {
+            const isArr = Array.isArray(mesh.material);
+            const mats: THREE.Material[] = isArr ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
+            const wireMat: THREE.Material | THREE.Material[] = isArr
+              ? mats.map((m) => (m === hiddenSubMat ? hiddenSubMat : wireOverlayMat))
+              : mats[0] === hiddenSubMat
+                ? hiddenSubMat
+                : wireOverlayMat;
+
             if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
               const sm = mesh as THREE.SkinnedMesh;
-              const wireClone = new THREE.SkinnedMesh(sm.geometry, wireOverlayMat);
+              const wireClone = new THREE.SkinnedMesh(sm.geometry, wireMat);
               wireClone.skeleton = sm.skeleton;
               wireClone.bindMatrix.copy(sm.bindMatrix);
               wireClone.bindMatrixInverse.copy(sm.bindMatrixInverse);
@@ -251,7 +276,7 @@ function VRMModel({
               wireClone.frustumCulled = false;
               sm.parent?.add(wireClone);
             } else {
-              const wireClone = new THREE.Mesh(mesh.geometry, wireOverlayMat);
+              const wireClone = new THREE.Mesh(mesh.geometry, wireMat);
               wireClone.position.copy(mesh.position);
               wireClone.rotation.copy(mesh.rotation);
               wireClone.scale.copy(mesh.scale);
