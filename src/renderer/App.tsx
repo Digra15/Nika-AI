@@ -219,6 +219,7 @@ export default function App() {
       activeRequestIdRef.current = requestId;
       ttsAbortRef.current?.abort();
       ttsAbortRef.current = new AbortController();
+      isGeneratingRef.current = true;
       setIsGenerating(true);
       setEmotion("neutral");
       setStreamingText("");
@@ -238,6 +239,7 @@ export default function App() {
         });
       } catch (err) {
       console.error("Chat error:", err);
+      isGeneratingRef.current = false;
       setIsGenerating(false);
       setMessages((prev) => [
         ...prev,
@@ -291,8 +293,9 @@ export default function App() {
 
   const scheduleLiveTurn = useCallback(
     (delayMs = 450) => {
+      // Do not reset an already-pending timer; crowded streams would starve forever
       if (liveTurnTimerRef.current !== null) {
-        window.clearTimeout(liveTurnTimerRef.current);
+        return;
       }
       liveTurnTimerRef.current = window.setTimeout(() => {
         liveTurnTimerRef.current = null;
