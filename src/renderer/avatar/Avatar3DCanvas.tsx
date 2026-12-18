@@ -194,6 +194,8 @@ function VRMModel({
             return true;
           };
 
+          const chestClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.14);
+
           const wireOverlayMat = new THREE.MeshBasicMaterial({
             color: 0xf472b6,
             wireframe: true,
@@ -202,7 +204,8 @@ function VRMModel({
             polygonOffset: true,
             polygonOffsetFactor: -1,
             polygonOffsetUnits: -1,
-            toneMapped: false
+            toneMapped: false,
+            clippingPlanes: [chestClipPlane]
           });
           wireMaterialsRef.current.push(wireOverlayMat);
 
@@ -213,6 +216,16 @@ function VRMModel({
               if (!isBustMesh(mesh.name)) {
                 mesh.visible = false;
                 return;
+              }
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              for (const m of mats) {
+                if (m) {
+                  m.clippingPlanes = [chestClipPlane];
+                  if ("clipping" in m) {
+                    (m as THREE.ShaderMaterial).clipping = true;
+                  }
+                  m.needsUpdate = true;
+                }
               }
               bustMeshes.push(mesh);
             }
@@ -390,14 +403,17 @@ function VRMModel({
 }
 
 const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
-  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.34, 1.12] : [0, 1.35, 1.8];
-  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.34, 0] : [0, 1.2, 0];
+  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.37, 0.98] : [0, 1.35, 1.8];
+  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.37, 0] : [0, 1.2, 0];
 
   return (
     <Canvas
       camera={{ position: camPos, fov: props.wireframeHolo ? 30 : 35 }}
       shadows={!props.wireframeHolo}
-      gl={{ alpha: true, antialias: true }}
+      gl={{ alpha: true, antialias: true, localClippingEnabled: true }}
+      onCreated={({ gl }) => {
+        gl.localClippingEnabled = true;
+      }}
     >
       {!props.petMode && <color attach="background" args={["#07040f"]} />}
       <ambientLight intensity={0.75} />
