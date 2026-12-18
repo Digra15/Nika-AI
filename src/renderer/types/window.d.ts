@@ -62,6 +62,34 @@ export interface TikTokLiveDemoResult {
   };
 }
 
+export interface SaweriaDonationDTO {
+  id: string;
+  donator: string;
+  amount: number;
+  formattedAmount: string;
+  message: string;
+  timestamp: number;
+}
+
+export interface SaweriaLeaderboardEntryDTO {
+  donator: string;
+  totalAmount: number;
+  formattedTotal: string;
+  count: number;
+  lastMessage: string;
+  lastAt: number;
+}
+
+export interface SaweriaStatusDTO {
+  connected: boolean;
+  connecting: boolean;
+  streamKeyMasked: string | null;
+  queueSize: number;
+  totalReceived: number;
+  lastError: string | null;
+  leaderboard: SaweriaLeaderboardEntryDTO[];
+}
+
 export interface NikaAPI {
   getSettings: () => Promise<AppSettings>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
@@ -120,6 +148,14 @@ export interface NikaAPI {
   onTikTokLiveStatus: (cb: (status: TikTokLiveStatusDTO) => void) => () => void;
   onTikTokLiveEvent: (cb: (event: TikTokLiveEventDTO) => void) => () => void;
   onTikTokLiveIdleTurn: (cb: (turn: TikTokLiveDemoResult["idleTurn"]) => void) => () => void;
+  connectSaweria: (keyOrUrl: string) => Promise<SaweriaStatusDTO>;
+  disconnectSaweria: () => Promise<SaweriaStatusDTO>;
+  getSaweriaStatus: () => Promise<SaweriaStatusDTO>;
+  testSaweriaDonation: (payload?: { donator?: string; amount?: number; message?: string }) => Promise<SaweriaDonationDTO>;
+  resetSaweriaLeaderboard: () => Promise<SaweriaStatusDTO>;
+  consumeSaweriaTurn: () => Promise<{ prompt: string; donation: SaweriaDonationDTO } | null>;
+  onSaweriaStatus: (cb: (status: SaweriaStatusDTO) => void) => () => void;
+  onSaweriaDonation: (cb: (donation: SaweriaDonationDTO) => void) => () => void;
 }
 
 declare global {

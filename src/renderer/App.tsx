@@ -92,6 +92,15 @@ export default function App() {
     username: string | null;
     viewerCount: number;
   }>({ connected: false, username: null, viewerCount: 0 });
+  const [saweriaLeaderboard, setSaweriaLeaderboard] = useState<
+    Array<{ donator: string; formattedTotal: string; count: number }>
+  >([]);
+  const [saweriaToast, setSaweriaToast] = useState<{
+    donator: string;
+    formattedAmount: string;
+    message: string;
+  } | null>(null);
+  const saweriaQueueRef = useRef(0);
   const [petChatOpen, setPetChatOpen] = useState(false);
   const [pttActive, setPttActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
@@ -266,8 +275,9 @@ export default function App() {
   const scheduleLiveTurnRef = useRef<((delayMs?: number) => void) | null>(null);
 
   const triggerNextLiveTurn = useCallback(async () => {
+    const hasPendingSaweria = saweriaQueueRef.current > 0;
     if (
-      !liveConnectedRef.current ||
+      (!liveConnectedRef.current && !hasPendingSaweria) ||
       isGeneratingRef.current ||
       isSpeakingRef.current ||
       pendingTtsCountRef.current > 0 ||
@@ -282,6 +292,20 @@ export default function App() {
     }
     liveTurnPendingRef.current = true;
     try {
+      // Prioritize Saweria donations first so every saweran gets read & thanked
+      const sawerTurn = await window.nikaAPI?.consumeSaweriaTurn?.();
+      if (
+        sawerTurn?.prompt &&
+        !isGeneratingRef.current &&
+        !isSpeakingRef.current &&
+        pendingTtsCountRef.current === 0
+      ) {
+        isGeneratingRef.current = true;
+        await sendPromptToNika(sawerTurn.prompt);
+        return;
+      }
+
+      if (!liveConnectedRef.current) return;
       const turn = await window.nikaAPI?.consumeTikTokLiveTurn?.();
       if (
         turn?.prompt &&
@@ -359,19 +383,55 @@ export default function App() {
         scheduleLiveTurn(450);
       }
     });
+    let toastTimer: number | null = null;
+    void window.nikaAPI?.getSaweriaStatus?.().then((st) => {
+      if (!st) return;
+      saweriaQueueRef.current = st.queueSize ?? 0;
+      setSaweriaLeaderboard(st.leaderboard ?? []);
+      if (st.queueSize > 0) scheduleLiveTurn(250);
+    });
+    const offSawerStatus = window.nikaAPI?.onSaweriaStatus?.((st) => {
+      saweriaQueueRef.current = st.queueSize ?? 0;
+      setSaweriaLeaderboard(st.leaderboard ?? []);
+    });
+    const offSawerDonation = window.nikaAPI?.onSaweriaDonation?.((donation) => {
+      saweriaQueueRef.current += 1;
+      setSaweriaToast({
+        donator: donation.donator,
+        formattedAmount: donation.formattedAmount,
+        message: donation.message
+      });
+      if (toastTimer !== null) window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => setSaweriaToast(null), 6500);
+      setEmotion(donation.amount >= 50_000 ? "excited" : "love");
+      setGestureSignal({
+        type: donation.amount >= 50_000 ? "celebrate" : "heart_pose",
+        seq: Date.now()
+      });
+      scheduleLiveTurn(250);
+    });
+
     return () => {
       if (liveTurnTimerRef.current !== null) {
         window.clearTimeout(liveTurnTimerRef.current);
         liveTurnTimerRef.current = null;
       }
+      if (toastTimer !== null) window.clearTimeout(toastTimer);
       offStatus?.();
       offIdle?.();
       offLiveEv?.();
+      offSawerStatus?.();
+      offSawerDonation?.();
     };
   }, [sendPromptToNika, scheduleLiveTurn]);
 
   useEffect(() => {
-    if (!isGenerating && !isSpeaking && pendingTtsCountRef.current === 0 && liveConnectedRef.current) {
+    if (
+      !isGenerating &&
+      !isSpeaking &&
+      pendingTtsCountRef.current === 0 &&
+      (liveConnectedRef.current || saweriaQueueRef.current > 0)
+    ) {
       scheduleLiveTurn(500);
     }
   }, [isGenerating, isSpeaking, scheduleLiveTurn]);
@@ -1058,6 +1118,42 @@ export default function App() {
               {cleanStreamHud ? "◉" : "◎"}
             </button>
           </div>
+
+          {saweriaToast && (
+            <div className="nika-saweria-toast">
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#fde68a" }}>
+                💖 SAWERIA · {saweriaToast.donator} · {saweriaToast.formattedAmount}
+              </div>
+              {saweriaToast.message && (
+                <div style={{ fontSize: 12.5, marginTop: 3, color: "#ffffff" }}>
+                  “{saweriaToast.message}”
+                </div>
+              )}
+            </div>
+          )}
+
+          {saweriaLeaderboard.length > 0 && !petMode && (
+            <div className="nika-saweria-board">
+              <div style={{ fontWeight: 700, color: "#fde68a", marginBottom: 5 }}>
+                🏆 Top Sawer
+              </div>
+              <div style={{ display: "grid", gap: 4 }}>
+                {saweriaLeaderboard.slice(0, 3).map((entry, idx) => (
+                  <div
+                    key={entry.donator}
+                    style={{ display: "flex", justifyContent: "space-between", gap: 6 }}
+                  >
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {idx === 0 ? "🥇" : idx === 1 ? "🥈" : "🥉"} {entry.donator}
+                    </span>
+                    <span style={{ color: "#fcd34d", fontWeight: 600, flexShrink: 0 }}>
+                      {entry.formattedTotal}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {audioPipelineRef.current && (
             <AvatarScene

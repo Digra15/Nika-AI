@@ -23,6 +23,7 @@ import { registerAgentTools } from "../backend/ai/tool-calling/registerAgentTool
 import { AgentBrowserService } from "../backend/browser/AgentBrowserService.js";
 import { ConfigManager } from "../backend/core/config/ConfigManager.js";
 import { TikTokLiveConnectorService } from "../backend/live/TikTokLiveConnectorService.js";
+import { SaweriaService } from "../backend/live/SaweriaService.js";
 import { Logger } from "../backend/core/logging/Logger.js";
 import { MemoryManager } from "../backend/memory/MemoryManager.js";
 import { VoiceSidecarManager } from "../backend/voice/SidecarManager.js";
@@ -61,6 +62,18 @@ const tiktokLive = new TikTokLiveConnectorService({
     },
     onStatusChange: (status) => {
       mainWindow?.webContents.send("nika:live-status", status);
+    }
+  }
+});
+
+const saweria = new SaweriaService({
+  userDataDir: app.getPath("userData"),
+  callbacks: {
+    onDonation: (donation) => {
+      mainWindow?.webContents.send("nika:saweria-donation", donation);
+    },
+    onStatusChange: (status) => {
+      mainWindow?.webContents.send("nika:saweria-status", status);
     }
   }
 });
@@ -798,6 +811,17 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("nika:live-next-turn", () => tiktokLive.consumeNextTurnPrompt());
 
+  ipcMain.handle("nika:saweria-connect", (_event, keyOrUrl: string) =>
+    saweria.connect(keyOrUrl)
+  );
+  ipcMain.handle("nika:saweria-disconnect", () => saweria.disconnect());
+  ipcMain.handle("nika:saweria-status", () => saweria.getStatus());
+  ipcMain.handle("nika:saweria-test", (_event, payload?: { donator?: string; amount?: number; message?: string }) =>
+    saweria.simulateDonation(payload)
+  );
+  ipcMain.handle("nika:saweria-reset", () => saweria.resetLeaderboard());
+  ipcMain.handle("nika:saweria-next-turn", () => saweria.consumeNextDonationPrompt());
+
   ipcMain.handle("nika:live-demo", async () => {
     const now = Date.now();
     const demoEvents = [
@@ -893,6 +917,7 @@ app.on("before-quit", () => {
   screenControlBridge.stop();
   nativeCamera.stop();
   void tiktokLive.disconnect();
+  saweria.disconnect();
   void agentBrowser.close();
   voiceSidecar.stop();
   trayManager.destroy();

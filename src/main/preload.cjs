@@ -64,5 +64,21 @@ contextBridge.exposeInMainWorld("nikaAPI", {
     const listener = (_event, turn) => callback(turn);
     ipcRenderer.on("nika:live-idle-turn", listener);
     return () => ipcRenderer.removeListener("nika:live-idle-turn", listener);
+  },
+  connectSaweria: (keyOrUrl) => ipcRenderer.invoke("nika:saweria-connect", keyOrUrl),
+  disconnectSaweria: () => ipcRenderer.invoke("nika:saweria-disconnect"),
+  getSaweriaStatus: () => ipcRenderer.invoke("nika:saweria-status"),
+  testSaweriaDonation: (payload) => ipcRenderer.invoke("nika:saweria-test", payload),
+  resetSaweriaLeaderboard: () => ipcRenderer.invoke("nika:saweria-reset"),
+  consumeSaweriaTurn: () => ipcRenderer.invoke("nika:saweria-next-turn"),
+  onSaweriaStatus: (callback) => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on("nika:saweria-status", listener);
+    return () => ipcRenderer.removeListener("nika:saweria-status", listener);
+  },
+  onSaweriaDonation: (callback) => {
+    const listener = (_event, donation) => callback(donation);
+    ipcRenderer.on("nika:saweria-donation", listener);
+    return () => ipcRenderer.removeListener("nika:saweria-donation", listener);
   }
 });

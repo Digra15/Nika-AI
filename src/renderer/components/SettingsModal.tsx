@@ -21,6 +21,7 @@ import type {
 import type { AvatarGestureType } from "../avatar/AvatarController";
 
 import type {
+  SaweriaStatusDTO,
   TikTokLiveDemoResult,
   TikTokLiveStatusDTO
 } from "../types/window";
@@ -85,6 +86,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [liveError, setLiveError] = useState<string | null>(null);
   const [demoResult, setDemoResult] = useState<TikTokLiveDemoResult | null>(null);
   const [demoRunning, setDemoRunning] = useState(false);
+  const [saweriaKey, setSaweriaKey] = useState("");
+  const [saweriaStatus, setSaweriaStatus] = useState<SaweriaStatusDTO | null>(null);
+  const [saweriaBusy, setSaweriaBusy] = useState(false);
+  const [saweriaError, setSaweriaError] = useState<string | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -107,8 +112,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       .catch(() => {});
     void window.nikaAPI?.getTikTokLiveStatus?.().then(setLiveStatus).catch(() => {});
     const offLive = window.nikaAPI?.onTikTokLiveStatus?.(setLiveStatus);
+    void window.nikaAPI?.getSaweriaStatus?.().then(setSaweriaStatus).catch(() => {});
+    const offSawer = window.nikaAPI?.onSaweriaStatus?.(setSaweriaStatus);
     return () => {
       offLive?.();
+      offSawer?.();
       if (debounceTimerRef.current !== null) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -1043,6 +1051,109 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {liveError || liveStatus?.lastError}
                     </div>
                   )}
+
+                  <div
+                    style={{
+                      marginTop: 8,
+                      paddingTop: 10,
+                      borderTop: "1px solid rgba(255,255,255,0.08)",
+                      display: "grid",
+                      gap: 8
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <strong style={{ fontSize: 12.5, color: "#fde68a" }}>
+                        💖 Saweria Alert & Leaderboard
+                      </strong>
+                      <span style={{ fontSize: 11.5, color: saweriaStatus?.connected ? "#86efac" : "#94a3b8" }}>
+                        {saweriaStatus?.connected
+                          ? `Terhubung (${saweriaStatus.totalReceived} saweran)`
+                          : saweriaStatus?.connecting
+                            ? "Menghubungkan..."
+                            : "Belum terhubung"}
+                      </span>
+                    </div>
+
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        className="nika-input"
+                        style={{ flex: 1 }}
+                        placeholder="Stream Key atau URL Overlay Saweria (https://saweria.co/widgets/alert?streamKey=...)"
+                        value={saweriaKey}
+                        onChange={(e) => setSaweriaKey(e.target.value)}
+                      />
+                      {saweriaStatus?.connected ? (
+                        <button
+                          className="nika-btn"
+                          type="button"
+                          disabled={saweriaBusy}
+                          onClick={() => {
+                            setSaweriaBusy(true);
+                            setSaweriaError(null);
+                            void window.nikaAPI
+                              .disconnectSaweria()
+                              .then(setSaweriaStatus)
+                              .catch((err) =>
+                                setSaweriaError(err instanceof Error ? err.message : String(err))
+                              )
+                              .finally(() => setSaweriaBusy(false));
+                          }}
+                        >
+                          Putus
+                        </button>
+                      ) : (
+                        <button
+                          className="nika-btn"
+                          type="button"
+                          disabled={saweriaBusy || !saweriaKey.trim()}
+                          onClick={() => {
+                            setSaweriaBusy(true);
+                            setSaweriaError(null);
+                            void window.nikaAPI
+                              .connectSaweria(saweriaKey)
+                              .then(setSaweriaStatus)
+                              .catch((err) =>
+                                setSaweriaError(err instanceof Error ? err.message : String(err))
+                              )
+                              .finally(() => setSaweriaBusy(false));
+                          }}
+                        >
+                          Connect Saweria
+                        </button>
+                      )}
+                    </div>
+
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button
+                        className="nika-btn"
+                        type="button"
+                        onClick={() => {
+                          void window.nikaAPI.testSaweriaDonation({
+                            donator: "Sultan Zythera",
+                            amount: 50000,
+                            message: "Semangat terus Nika, cek bio zythera.web.id!"
+                          });
+                        }}
+                      >
+                        Tes Saweran (Rp 50rb)
+                      </button>
+                      <button
+                        className="nika-btn"
+                        type="button"
+                        onClick={() => {
+                          void window.nikaAPI.resetSaweriaLeaderboard().then(setSaweriaStatus);
+                        }}
+                      >
+                        Reset Leaderboard
+                      </button>
+                    </div>
+
+                    {(saweriaError || saweriaStatus?.lastError) && (
+                      <div style={{ fontSize: 12, color: "#fda4af" }}>
+                        {saweriaError || saweriaStatus?.lastError}
+                      </div>
+                    )}
+                  </div>
 
                   {onPreviewAvatar && (
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 4 }}>
