@@ -871,7 +871,8 @@ class LocalOmniVoiceAdapter(TTSAdapter):
         sample_rate, pcm_bytes = self._synthesize_pcm(text, speed=speed, language=language)
 
         def _gen() -> Iterator[bytes]:
-            step = 4096
+            # Stream in large ~1.36s chunks (65536 bytes) so Web Audio schedules fewer buffers without micro-gaps
+            step = 65536
             for i in range(0, len(pcm_bytes), step):
                 yield pcm_bytes[i : i + step]
 

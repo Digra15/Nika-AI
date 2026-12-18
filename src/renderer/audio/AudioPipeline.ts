@@ -561,7 +561,7 @@ export class AudioPipeline {
 
     const sampleRate = Number(res.headers.get("X-Sample-Rate") || 22050);
     const usedEngine = (res.headers.get("X-Nika-TTS-Engine") || "").toLowerCase();
-    const isVoiceStudio = usedEngine === "voicestudio";
+    const isVoiceStudio = usedEngine === "voicestudio" || usedEngine === "omnivoice-local";
     // Keep native 1.0 playbackRate so Web Audio never lowers pitch or blurs consonants
     const reader = res.body.getReader();
     let leftoverByte: number | null = null;
@@ -614,8 +614,8 @@ export class AudioPipeline {
       source.buffer = audioBuf;
       source.connect(this.analyser);
 
-      // Use 90ms lead buffer so the opening syllable never clips on CPU spikes
-      const minStart = ctx.currentTime + (isFirstChunk ? 0.09 : 0.04);
+      // Use 140ms lead buffer so the opening syllable never clips on CPU spikes or audio device wakeup
+      const minStart = ctx.currentTime + (isFirstChunk ? 0.14 : 0.05);
       let startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
 
       // Schedule breath inhale RIGHT before the first word actually starts (not needed for VoiceStudio which handles prosody natively)

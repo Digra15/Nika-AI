@@ -34,6 +34,12 @@ def _resolve_ref_wav() -> str:
     return ""
 
 
+DEFAULT_NIKA_REF_TEXT = (
+    "Halo, namaku Nika. Hari ini aku ingin bercerita sedikit tentang kegiatan sehari-hari. "
+    "Pagi tadi aku bangun lebih awal, kemudian merapikan kamar."
+)
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -48,7 +54,9 @@ def main() -> None:
 
     model_dir = _resolve_model_dir()
     ref_wav = _resolve_ref_wav()
-    ref_text = os.environ.get("NIKA_OMNIVOICE_REF_TEXT", "")
+    ref_text = os.environ.get("NIKA_OMNIVOICE_REF_TEXT", "").strip()
+    if not ref_text and ref_wav and Path(ref_wav).name == "nika_voice.wav":
+        ref_text = DEFAULT_NIKA_REF_TEXT
     use_cuda = torch.cuda.is_available() and os.environ.get("NIKA_STT_DEVICE", "auto") != "cpu"
     device_map = "cuda:0" if use_cuda else "cpu"
     dtype = torch.float16 if use_cuda else torch.float32
@@ -65,7 +73,7 @@ def main() -> None:
     if ref_wav:
         cached_prompt = model.create_voice_clone_prompt(
             ref_audio=ref_wav,
-            ref_text=ref_text,
+            ref_text=ref_text if ref_text else None,
             preprocess_prompt=True,
         )
 
@@ -94,7 +102,7 @@ def main() -> None:
             )
             speed = float(req.get("speed", 1.0))
             seed = int(req.get("seed", 42))
-            num_step = int(req.get("num_step", 16))
+            num_step = int(req.get("num_step", 24))
             guidance_scale = float(req.get("guidance_scale", 2.0))
 
             torch.manual_seed(seed)
@@ -114,6 +122,10 @@ def main() -> None:
             peak = float(np.max(np.abs(wav_tensor))) if wav_tensor.size else 0.0
             if peak > 1.0:
                 wav_tensor = wav_tensor / peak
+            # Pad 120ms leading and 100ms trailing silence so Windows audio device wakeup / fade-in never clips opening or ending syllables
+            lead_pad = np.zeros(int(24000 * 0.12), dtype=np.float32)
+            trail_pad = np.zeros(int(24000 * 0.10), dtype=np.float32)
+            wav_tensor = np.concatenate([lead_pad, wav_tensor.astype(np.float32), trail_pad])
             pcm16 = (np.clip(wav_tensor, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
             b64 = base64.b64encode(pcm16).decode("ascii")
             sys.stdout.write(json.dumps({"ok": True, "sample_rate": 24000, "pcm_b64": b64}) + "\n")
