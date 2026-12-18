@@ -189,31 +189,19 @@ function VRMModel({
             return /face|head|hair|eye|brow|lash|mouth|tongue|teeth|ear|accessory/i.test(name);
           };
 
-          const makeHoloMat = (origMat: THREE.Material | undefined, fallbackName: string): THREE.MeshBasicMaterial => {
+          const makeHoloMat = (origMat: THREE.Material | undefined, fallbackName: string): THREE.Material => {
             const matName = origMat?.name || fallbackName;
-            const isHighlight = /eyehighlight|highlight/i.test(matName);
-            const isIris = !isHighlight && /eyeiris|iris|pupil/i.test(matName);
-            const isEyeWhite = /eyewhite|sclera/i.test(matName);
-            const isEyeline = /eyeline|lash/i.test(matName);
+            // Keep original VRM eye & brow materials so sclera stays white and iris keeps its natural anime color
+            if (origMat && /eye|iris|pupil|sclera|highlight|lash|brow/i.test(matName)) {
+              return origMat;
+            }
             const isMouth = /mouth|lip/i.test(matName);
-            const origMap = (origMat as THREE.MeshStandardMaterial | undefined)?.map ?? null;
 
             const mat = new THREE.MeshBasicMaterial({
-              color: isHighlight
-                ? 0xffffff
-                : isIris
-                  ? 0x38bdf8
-                  : isMouth
-                    ? 0xfb7185
-                    : isEyeline
-                      ? 0x1e1b4b
-                      : isEyeWhite
-                        ? 0x0f172a
-                        : 0xf472b6,
-              map: isIris || isHighlight ? origMap : null,
-              wireframe: !isIris && !isHighlight && !isMouth && !isEyeline,
+              color: isMouth ? 0xfb7185 : 0xf472b6,
+              wireframe: !isMouth,
               transparent: true,
-              opacity: isHighlight ? 1.0 : isIris ? 0.98 : isEyeline ? 0.85 : isEyeWhite ? 0.45 : isMouth ? 0.92 : 0.78,
+              opacity: isMouth ? 0.92 : 0.78,
               toneMapped: false
             });
             wireMaterialsRef.current.push(mat);
@@ -248,42 +236,8 @@ function VRMModel({
             headBaseYRef.current = wp.y;
           }
 
-          // Attach subtle additive neon glow sprites to left & right eyes without washing out iris detail
+          // Clear any glow sprites so original anime eyes stay natural and non-creepy
           eyeGlowSpritesRef.current = [];
-          if (wireframeHolo) {
-            const glowCanvas = document.createElement("canvas");
-            glowCanvas.width = 64;
-            glowCanvas.height = 64;
-            const gCtx = glowCanvas.getContext("2d");
-            if (gCtx) {
-              const grad = gCtx.createRadialGradient(32, 32, 2, 32, 32, 32);
-              grad.addColorStop(0, "rgba(125, 211, 252, 0.75)");
-              grad.addColorStop(0.45, "rgba(56, 189, 248, 0.35)");
-              grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-              gCtx.fillStyle = grad;
-              gCtx.fillRect(0, 0, 64, 64);
-            }
-            const glowTex = new THREE.CanvasTexture(glowCanvas);
-            for (const boneName of ["leftEye", "rightEye"] as const) {
-              const eyeBone = loadedVrm.humanoid?.getNormalizedBoneNode(boneName);
-              if (eyeBone) {
-                const sprite = new THREE.Sprite(
-                  new THREE.SpriteMaterial({
-                    map: glowTex,
-                    color: 0x38bdf8,
-                    transparent: true,
-                    opacity: 0.42,
-                    blending: THREE.AdditiveBlending,
-                    depthWrite: false
-                  })
-                );
-                sprite.position.set(0, 0, 0.032);
-                sprite.scale.set(0.048, 0.048, 1);
-                eyeBone.add(sprite);
-                eyeGlowSpritesRef.current.push(sprite);
-              }
-            }
-          }
 
           setVrm(loadedVrm);
           setRawGroup(null);
