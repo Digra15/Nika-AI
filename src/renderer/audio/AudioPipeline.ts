@@ -122,9 +122,17 @@ export class AudioPipeline {
       this.analyser.fftSize = 256;
       this.analyser.smoothingTimeConstant = 0.35;
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+      // Stabilizer compressor/limiter keeps Nika's volume even and clip-free across all emotions
+      const compressor = this.playbackContext.createDynamicsCompressor();
+      compressor.threshold.value = -14;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 4;
+      compressor.attack.value = 0.005;
+      compressor.release.value = 0.14;
       const outputGain = this.playbackContext.createGain();
-      outputGain.gain.value = 1.5;
-      this.analyser.connect(outputGain);
+      outputGain.gain.value = 1.45;
+      this.analyser.connect(compressor);
+      compressor.connect(outputGain);
       outputGain.connect(this.playbackContext.destination);
       this.outputDevicePromise = this.applyOutputDevice();
     }
@@ -132,6 +140,62 @@ export class AudioPipeline {
       void this.playbackContext.resume();
     }
     return this.playbackContext;
+  }
+
+  private resolveVoiceStyle(text?: string, emotion?: string): "normal" | "angry" | "sad" | "whisper" {
+    const raw = (text ?? "").toLowerCase();
+    if (/\[(whisper|bisik|berbisik)\]/.test(raw)) return "whisper";
+    if (/\[(angry|marah|kesal)\]/.test(raw)) return "angry";
+    if (/\[(sad|sedih)\]/.test(raw)) return "sad";
+    const emo = (emotion ?? "").toLowerCase();
+    if (emo === "angry") return "angry";
+    if (emo === "sad") return "sad";
+    if (emo === "shy") return "whisper";
+    return "normal";
+  }
+
+  private connectWithVoiceEmotion(
+    ctx: AudioContext,
+    source: AudioBufferSourceNode,
+    text?: string,
+    emotion?: string
+  ): void {
+    if (!this.analyser) return;
+    const style = this.resolveVoiceStyle(text, emotion);
+    if (style === "normal") {
+      source.playbackRate.value = 1.0;
+      source.connect(this.analyser);
+      return;
+    }
+
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    if (style === "angry") {
+      source.playbackRate.value = 1.06;
+      filter.type = "peaking";
+      filter.frequency.value = 2400;
+      filter.Q.value = 1.1;
+      filter.gain.value = 3.8;
+      gain.gain.value = 1.12;
+    } else if (style === "sad") {
+      source.playbackRate.value = 0.93;
+      filter.type = "lowpass";
+      filter.frequency.value = 3600;
+      filter.Q.value = 0.7;
+      gain.gain.value = 0.85;
+    } else {
+      // whisper: airy, soft, intimate with low chest frequencies rolled off
+      source.playbackRate.value = 0.96;
+      filter.type = "highpass";
+      filter.frequency.value = 380;
+      filter.Q.value = 0.8;
+      gain.gain.value = 0.62;
+    }
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.analyser);
   }
 
   private async applyOutputDevice(): Promise<void> {
@@ -584,6 +648,7 @@ export class AudioPipeline {
     params: {
       text: string;
       config: VoiceConfig;
+      emotion?: string;
       signal?: AbortSignal;
       hasMoreQueued?: () => boolean;
     }
@@ -630,16 +695,17 @@ export class AudioPipeline {
 
     const source = ctx.createBufferSource();
     source.buffer = audioBuf;
-    source.connect(this.analyser);
+    this.connectWithVoiceEmotion(ctx, source, params.text, params.emotion);
 
-    const minStart = ctx.currentTime + 0.14;
+    const minStart = ctx.currentTime + 0.05;
     let startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
     if (!isVoiceStudio && isContinuingUtterance && breathEnabled && breathVol > 0.01) {
       this.playSoftBreathInhale(ctx, breathVol, Math.max(ctx.currentTime + 0.01, startAt - 0.14));
       startAt = Math.max(startAt, ctx.currentTime + 0.16);
     }
 
-    const sentenceEndTime = startAt + audioBuf.duration;
+    const effectiveDur = audioBuf.duration / Math.max(0.5, source.playbackRate.value);
+    const sentenceEndTime = startAt + effectiveDur;
     this.nextScheduleTime = sentenceEndTime;
     this.scheduledSources.add(source);
     this.setSpeakingState(true);
@@ -709,6 +775,7 @@ export class AudioPipeline {
     text: string;
     config: VoiceConfig;
     language?: string;
+    emotion?: string;
     signal?: AbortSignal;
     hasMoreQueued?: () => boolean;
     onAudioStart?: (delayMs: number) => void;
@@ -805,10 +872,10 @@ export class AudioPipeline {
 
       const source = ctx.createBufferSource();
       source.buffer = audioBuf;
-      source.connect(this.analyser);
+      this.connectWithVoiceEmotion(ctx, source, params.text, params.emotion);
 
-      // Use a tight 60ms lead buffer for fast TTS startup without clipping
-      const minStart = ctx.currentTime + (isFirstChunk ? 0.06 : 0.025);
+      // Tight low-latency lead buffer for fast TTS startup without clipping
+      const minStart = ctx.currentTime + (isFirstChunk ? 0.045 : 0.02);
       let startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
 
       // Schedule breath inhale RIGHT before the first word actually starts (not needed for VoiceStudio which handles prosody natively)
@@ -822,10 +889,11 @@ export class AudioPipeline {
         params.onAudioStart?.(startDelayMs);
       }
 
-      totalDurationMs += Math.round(audioBuf.duration * 1000);
+      const effectiveDur = audioBuf.duration / Math.max(0.5, source.playbackRate.value);
+      totalDurationMs += Math.round(effectiveDur * 1000);
       params.onDurationUpdate?.(totalDurationMs);
 
-      this.nextScheduleTime = startAt + audioBuf.duration;
+      this.nextScheduleTime = startAt + effectiveDur;
       sentenceEndTime = this.nextScheduleTime;
 
       this.scheduledSources.add(source);

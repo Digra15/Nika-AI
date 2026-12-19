@@ -149,6 +149,8 @@ export default function App() {
   isGeneratingRef.current = isGenerating;
   const isSpeakingRef = useRef(false);
   isSpeakingRef.current = isSpeaking;
+  const emotionRef = useRef<EmotionType>("neutral");
+  emotionRef.current = emotion;
   const ttsAbortRef = useRef<AbortController | null>(null);
   const ttsQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingTtsCountRef = useRef(0);
@@ -201,6 +203,7 @@ export default function App() {
               text: clean,
               config: voiceCfg,
               language: langHint,
+              emotion: emotionRef.current,
               signal,
               hasMoreQueued: () => pendingTtsCountRef.current > 1,
               onAudioStart: (delayMs) => {
@@ -232,6 +235,7 @@ export default function App() {
           await pipeline.playSpeechBuffer(fetched, {
             text: clean,
             config: voiceCfg,
+            emotion: emotionRef.current,
             signal,
             hasMoreQueued: () => pendingTtsCountRef.current > 1
           });
@@ -243,9 +247,9 @@ export default function App() {
         .finally(() => {
           pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
           if (pendingTtsCountRef.current === 0) {
-            liveCooldownUntilRef.current = Date.now() + 1000;
+            liveCooldownUntilRef.current = Date.now() + 350;
             if (liveConnectedRef.current) {
-              scheduleLiveTurnRef.current?.(1000);
+              scheduleLiveTurnRef.current?.(350);
             }
           }
         });
@@ -276,9 +280,9 @@ export default function App() {
       .finally(() => {
         pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
         if (pendingTtsCountRef.current === 0) {
-          liveCooldownUntilRef.current = Date.now() + 4500;
+          liveCooldownUntilRef.current = Date.now() + 350;
           if (liveConnectedRef.current) {
-            scheduleLiveTurnRef.current?.(4500);
+            scheduleLiveTurnRef.current?.(350);
           }
         }
       });
@@ -423,7 +427,7 @@ export default function App() {
   }, [sendPromptToNika]);
 
   const scheduleLiveTurn = useCallback(
-    (delayMs = 100) => {
+    (delayMs = 50) => {
       // Do not reset an already-pending timer; crowded streams would starve forever
       if (liveTurnTimerRef.current !== null) {
         return;
@@ -446,7 +450,7 @@ export default function App() {
         viewerCount: status?.viewerCount ?? 0
       });
       if (status?.connected && (status.queueSize ?? 0) > 0) {
-        scheduleLiveTurn(80);
+        scheduleLiveTurn(40);
       }
     });
     const offStatus = window.nikaAPI?.onTikTokLiveStatus?.((status) => {
@@ -457,7 +461,7 @@ export default function App() {
         viewerCount: status?.viewerCount ?? 0
       });
       if (status?.connected && (status.queueSize ?? 0) > 0) {
-        scheduleLiveTurn(80);
+        scheduleLiveTurn(40);
       }
     });
     const offIdle = window.nikaAPI?.onTikTokLiveIdleTurn?.((turn) => {
@@ -569,7 +573,7 @@ export default function App() {
           !isSpeakingRef.current &&
           pendingTtsCountRef.current === 0
         ) {
-          scheduleLiveTurn(150);
+          scheduleLiveTurn(60);
         }
       } else if (ev.type === "follow") {
         setEmotion("happy");
@@ -583,10 +587,10 @@ export default function App() {
           totalLikes: ev.totalLikes,
           seq: Date.now()
         });
-        scheduleLiveTurn(350);
+        scheduleLiveTurn(100);
       }
       if (ev.type !== "like") {
-        scheduleLiveTurn(450);
+        scheduleLiveTurn(100);
       }
     });
     let toastTimer: number | null = null;
@@ -594,7 +598,7 @@ export default function App() {
       if (!st) return;
       saweriaQueueRef.current = st.queueSize ?? 0;
       setSaweriaLeaderboard(st.leaderboard ?? []);
-      if (st.queueSize > 0) scheduleLiveTurn(250);
+      if (st.queueSize > 0) scheduleLiveTurn(80);
     });
     const offSawerStatus = window.nikaAPI?.onSaweriaStatus?.((st) => {
       saweriaQueueRef.current = st.queueSize ?? 0;
@@ -620,7 +624,7 @@ export default function App() {
         type: donation.amount >= 50_000 ? "celebrate" : "heart_pose",
         seq: Date.now()
       });
-      scheduleLiveTurn(250);
+      scheduleLiveTurn(80);
     });
 
     return () => {
@@ -645,7 +649,7 @@ export default function App() {
       pendingTtsCountRef.current === 0 &&
       (liveConnectedRef.current || saweriaQueueRef.current > 0)
     ) {
-      scheduleLiveTurn(500);
+      scheduleLiveTurn(120);
     }
   }, [isGenerating, isSpeaking, scheduleLiveTurn]);
 
