@@ -39,6 +39,7 @@ import {
   type AvatarGestureType,
   type AvatarTransformType
 } from "./avatar/AvatarController";
+import type { NikaGiftPropType } from "./avatar/NikaGiftProps3D";
 import { AvatarScene } from "./avatar/AvatarScene";
 import { NikaBootScreen } from "./components/NikaBootScreen";
 import { SettingsModal } from "./components/SettingsModal";
@@ -81,6 +82,7 @@ export default function App() {
   } | null>(null);
   const [transformSignal, setTransformSignal] = useState<{
     type: AvatarTransformType;
+    prop?: NikaGiftPropType;
     seq: number;
     label?: string;
   } | null>(null);
@@ -499,9 +501,10 @@ export default function App() {
         const reaction = resolveGiftReaction(ev.giftName, ev.giftCount ?? 1, ev.diamondCount ?? 0);
         setEmotion(reaction.emotion);
         setGestureSignal({ type: reaction.gesture, seq: Date.now() });
-        if (reaction.transform !== "none") {
+        if (reaction.transform !== "none" || reaction.prop !== "none") {
           setTransformSignal({
             type: reaction.transform,
+            prop: reaction.prop,
             seq: Date.now(),
             label: reaction.label
           });
@@ -859,7 +862,9 @@ export default function App() {
   }, [liveSpotlight]);
 
   useEffect(() => {
-    if (!transformSignal || transformSignal.type === "none") return;
+    if (!transformSignal || (transformSignal.type === "none" && (!transformSignal.prop || transformSignal.prop === "none"))) {
+      return;
+    }
     const timer = window.setTimeout(() => setTransformSignal(null), 18_000);
     return () => window.clearTimeout(timer);
   }, [transformSignal]);

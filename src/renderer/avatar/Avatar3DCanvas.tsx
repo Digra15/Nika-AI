@@ -7,6 +7,7 @@ import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import type { AvatarActivityState, EmotionType, MoodType } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import type { AvatarGestureType, AvatarTransformType } from "./AvatarController";
+import { NikaGiftProps3D, type NikaGiftPropType } from "./NikaGiftProps3D";
 
 export interface Avatar3DCanvasProps {
   avatarBase64: string | null;
@@ -16,7 +17,7 @@ export interface Avatar3DCanvasProps {
   emotion: EmotionType;
   mood?: MoodType;
   gestureSignal?: { type: AvatarGestureType; seq: number } | null;
-  transformSignal?: { type: AvatarTransformType; seq: number; label?: string } | null;
+  transformSignal?: { type: AvatarTransformType; prop?: NikaGiftPropType; seq: number; label?: string } | null;
   activeTool?: string | null;
   cameraActive?: boolean;
   petMode?: boolean;
@@ -178,8 +179,19 @@ function VRMModel({
   const lookTargetRef = useRef<THREE.Object3D>(new THREE.Object3D());
   const headBaseYRef = useRef<number>(1.45);
 
+  const [activeProp, setActiveProp] = useState<NikaGiftPropType>("none");
+
   useEffect(() => {
-    if (!transformSignal || transformSignal.type === "none") return;
+    if (!transformSignal) {
+      setActiveProp("none");
+      return;
+    }
+    if (transformSignal.prop && transformSignal.prop !== "none") {
+      setActiveProp(transformSignal.prop);
+    } else {
+      setActiveProp("none");
+    }
+    if (transformSignal.type === "none") return;
     if (transformSignal.seq === activeTransformRef.current.seq) return;
     activeTransformRef.current = {
       type: transformSignal.type,
@@ -845,10 +857,17 @@ function VRMModel({
 
   if (vrm) {
     const yOffset = wireframeHolo ? 1.42 - headBaseYRef.current : -0.1;
+    const headBone = vrm.humanoid?.getNormalizedBoneNode("head");
+    const spineBone = vrm.humanoid?.getNormalizedBoneNode("spine");
     return (
       <>
         <primitive object={lookTargetRef.current} />
         <primitive object={vrm.scene} position={[0, yOffset, 0]} />
+        <NikaGiftProps3D
+          propType={activeProp}
+          headBone={headBone}
+          spineBone={spineBone}
+        />
       </>
     );
   }

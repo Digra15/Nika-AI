@@ -9,6 +9,7 @@ import type {
 } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import type { AvatarGestureType, AvatarTransformType } from "../avatar/AvatarController";
+import type { NikaGiftPropType } from "../avatar/NikaGiftProps3D";
 import { AvatarScene } from "../avatar/AvatarScene";
 
 interface OverlayState {
@@ -21,7 +22,7 @@ interface OverlayState {
   activeTool: string | null;
   cameraActive: boolean;
   gestureSignal: { type: AvatarGestureType; seq: number } | null;
-  transformSignal?: { type: AvatarTransformType; seq: number; label?: string } | null;
+  transformSignal?: { type: AvatarTransformType; prop?: NikaGiftPropType; seq: number; label?: string } | null;
   liveStatus: { connected: boolean; username: string | null; viewerCount: number };
   saweriaToast: { donator: string; formattedAmount: string; message: string } | null;
   saweriaLeaderboard: Array<{ donator: string; formattedTotal: string; count: number }>;

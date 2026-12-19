@@ -7,6 +7,7 @@ import type {
 } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import type { AvatarGestureType, AvatarTransformType } from "./AvatarController";
+import type { NikaGiftPropType } from "./NikaGiftProps3D";
 import { Nika2DAvatar } from "./Nika2DAvatar";
 import nikaVrmUrl from "../assets/avatar/nika_3d.vrm?url";
 
@@ -18,7 +19,7 @@ interface AvatarSceneProps {
   emotion: EmotionType;
   mood?: MoodType;
   gestureSignal?: { type: AvatarGestureType; seq: number } | null;
-  transformSignal?: { type: AvatarTransformType; seq: number; label?: string } | null;
+  transformSignal?: { type: AvatarTransformType; prop?: NikaGiftPropType; seq: number; label?: string } | null;
   activeTool?: string | null;
   cameraActive?: boolean;
   petMode?: boolean;

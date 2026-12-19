@@ -1,5 +1,6 @@
 import type { AvatarActivityState, EmotionType, MoodType } from "../../shared/types/index.js";
 import type { MouthMetrics } from "../audio/AudioPipeline.js";
+import type { NikaGiftPropType } from "./NikaGiftProps3D.js";
 
 export type AvatarGestureType =
   | "none"
@@ -451,6 +452,7 @@ export function resolveGiftReaction(
   emotion: EmotionType;
   durationMs: number;
   transform: AvatarTransformType;
+  prop: NikaGiftPropType;
   isTroll: boolean;
   label?: string;
 } {
@@ -464,6 +466,7 @@ export function resolveGiftReaction(
       emotion: "angry",
       durationMs: 2800,
       transform: "devil_rage",
+      prop: "bat_wings",
       isTroll,
       label: isTroll ? "🔥 KENA TROLL PEDES/BOM!" : "😈 DEVIL RAGE MODE"
     };
@@ -475,6 +478,7 @@ export function resolveGiftReaction(
       emotion: isTroll ? "surprised" : "neutral",
       durationMs: 2800,
       transform: "ice_queen",
+      prop: "ice_cube",
       isTroll,
       label: isTroll ? "❄️ BEKU KENA ES!" : "❄️ ICE QUEEN MODE"
     };
@@ -485,18 +489,31 @@ export function resolveGiftReaction(
       emotion: "excited",
       durationMs: 3600,
       transform: "galaxy_cosmic",
+      prop: "galaxy",
       isTroll: false,
       label: "🌌 GALAXY COSMIC MODE"
     };
   }
-  if (/crown|mahkota|lion|singa|trophy|piala|gold|emas|star|bintang/.test(lower) || coins >= 50 || giftCount >= 10) {
+  if (/crown|mahkota|lion|singa|trophy|piala|gold|emas/.test(lower) || coins >= 50 || giftCount >= 10) {
     return {
       gesture: "celebrate",
       emotion: "excited",
       durationMs: 3600,
       transform: "cyber_gold",
+      prop: "crown",
       isTroll: false,
       label: "⚡ CYBER GOLD MODE"
+    };
+  }
+  if (/angel|malaikat|heart|love|hati|kiss/.test(lower)) {
+    return {
+      gesture: "heart_pose",
+      emotion: "love",
+      durationMs: 3000,
+      transform: "cyber_gold",
+      prop: "angel_wings",
+      isTroll: false,
+      label: "👼 ANGEL MODE"
     };
   }
   if (/music|mic|dj|dance|party|disco|confetti|panda|gg/.test(lower)) {
@@ -505,18 +522,31 @@ export function resolveGiftReaction(
       emotion: "laugh",
       durationMs: 3200,
       transform: "rainbow_party",
+      prop: "sunglasses",
       isTroll: false,
       label: "🌈 RAINBOW PARTY MODE"
     };
   }
-  if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|punch|tinju|glove|snowball|lemon|pie|cake|kue|donat|poop|toilet|cactus/.test(lower)) {
+  if (/donat|doughnut|cake|kue|pie/.test(lower)) {
+    return {
+      gesture: "bonk_hit",
+      emotion: "surprised",
+      durationMs: 2600,
+      transform: "none",
+      prop: "doughnut",
+      isTroll: true,
+      label: `🍩 BONK! (${giftName || "Doughnut"})`
+    };
+  }
+  if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|punch|tinju|glove|snowball|lemon|poop|toilet|cactus/.test(lower)) {
     return {
       gesture: "bonk_hit",
       emotion: "surprised",
       durationMs: 2400,
       transform: "none",
+      prop: "boxing_glove",
       isTroll: true,
-      label: `💥 BONK! (${giftName || "Troll"})`
+      label: `🥊 KO! (${giftName || "Troll"})`
     };
   }
   if (/ghost|hantu|skull|tengkorak|spider|laba|scream|kaget|shock|thunder|petir/.test(lower)) {
@@ -525,12 +555,31 @@ export function resolveGiftReaction(
       emotion: "surprised",
       durationMs: 2400,
       transform: "none",
+      prop: "revenge_target",
       isTroll: true,
-      label: `⚡ KAGET! (${giftName || "Troll"})`
+      label: `🎯 TARGET! (${giftName || "Troll"})`
     };
   }
+  if (/glasses|kacamata|star|bintang/.test(lower)) {
+    return { gesture: "clap", emotion: "happy", durationMs: 2600, transform: "none", prop: "sunglasses", isTroll: false };
+  }
+  if (/wizard|sihir|magic|witch/.test(lower)) {
+    return { gesture: "cheer", emotion: "excited", durationMs: 2800, transform: "none", prop: "wizard_hat", isTroll: false };
+  }
+  if (/fox|rubah|cat|kucing/.test(lower)) {
+    return { gesture: "shy_fidget", emotion: "happy", durationMs: 2800, transform: "none", prop: "fox_hat", isTroll: false };
+  }
+  if (/cap|topi/.test(lower)) {
+    return { gesture: "nod", emotion: "happy", durationMs: 2600, transform: "none", prop: "cap", isTroll: false };
+  }
+  if (/hat|fedora/.test(lower)) {
+    return { gesture: "nod", emotion: "happy", durationMs: 2600, transform: "none", prop: "hat", isTroll: false };
+  }
+  if (/rose|mawar|flower|bunga|coffee|kopi|perfume|parfum|tea|teh/.test(lower)) {
+    return { gesture: "heart_pose", emotion: "love", durationMs: 2800, transform: "none", prop: "splash", isTroll: false };
+  }
   const base = resolveGiftPoseAndEmotion(giftName, giftCount);
-  return { ...base, transform: "none", isTroll: false };
+  return { ...base, transform: "none", prop: "none", isTroll: false };
 }
 
 export function resolveGiftPoseAndEmotion(
