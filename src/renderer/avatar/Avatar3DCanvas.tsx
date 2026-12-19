@@ -172,6 +172,7 @@ function VRMModel({
     seq: number;
   }>({ type: "none", startedAt: 0, durationSec: 18, seq: 0 });
   const smoothMouth = useRef({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
+  const smoothEmo = useRef({ happy: 0, sad: 0, angry: 0, surprised: 0, relaxed: 0 });
   const wireMaterialsRef = useRef<THREE.Material[]>([]);
   const wireOverlayMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const hairMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
@@ -564,21 +565,21 @@ function VRMModel({
     const t = state.clock.elapsedTime;
     const exp = vrm.expressionManager;
 
-    // 1. Lip-sync (syllabic jaw pulse + vowel contrast so speaking clearly opens, closes, and articulates)
+    // 1. Lip-sync (strong dominant-vowel shaping + crisp syllabic pulse so talking is unmistakably clear)
     const mouth = audioPipeline.getMouthMetrics();
-    const vol = avatarState === "talking" ? Math.min(1, Math.max(mouth.volume, mouth.aa * 0.85)) : 0;
-    const isAudible = vol > 0.03;
+    const vol = avatarState === "talking" ? Math.min(1, Math.max(mouth.volume, mouth.aa * 0.9, mouth.oh * 0.7)) : 0;
+    const isAudible = vol > 0.025;
     const syllable = isAudible
-      ? 0.22 + 0.78 * Math.max(0, Math.sin(t * 16.5) * 0.65 + Math.cos(t * 23.0) * 0.35 + 0.25)
+      ? 0.08 + 0.92 * Math.max(0, Math.sin(t * 17.5) * 0.65 + Math.cos(t * 24.5) * 0.35 + 0.22)
       : 0;
-    const maxV = Math.max(0.05, mouth.aa, mouth.ih, mouth.ou, mouth.ee, mouth.oh);
-    const wAa = Math.pow(mouth.aa / maxV, 2);
-    const wIh = Math.pow(mouth.ih / maxV, 2) * (0.55 + 0.45 * Math.max(0, Math.sin(t * 11.2)));
-    const wOu = Math.pow(mouth.ou / maxV, 2) * (0.55 + 0.45 * Math.max(0, Math.cos(t * 9.7)));
-    const wEe = Math.pow(mouth.ee / maxV, 2) * (0.55 + 0.45 * Math.max(0, Math.sin(t * 13.4 + 1.2)));
-    const wOh = Math.pow(mouth.oh / maxV, 2) * (0.55 + 0.45 * Math.max(0, Math.cos(t * 12.1 + 0.7)));
+    const maxV = Math.max(0.04, mouth.aa, mouth.ih, mouth.ou, mouth.ee, mouth.oh);
+    const wAa = Math.pow(mouth.aa / maxV, 3);
+    const wIh = Math.pow(mouth.ih / maxV, 3) * (0.45 + 0.55 * Math.max(0, Math.sin(t * 11.8)));
+    const wOu = Math.pow(mouth.ou / maxV, 3) * (0.45 + 0.55 * Math.max(0, Math.cos(t * 10.1)));
+    const wEe = Math.pow(mouth.ee / maxV, 3) * (0.45 + 0.55 * Math.max(0, Math.sin(t * 13.7 + 1.2)));
+    const wOh = Math.pow(mouth.oh / maxV, 3) * (0.45 + 0.55 * Math.max(0, Math.cos(t * 12.5 + 0.7)));
     const wSum = Math.max(0.001, wAa + wIh + wOu + wEe + wOh);
-    const drive = 0.64 * Math.pow(vol, 0.85) * syllable;
+    const drive = 0.92 * Math.min(1, Math.pow(vol, 0.68) * 1.35) * Math.min(1, syllable);
 
     const targetAa = isAudible ? (wAa / wSum) * drive : 0;
     const targetIh = isAudible ? (wIh / wSum) * drive : 0;
@@ -586,7 +587,7 @@ function VRMModel({
     const targetEe = isAudible ? (wEe / wSum) * drive : 0;
     const targetOh = isAudible ? (wOh / wSum) * drive : 0;
 
-    const lerpRate = Math.min(1, delta * 24);
+    const lerpRate = Math.min(1, delta * 28);
     smoothMouth.current.aa = THREE.MathUtils.lerp(smoothMouth.current.aa, targetAa, lerpRate);
     smoothMouth.current.ih = THREE.MathUtils.lerp(smoothMouth.current.ih, targetIh, lerpRate);
     smoothMouth.current.ou = THREE.MathUtils.lerp(smoothMouth.current.ou, targetOu, lerpRate);
@@ -624,15 +625,32 @@ function VRMModel({
         sp.scale.set(0.048, sy, 1);
       }
 
-      // 3. Emotion expression (soften happy while talking so smile doesn't lock mouth open)
-      const happyWeight = emotion === "happy" || emotion === "laugh" || emotion === "love" || emotion === "excited"
-        ? (avatarState === "talking" ? 0.25 : 0.78)
-        : 0;
-      exp.setValue("happy", happyWeight);
-      exp.setValue("sad", emotion === "sad" || emotion === "shy" ? 0.7 : 0);
-      exp.setValue("angry", emotion === "angry" ? 0.85 : 0);
-      exp.setValue("surprised", emotion === "surprised" ? 0.9 : 0);
-      exp.setValue("relaxed", emotion === "neutral" ? 0.25 : 0);
+      // 3. Smooth human-like facial emotion blending (uses real VRM0 facial blendshapes including custom "Surprised")
+      const emoLerp = Math.min(1, delta * 7.5);
+      const tHappy =
+        emotion === "happy" || emotion === "laugh" || emotion === "love" || emotion === "excited"
+          ? avatarState === "talking"
+            ? 0.34
+            : 0.92
+          : 0;
+      const tSad = emotion === "sad" ? 1.0 : emotion === "shy" ? 0.38 : 0;
+      const tAngry = emotion === "angry" ? 1.0 : 0;
+      const tSurprised = emotion === "surprised" ? 1.0 : 0;
+      const tRelaxed = emotion === "neutral" ? 0.28 : emotion === "shy" ? 0.22 : 0;
+
+      smoothEmo.current.happy = THREE.MathUtils.lerp(smoothEmo.current.happy, tHappy, emoLerp);
+      smoothEmo.current.sad = THREE.MathUtils.lerp(smoothEmo.current.sad, tSad, emoLerp);
+      smoothEmo.current.angry = THREE.MathUtils.lerp(smoothEmo.current.angry, tAngry, emoLerp);
+      smoothEmo.current.surprised = THREE.MathUtils.lerp(smoothEmo.current.surprised, tSurprised, emoLerp);
+      smoothEmo.current.relaxed = THREE.MathUtils.lerp(smoothEmo.current.relaxed, tRelaxed, emoLerp);
+
+      exp.setValue("happy", smoothEmo.current.happy);
+      exp.setValue("sad", smoothEmo.current.sad);
+      exp.setValue("angry", smoothEmo.current.angry);
+      exp.setValue("relaxed", smoothEmo.current.relaxed);
+      exp.setValue("surprised", smoothEmo.current.surprised);
+      // nika_3d.vrm stores Surprised as an unmapped custom preset named "Surprised"
+      exp.setValue("Surprised", smoothEmo.current.surprised);
     }
 
     // Active gift / reaction gesture calculation
@@ -760,80 +778,106 @@ function VRMModel({
       wireOverlayMatRef.current.opacity = trActive && !gActive ? 0.48 : wireOpacity;
     }
 
-    // 4. Non-looping organic head, shoulder/spine & eye-glance animation
+    // 4. Non-looping organic head, shoulder/spine & human emotion body-language
     idlePoseRef.current.timer += delta;
     if (idlePoseRef.current.timer >= idlePoseRef.current.nextSwitch) {
       idlePoseRef.current.timer = 0;
       idlePoseRef.current.nextSwitch =
-        avatarState === "talking" ? 1.1 + Math.random() * 1.8 : 1.5 + Math.random() * 2.7;
+        avatarState === "talking" ? 0.9 + Math.random() * 1.4 : 1.3 + Math.random() * 2.2;
 
       const roll = Math.random();
-      if (roll < 0.42) {
-        // Look left or right with subtle shoulder follow and head tilt
+      if (roll < 0.45) {
+        // Dynamic left/right glance with stronger shoulder follow & head tilt
         const dir = Math.random() > 0.5 ? 1 : -1;
-        const mag = 0.12 + Math.random() * 0.16;
+        const mag = 0.16 + Math.random() * 0.22;
         idlePoseRef.current.headY = dir * mag;
-        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.09;
-        idlePoseRef.current.headZ = -dir * (0.03 + Math.random() * 0.05);
-        idlePoseRef.current.spineY = dir * (0.03 + Math.random() * 0.04);
-        idlePoseRef.current.spineZ = dir * 0.02;
-        idlePoseRef.current.eyeX = -dir * (0.18 + Math.random() * 0.16);
-        idlePoseRef.current.eyeY = 1.44 + (Math.random() - 0.5) * 0.08;
-      } else if (roll < 0.68) {
-        // Curious head tilt / slight upward or downward glance
+        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.12;
+        idlePoseRef.current.headZ = -dir * (0.05 + Math.random() * 0.08);
+        idlePoseRef.current.spineY = dir * (0.05 + Math.random() * 0.06);
+        idlePoseRef.current.spineZ = dir * 0.035;
+        idlePoseRef.current.eyeX = -dir * (0.2 + Math.random() * 0.18);
+        idlePoseRef.current.eyeY = 1.44 + (Math.random() - 0.5) * 0.09;
+      } else if (roll < 0.72) {
+        // Expressive curious head tilt / slight upward or downward glance
         const tiltDir = Math.random() > 0.5 ? 1 : -1;
-        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.12;
-        idlePoseRef.current.headX = -0.05 + (Math.random() - 0.5) * 0.08;
-        idlePoseRef.current.headZ = tiltDir * (0.06 + Math.random() * 0.06);
-        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.04;
-        idlePoseRef.current.spineZ = tiltDir * 0.025;
-        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.16;
-        idlePoseRef.current.eyeY = 1.46 + (Math.random() - 0.5) * 0.07;
+        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.16;
+        idlePoseRef.current.headX = -0.06 + (Math.random() - 0.5) * 0.1;
+        idlePoseRef.current.headZ = tiltDir * (0.09 + Math.random() * 0.08);
+        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.06;
+        idlePoseRef.current.spineZ = tiltDir * 0.04;
+        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.18;
+        idlePoseRef.current.eyeY = 1.46 + (Math.random() - 0.5) * 0.08;
       } else {
         // Return gaze toward viewer with slight natural offset
-        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.06;
-        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.04;
-        idlePoseRef.current.headZ = (Math.random() - 0.5) * 0.04;
-        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.02;
+        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.08;
+        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.06;
+        idlePoseRef.current.headZ = (Math.random() - 0.5) * 0.05;
+        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.03;
         idlePoseRef.current.spineZ = 0;
-        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.06;
-        idlePoseRef.current.eyeY = 1.44 + (Math.random() - 0.5) * 0.03;
+        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.08;
+        idlePoseRef.current.eyeY = 1.44 + (Math.random() - 0.5) * 0.04;
       }
+    }
+
+    let emoHeadX = 0;
+    let emoHeadY = 0;
+    let emoHeadZ = 0;
+    let emoSpineX = 0;
+    let emoBounceY = 0;
+    if (emotion === "angry") {
+      emoHeadX = 0.11;
+      emoHeadY = avatarState === "talking" ? Math.sin(t * 7.2) * 0.05 : 0;
+      emoSpineX = 0.08;
+    } else if (emotion === "sad") {
+      emoHeadX = 0.17;
+      emoHeadZ = 0.11;
+      emoSpineX = 0.1;
+    } else if (emotion === "shy") {
+      emoHeadY = -0.16;
+      emoHeadZ = 0.13;
+      emoHeadX = 0.08;
+    } else if (emotion === "surprised") {
+      emoHeadX = -0.13;
+      emoBounceY = 0.014;
+    } else if (emotion === "happy" || emotion === "laugh" || emotion === "excited" || emotion === "love") {
+      emoBounceY = Math.abs(Math.sin(t * 3.8)) * (emotion === "excited" ? 0.016 : 0.008);
+      emoHeadZ = Math.sin(t * 2.2) * 0.04;
     }
 
     const head = vrm.humanoid?.getNormalizedBoneNode("head");
     const spine = vrm.humanoid?.getNormalizedBoneNode("spine");
     const leftUpperArm = vrm.humanoid?.getNormalizedBoneNode("leftUpperArm");
     const rightUpperArm = vrm.humanoid?.getNormalizedBoneNode("rightUpperArm");
-    const poseLerp = Math.min(1, delta * (gActive ? 14 : avatarState === "talking" ? 3.8 : 2.3));
+    const poseLerp = Math.min(1, delta * (gActive ? 14 : avatarState === "talking" ? 4.8 : 2.8));
 
     if (head) {
-      const talkNod = avatarState === "talking" ? Math.sin(t * 3.7) * 0.035 + Math.cos(t * 2.1) * 0.02 : 0;
-      const talkSway = avatarState === "talking" ? Math.sin(t * 2.4) * 0.045 : 0;
-      const breathHead = Math.sin(t * 1.17) * 0.015 + Math.sin(t * 0.61) * 0.01;
-      const targetY = state.pointer.x * 0.2 + idlePoseRef.current.headY + talkSway + gestHeadY;
+      const talkNod = avatarState === "talking" ? Math.sin(t * 4.4) * 0.055 + Math.cos(t * 2.3) * 0.03 : 0;
+      const talkSway = avatarState === "talking" ? Math.sin(t * 2.8) * 0.07 : 0;
+      const breathHead = Math.sin(t * 1.25) * 0.02 + Math.sin(t * 0.65) * 0.012;
+      const targetY = state.pointer.x * 0.22 + idlePoseRef.current.headY + talkSway + gestHeadY + emoHeadY;
       const targetX =
-        -state.pointer.y * 0.1 +
+        -state.pointer.y * 0.11 +
         (avatarState === "thinking"
-          ? -0.12
+          ? -0.13
           : avatarState === "listening"
-            ? 0.05
+            ? 0.06
             : idlePoseRef.current.headX + breathHead + talkNod) +
-        gestHeadX;
-      const targetZ = idlePoseRef.current.headZ + Math.sin(t * 0.83) * 0.015 + gestHeadZ;
+        gestHeadX +
+        emoHeadX;
+      const targetZ = idlePoseRef.current.headZ + Math.sin(t * 0.95) * 0.025 + gestHeadZ + emoHeadZ;
 
       head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetY, poseLerp);
       head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetX, poseLerp);
       head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, targetZ, poseLerp);
     }
     if (spine) {
-      const breathSpine = Math.sin(t * 1.31) * 0.014 + Math.sin(t * 0.73) * 0.008;
-      spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, breathSpine + gestSpineX, poseLerp);
+      const breathSpine = Math.sin(t * 1.4) * 0.02 + Math.sin(t * 0.78) * 0.01;
+      spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, breathSpine + gestSpineX + emoSpineX, poseLerp);
       spine.rotation.y = THREE.MathUtils.lerp(spine.rotation.y, idlePoseRef.current.spineY, poseLerp);
       spine.rotation.z = THREE.MathUtils.lerp(spine.rotation.z, idlePoseRef.current.spineZ + gestSpineZ, poseLerp);
     }
     if (wireframeHolo) {
-      vrm.scene.position.y = 1.42 - headBaseYRef.current + gestBounceY + trFloatY;
+      vrm.scene.position.y = 1.42 - headBaseYRef.current + gestBounceY + trFloatY + emoBounceY;
     }
     if (leftUpperArm) {
       leftUpperArm.rotation.z = 1.32;
