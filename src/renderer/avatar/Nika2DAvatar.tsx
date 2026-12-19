@@ -172,6 +172,7 @@ interface Nika2DAvatarProps {
   cameraActive?: boolean;
   transparentBackground?: boolean;
   virtualCamActive?: boolean;
+  virtualCamUnderlayRef?: React.RefObject<HTMLDivElement | null>;
   subtitleText?: string;
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
@@ -1168,6 +1169,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   cameraActive,
   transparentBackground = false,
   virtualCamActive = false,
+  virtualCamUnderlayRef,
   subtitleText = "",
   subtitleStartedAt = 0,
   subtitleDurationMs = 0,
@@ -1189,6 +1191,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     activeTool,
     cameraActive,
     virtualCamActive,
+    virtualCamUnderlayRef,
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
@@ -1203,6 +1206,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     activeTool,
     cameraActive,
     virtualCamActive,
+    virtualCamUnderlayRef,
     subtitleText,
     subtitleStartedAt,
     subtitleDurationMs,
@@ -2207,6 +2211,17 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         if (vCtx) {
           vCtx.fillStyle = "#0b0714";
           vCtx.fillRect(0, 0, 540, 720);
+          const wrap = stateRef.current.virtualCamUnderlayRef?.current;
+          if (wrap) {
+            const glCanvas = Array.from(wrap.querySelectorAll("canvas")).find((el) => el !== canvas);
+            if (glCanvas && glCanvas.width > 0 && glCanvas.height > 0) {
+              try {
+                vCtx.drawImage(glCanvas, 0, 0, 540, 720);
+              } catch {
+                // Skip transient WebGL readback failure
+              }
+            }
+          }
           vCtx.drawImage(canvas, 0, 0, 540, 720);
           const img = vCtx.getImageData(0, 0, 540, 720);
           window.nikaAPI?.pushVirtualCamFrame?.(540, 720, img.data.buffer);

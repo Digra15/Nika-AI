@@ -138,11 +138,11 @@ def main() -> None:
                 sender = UnityCaptureSender()
                 announced_wait = False
                 emit(True, "streaming_to_unity_capture")
-            except Exception:
+            except Exception as exc:
                 sender = None
                 if not announced_wait:
                     announced_wait = True
-                    emit(False, "open_unity_capture_in_tiktok_studio")
+                    emit(False, f"open_unity_capture_in_tiktok_studio ({exc})")
                 time.sleep(0.005)
                 continue
 

@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React, { Suspense, useRef } from "react";
 import type {
   AvatarActivityState,
   EmotionType,
@@ -33,9 +33,11 @@ interface AvatarSceneProps {
 }
 
 export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
+  const sceneWrapRef = useRef<HTMLDivElement | null>(null);
+
   if (!props.avatarBase64 && props.avatarStyle === "wireframe") {
     return (
-      <div style={{ position: "relative", width: "100%", height: "100%" }}>
+      <div ref={sceneWrapRef} style={{ position: "relative", width: "100%", height: "100%" }}>
         <Suspense fallback={null}>
           <LazyAvatar3DCanvas
             avatarBase64={null}
@@ -62,6 +64,7 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
             cameraActive={props.cameraActive}
             transparentBackground={true}
             virtualCamActive={props.virtualCamActive}
+            virtualCamUnderlayRef={sceneWrapRef}
             subtitleText={props.subtitleText}
             subtitleStartedAt={props.subtitleStartedAt}
             subtitleDurationMs={props.subtitleDurationMs}
