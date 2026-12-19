@@ -61,7 +61,8 @@ const QA_PROMPTS = [
   "Lagi pada nongkrong di kamar, di kosan, atau di jalan?",
   "Weekend nanti ada rencana jalan atau mau full istirahat?",
   "Pilih mana, makan pedes banget atau makan manis banget?",
-  "Ada yang mau request obrolan ringan atau cerita random hari ini?"
+  "Ada yang mau request obrolan ringan atau cerita random hari ini?",
+  "Jangan lupa tap-tap layar biar room makin rame ya, kalian lagi santai di mana nih?"
 ];
 
 const FALLBACK_REPOS: TrendingRepo[] = [

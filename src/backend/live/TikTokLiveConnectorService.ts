@@ -116,6 +116,8 @@ export class TikTokLiveConnectorService {
     { user: string; giftName: string; count: number; diamondCount: number }
   >();
   private pendingJoins: string[] = [];
+  private pendingSharers: string[] = [];
+  private lastShareMentionAt = 0;
   private pendingLikers = new Map<string, { user: string; count: number }>();
   private lastLikeMentionAt = 0;
   private idleTimer: ReturnType<typeof setInterval> | null = null;
@@ -306,6 +308,22 @@ export class TikTokLiveConnectorService {
         avatarUrl: extractAvatarUrl(data),
         timestamp: Date.now()
       });
+    });
+
+    conn.on(WebcastEvent.SHARE, (data: any) => {
+      const sharer = extractUser(data);
+      const now = Date.now();
+      if (sharer && sharer.toLowerCase() !== "penonton") {
+        this.host.registerViewer(sharer, now);
+        if (!this.pendingSharers.includes(sharer)) {
+          this.pendingSharers.push(sharer);
+          if (this.pendingSharers.length > 10) {
+            this.pendingSharers = this.pendingSharers.slice(-10);
+          }
+        }
+      }
+      this.lastActivityAt = now;
+      this.emitStatus();
     });
 
     conn.on(WebcastEvent.MEMBER, (data: any) => {
@@ -557,6 +575,11 @@ export class TikTokLiveConnectorService {
         this.lastJoinGreetAt = now;
         socialParts.push(`${joinedAlong.map((u) => `@${u}`).join(", ")} baru gabung, sapa singkat!`);
       }
+      if (this.pendingSharers.length > 0) {
+        const sharers = this.pendingSharers.splice(0, 2);
+        this.lastShareMentionAt = now;
+        socialParts.push(`${sharers.map((u) => `@${u}`).join(", ")} makasih udah share live-nya!`);
+      }
       if (this.pendingLikers.size > 0 && now - this.lastLikeMentionAt >= 8_000) {
         const likers = this.flushTopLikers(2);
         if (likers.length > 0) {
@@ -637,6 +660,20 @@ export class TikTokLiveConnectorService {
       return {
         event: { type: "like", user: topLikers[0] ?? "penonton", totalLikes: milestone, timestamp: now },
         prompt: `[TikTok Live - Milestone Like]\nTap-tap layar baru saja tembus ${milestone.toLocaleString("id-ID")} likes!${likerNote} Ucapkan makasih super semangat dalam 1 kalimat pendek dan bilang Nika joget sebentar buat ngerayain.`
+      };
+    }
+
+    if (this.pendingSharers.length > 0 && now - this.lastShareMentionAt >= 2_500) {
+      const sharers = this.pendingSharers.splice(0, 3);
+      this.lastActivityAt = now;
+      this.lastShareMentionAt = now;
+      this.hostTurnCount += 1;
+      this.emitStatus();
+      const shareList = sharers.map((u) => `@${u}`).join(", ");
+      rememberTurn(sharers, `share ${shareList}`);
+      return {
+        event: { type: "follow", user: sharers[0], timestamp: now },
+        prompt: `[TikTok Live - Apresiasi Share] ${shareList} baru saja share live ini! Sebut nama mereka, ucapkan makasih hangat, dan ajak penonton lain ikut tap-tap layar biar makin rame (1 kalimat pendek).${rosterLine}`
       };
     }
 
