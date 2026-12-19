@@ -628,13 +628,19 @@ export class TikTokLiveConnectorService {
         const giftStyle = this.pickFreshStyle(GIFT_STYLES, this.usedGiftStyles);
         const gName = lastGiftEv?.giftName ?? "Gift";
         const gCoins = (lastGiftEv?.diamondCount ?? 0) * Math.max(1, lastGiftEv?.giftCount ?? 1);
-        let miniGameHint = "\nMini-game aktif di layar: TEBAK ANGKA 1-10! Ajak penonton cepet-cepetan nebak angka 1-10 di chat.";
-        if (gCoins >= 50 || /singa|lion|universe|whale|paus|dragon|naga|rocket|roket|castle|istana|crown|mahkota|planet/i.test(gName)) {
-          miniGameHint = "\nMini-game aktif di layar: CYBER BOSS RAID! Suruh penonton spam komen buat nyerang Boss sampai kalah.";
-        } else if (/disco|confetti|panda|music|musik|party|gg/i.test(gName)) {
-          miniGameHint = "\nMini-game aktif di layar: CYBER DANCE FEVER! Bilang Nika lagi mode joget dan ajak penonton naikin combo.";
-        } else if (gCoins >= 10 || /topi|cap|glasses|kacamata|mic|parfum|perfume|kopi|coffee|heart|hati|cinta/i.test(gName)) {
-          miniGameHint = "\nMini-game aktif di layar: TRUTH OR ROAST! Jawab tantangan Truth/Roast buat pengirim gift dengan gaya tengil atau jujur lucu.";
+        let miniGameHint = "";
+        if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|bomb|bom|punch|tinju|glove|snowball|chili|cabe|lemon|pie|cake|kue|donat|poop|toilet|cactus|ice|es\b|snow|salju/i.test(gName)) {
+          miniGameHint = "\n[GIFTER TROLL!] Penonton barusan ngerjain/lempar Nika pakai gift ini! Bereaksilah spontan kayak beneran kena lempar/dipukul/kepedesan/kedinginan, lalu roast balik pengirimnya dengan gaya tengil atau kesal lucu.";
+        } else if (/ghost|hantu|skull|tengkorak|spider|laba|scream|kaget|shock|thunder|petir/i.test(gName)) {
+          miniGameHint = "\n[GIFTER TROLL!] Nika barusan kaget setengah mati gara-gara gift horor/kejutan ini! Teriak kaget singkat dan sindir pengirimnya.";
+        } else if (/galaxy|universe|planet|rocket|roket|castle|yacht|spaceship/i.test(gName)) {
+          miniGameHint = "\n[TRANSFORMATION TRIGGER: GALAXY COSMIC!] Nika baru saja berubah ke mode Galaxy Cosmic! Pamerkan perubahan wujudmu dan puji pengirimnya dengan heboh.";
+        } else if (gCoins >= 50 || /crown|mahkota|lion|singa|trophy|piala|gold|emas|star|bintang/i.test(gName)) {
+          miniGameHint = "\n[TRANSFORMATION TRIGGER: CYBER GOLD!] Nika baru saja berubah ke mode Cyber Gold (Super Emas)! Bereaksilah sombong bercanda dan kagum ke pengirimnya.";
+        } else if (/dragon|naga|devil|iblis|demon|fire|api/i.test(gName)) {
+          miniGameHint = "\n[TRANSFORMATION TRIGGER: DEVIL RAGE!] Nika berubah ke mode Devil Merah menyala! Bereaksilah galak-keren dan sindir chat.";
+        } else if (/disco|confetti|panda|music|musik|party|gg|dj|dance/i.test(gName)) {
+          miniGameHint = "\n[TRANSFORMATION TRIGGER: RAINBOW PARTY!] Nika masuk mode Rainbow Party & lagi joget di layar! Ajak penonton ikut ramein.";
         }
         rememberTurn([lastGiftEv?.user ?? ""], `gift ${summary}`);
         return {

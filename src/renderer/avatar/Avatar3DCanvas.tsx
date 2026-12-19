@@ -6,7 +6,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import type { AvatarActivityState, EmotionType, MoodType } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
-import type { AvatarGestureType } from "./AvatarController";
+import type { AvatarGestureType, AvatarTransformType } from "./AvatarController";
 
 export interface Avatar3DCanvasProps {
   avatarBase64: string | null;
@@ -16,6 +16,7 @@ export interface Avatar3DCanvasProps {
   emotion: EmotionType;
   mood?: MoodType;
   gestureSignal?: { type: AvatarGestureType; seq: number } | null;
+  transformSignal?: { type: AvatarTransformType; seq: number; label?: string } | null;
   activeTool?: string | null;
   cameraActive?: boolean;
   petMode?: boolean;
@@ -139,6 +140,7 @@ function VRMModel({
   avatarState,
   emotion,
   gestureSignal,
+  transformSignal,
   audioPipeline
 }: Avatar3DCanvasProps) {
   const { scene } = useThree();
@@ -162,12 +164,30 @@ function VRMModel({
     durationSec: number;
     seq: number;
   }>({ type: "none", startedAt: 0, durationSec: 0, seq: 0 });
+  const activeTransformRef = useRef<{
+    type: AvatarTransformType;
+    startedAt: number;
+    durationSec: number;
+    seq: number;
+  }>({ type: "none", startedAt: 0, durationSec: 18, seq: 0 });
   const smoothMouth = useRef({ aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
   const wireMaterialsRef = useRef<THREE.Material[]>([]);
   const wireOverlayMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const hairMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const eyeGlowSpritesRef = useRef<THREE.Sprite[]>([]);
   const lookTargetRef = useRef<THREE.Object3D>(new THREE.Object3D());
   const headBaseYRef = useRef<number>(1.45);
+
+  useEffect(() => {
+    if (!transformSignal || transformSignal.type === "none") return;
+    if (transformSignal.seq === activeTransformRef.current.seq) return;
+    activeTransformRef.current = {
+      type: transformSignal.type,
+      startedAt: performance.now(),
+      durationSec: 18,
+      seq: transformSignal.seq
+    };
+  }, [transformSignal]);
 
   useEffect(() => {
     if (!gestureSignal || gestureSignal.type === "none") return;
@@ -281,6 +301,7 @@ function VRMModel({
               );
           };
           nikaHairMat.customProgramCacheKey = () => "nika-hair-lavender-purple-grad";
+          hairMatRef.current = nikaHairMat;
           const hiddenSubMat = new THREE.MeshBasicMaterial({ visible: false });
           wireMaterialsRef.current.push(flatSkinMat, nikaJacketMat, nikaHairMat, hiddenSubMat);
 
@@ -668,9 +689,63 @@ function VRMModel({
       }
     }
 
+    // Active transformation mode (Cyber Gold, Devil Rage, Ice Queen, Galaxy Cosmic, Rainbow Party)
+    const tr = activeTransformRef.current;
+    const trElapsed = tr.type !== "none" ? (performance.now() - tr.startedAt) / 1000 : 0;
+    const trActive = tr.type !== "none" && trElapsed < tr.durationSec;
+    if (!trActive && tr.type !== "none") {
+      tr.type = "none";
+    }
+
+    let trHairColor = 0xffffff;
+    let trHairEmissive = 0x3b0764;
+    let trHairEmissiveIntensity = 0.22;
+    let trWireColor: number | null = null;
+    let trFloatY = 0;
+
+    if (trActive) {
+      if (tr.type === "cyber_gold") {
+        trHairColor = 0xfef08a;
+        trHairEmissive = 0xd97706;
+        trHairEmissiveIntensity = 0.45 + Math.sin(t * 6) * 0.12;
+        trWireColor = 0xfde047;
+        trFloatY = Math.sin(t * 3.2) * 0.012;
+      } else if (tr.type === "devil_rage") {
+        trHairColor = 0xfca5a5;
+        trHairEmissive = 0xdc2626;
+        trHairEmissiveIntensity = 0.55 + Math.sin(t * 8) * 0.15;
+        trWireColor = 0xf43f5e;
+      } else if (tr.type === "ice_queen") {
+        trHairColor = 0xbae6fd;
+        trHairEmissive = 0x0284c7;
+        trHairEmissiveIntensity = 0.45;
+        trWireColor = 0x22d3ee;
+        trFloatY = Math.sin(t * 2.0) * 0.01;
+      } else if (tr.type === "galaxy_cosmic") {
+        const c = new THREE.Color().setHSL((t * 0.18) % 1, 0.85, 0.72);
+        trHairColor = c.getHex();
+        trHairEmissive = 0x6d28d9;
+        trHairEmissiveIntensity = 0.55;
+        trWireColor = new THREE.Color().setHSL(((t * 0.25) + 0.5) % 1, 0.95, 0.65).getHex();
+        trFloatY = Math.sin(t * 2.4) * 0.018;
+      } else if (tr.type === "rainbow_party") {
+        const c = new THREE.Color().setHSL((t * 0.65) % 1, 0.9, 0.7);
+        trHairColor = c.getHex();
+        trHairEmissive = 0xa21caf;
+        trHairEmissiveIntensity = 0.45;
+        trWireColor = c.getHex();
+      }
+    }
+
+    if (hairMatRef.current) {
+      hairMatRef.current.color.setHex(trHairColor);
+      hairMatRef.current.emissive.setHex(trHairEmissive);
+      hairMatRef.current.emissiveIntensity = trHairEmissiveIntensity;
+    }
+
     if (wireOverlayMatRef.current) {
-      wireOverlayMatRef.current.color.setHex(wireColorHex);
-      wireOverlayMatRef.current.opacity = wireOpacity;
+      wireOverlayMatRef.current.color.setHex(gActive ? wireColorHex : trWireColor ?? wireColorHex);
+      wireOverlayMatRef.current.opacity = trActive && !gActive ? 0.48 : wireOpacity;
     }
 
     // 4. Non-looping organic head, shoulder/spine & eye-glance animation
@@ -746,7 +821,7 @@ function VRMModel({
       spine.rotation.z = THREE.MathUtils.lerp(spine.rotation.z, idlePoseRef.current.spineZ + gestSpineZ, poseLerp);
     }
     if (wireframeHolo) {
-      vrm.scene.position.y = 1.42 - headBaseYRef.current + gestBounceY;
+      vrm.scene.position.y = 1.42 - headBaseYRef.current + gestBounceY + trFloatY;
     }
     if (leftUpperArm) {
       leftUpperArm.rotation.z = 1.32;

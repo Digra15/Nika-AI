@@ -6,7 +6,7 @@ import type {
   MoodType
 } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
-import type { AvatarGestureType } from "./AvatarController";
+import type { AvatarGestureType, AvatarTransformType } from "./AvatarController";
 import { Nika2DAvatar } from "./Nika2DAvatar";
 import nikaVrmUrl from "../assets/avatar/nika_3d.vrm?url";
 
@@ -18,6 +18,7 @@ interface AvatarSceneProps {
   emotion: EmotionType;
   mood?: MoodType;
   gestureSignal?: { type: AvatarGestureType; seq: number } | null;
+  transformSignal?: { type: AvatarTransformType; seq: number; label?: string } | null;
   activeTool?: string | null;
   cameraActive?: boolean;
   petMode?: boolean;
@@ -43,6 +44,7 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
             emotion={props.emotion}
             mood={props.mood}
             gestureSignal={props.gestureSignal}
+            transformSignal={props.transformSignal}
             activeTool={props.activeTool}
             cameraActive={props.cameraActive}
             petMode={true}

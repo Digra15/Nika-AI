@@ -8,7 +8,7 @@ import type {
   MoodType
 } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
-import type { AvatarGestureType } from "../avatar/AvatarController";
+import type { AvatarGestureType, AvatarTransformType } from "../avatar/AvatarController";
 import { AvatarScene } from "../avatar/AvatarScene";
 
 interface OverlayState {
@@ -21,6 +21,7 @@ interface OverlayState {
   activeTool: string | null;
   cameraActive: boolean;
   gestureSignal: { type: AvatarGestureType; seq: number } | null;
+  transformSignal?: { type: AvatarTransformType; seq: number; label?: string } | null;
   liveStatus: { connected: boolean; username: string | null; viewerCount: number };
   saweriaToast: { donator: string; formattedAmount: string; message: string } | null;
   saweriaLeaderboard: Array<{ donator: string; formattedTotal: string; count: number }>;
@@ -263,6 +264,7 @@ export const OverlayView: React.FC = () => {
           emotion={state.emotion}
           mood={state.mood}
           gestureSignal={state.gestureSignal}
+          transformSignal={state.transformSignal}
           activeTool={state.activeTool}
           cameraActive={state.cameraActive}
           petMode={true}

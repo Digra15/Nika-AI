@@ -23,6 +23,14 @@ export type AvatarGestureType =
   | "bonk_hit"
   | "spin_dizzy";
 
+export type AvatarTransformType =
+  | "none"
+  | "cyber_gold"
+  | "devil_rage"
+  | "ice_queen"
+  | "galaxy_cosmic"
+  | "rainbow_party";
+
 export interface AvatarFrameTargets {
   bodyY: number;
   bodySX: number;
@@ -434,6 +442,97 @@ export class SpriteController {
 }
 
 /** Maps live gift names / counts or social events to expressive acting poses & emotions */
+export function resolveGiftReaction(
+  giftName = "",
+  giftCount = 1,
+  diamondCount = 0
+): {
+  gesture: AvatarGestureType;
+  emotion: EmotionType;
+  durationMs: number;
+  transform: AvatarTransformType;
+  isTroll: boolean;
+  label?: string;
+} {
+  const lower = giftName.toLowerCase();
+  const coins = Math.max(0, diamondCount * Math.max(1, giftCount));
+
+  if (/chili|cabe|devil|iblis|demon|dragon|naga|fire|api|bomb|bom/.test(lower)) {
+    const isTroll = /chili|cabe|bomb|bom/.test(lower);
+    return {
+      gesture: isTroll ? "bonk_hit" : "celebrate",
+      emotion: "angry",
+      durationMs: 2800,
+      transform: "devil_rage",
+      isTroll,
+      label: isTroll ? "🔥 KENA TROLL PEDES/BOM!" : "😈 DEVIL RAGE MODE"
+    };
+  }
+  if (/ice|es\b|snow|salju|crystal|diamond|whale|paus|freeze/.test(lower)) {
+    const isTroll = /ice|es\b|snow|salju/.test(lower);
+    return {
+      gesture: isTroll ? "bonk_hit" : "celebrate",
+      emotion: isTroll ? "surprised" : "neutral",
+      durationMs: 2800,
+      transform: "ice_queen",
+      isTroll,
+      label: isTroll ? "❄️ BEKU KENA ES!" : "❄️ ICE QUEEN MODE"
+    };
+  }
+  if (/galaxy|universe|planet|rocket|roket|castle|yacht|spaceship/.test(lower)) {
+    return {
+      gesture: "celebrate",
+      emotion: "excited",
+      durationMs: 3600,
+      transform: "galaxy_cosmic",
+      isTroll: false,
+      label: "🌌 GALAXY COSMIC MODE"
+    };
+  }
+  if (/crown|mahkota|lion|singa|trophy|piala|gold|emas|star|bintang/.test(lower) || coins >= 50 || giftCount >= 10) {
+    return {
+      gesture: "celebrate",
+      emotion: "excited",
+      durationMs: 3600,
+      transform: "cyber_gold",
+      isTroll: false,
+      label: "⚡ CYBER GOLD MODE"
+    };
+  }
+  if (/music|mic|dj|dance|party|disco|confetti|panda|gg/.test(lower)) {
+    return {
+      gesture: "dance",
+      emotion: "laugh",
+      durationMs: 3200,
+      transform: "rainbow_party",
+      isTroll: false,
+      label: "🌈 RAINBOW PARTY MODE"
+    };
+  }
+  if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|punch|tinju|glove|snowball|lemon|pie|cake|kue|donat|poop|toilet|cactus/.test(lower)) {
+    return {
+      gesture: "bonk_hit",
+      emotion: "surprised",
+      durationMs: 2400,
+      transform: "none",
+      isTroll: true,
+      label: `💥 BONK! (${giftName || "Troll"})`
+    };
+  }
+  if (/ghost|hantu|skull|tengkorak|spider|laba|scream|kaget|shock|thunder|petir/.test(lower)) {
+    return {
+      gesture: "shock_jump",
+      emotion: "surprised",
+      durationMs: 2400,
+      transform: "none",
+      isTroll: true,
+      label: `⚡ KAGET! (${giftName || "Troll"})`
+    };
+  }
+  const base = resolveGiftPoseAndEmotion(giftName, giftCount);
+  return { ...base, transform: "none", isTroll: false };
+}
+
 export function resolveGiftPoseAndEmotion(
   giftName = "",
   giftCount = 1

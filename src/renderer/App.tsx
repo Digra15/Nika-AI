@@ -35,7 +35,9 @@ import { AudioPipeline } from "./audio/AudioPipeline";
 import { resolveGiftMiniGame } from "./live/giftMiniGame";
 import {
   resolveGiftPoseAndEmotion,
-  type AvatarGestureType
+  resolveGiftReaction,
+  type AvatarGestureType,
+  type AvatarTransformType
 } from "./avatar/AvatarController";
 import { AvatarScene } from "./avatar/AvatarScene";
 import { NikaBootScreen } from "./components/NikaBootScreen";
@@ -76,6 +78,11 @@ export default function App() {
   const [gestureSignal, setGestureSignal] = useState<{
     type: AvatarGestureType;
     seq: number;
+  } | null>(null);
+  const [transformSignal, setTransformSignal] = useState<{
+    type: AvatarTransformType;
+    seq: number;
+    label?: string;
   } | null>(null);
   const [activePlan, setActivePlan] = useState<{
     goal: string;
@@ -489,9 +496,16 @@ export default function App() {
           return prev;
         });
       } else if (ev.type === "gift") {
-        const reaction = resolveGiftPoseAndEmotion(ev.giftName, ev.giftCount ?? 1);
+        const reaction = resolveGiftReaction(ev.giftName, ev.giftCount ?? 1, ev.diamondCount ?? 0);
         setEmotion(reaction.emotion);
         setGestureSignal({ type: reaction.gesture, seq: Date.now() });
+        if (reaction.transform !== "none") {
+          setTransformSignal({
+            type: reaction.transform,
+            seq: Date.now(),
+            label: reaction.label
+          });
+        }
         setLiveSpotlight({
           kind: "gift",
           user: ev.user,
@@ -845,6 +859,12 @@ export default function App() {
   }, [liveSpotlight]);
 
   useEffect(() => {
+    if (!transformSignal || transformSignal.type === "none") return;
+    const timer = window.setTimeout(() => setTransformSignal(null), 18_000);
+    return () => window.clearTimeout(timer);
+  }, [transformSignal]);
+
+  useEffect(() => {
     if (!giftMiniGame) return;
     const wait = Math.max(200, giftMiniGame.expiresAt - Date.now());
     const timer = window.setTimeout(() => setGiftMiniGame(null), wait);
@@ -863,6 +883,7 @@ export default function App() {
       activeTool,
       cameraActive,
       gestureSignal,
+      transformSignal,
       liveStatus: liveHudStatus,
       saweriaToast,
       saweriaLeaderboard,
@@ -884,6 +905,7 @@ export default function App() {
     activeTool,
     cameraActive,
     gestureSignal,
+    transformSignal,
     liveHudStatus,
     saweriaToast,
     saweriaLeaderboard,
@@ -1433,6 +1455,7 @@ export default function App() {
               emotion={emotion}
               mood={mind.mood}
               gestureSignal={gestureSignal}
+              transformSignal={transformSignal}
               activeTool={activeTool}
               cameraActive={cameraActive}
               petMode={petMode}

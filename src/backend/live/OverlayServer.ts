@@ -15,6 +15,7 @@ export interface OverlayStateSnapshot {
   activeTool: string | null;
   cameraActive: boolean;
   gestureSignal: { type: string; seq: number } | null;
+  transformSignal?: { type: string; seq: number; label?: string } | null;
   liveStatus: { connected: boolean; username: string | null; viewerCount: number };
   saweriaToast: { donator: string; formattedAmount: string; message: string } | null;
   saweriaLeaderboard: Array<{ donator: string; formattedTotal: string; count: number }>;
