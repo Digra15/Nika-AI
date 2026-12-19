@@ -116,6 +116,8 @@ export class TikTokLiveConnectorService {
     { user: string; giftName: string; count: number; diamondCount: number }
   >();
   private pendingJoins: string[] = [];
+  private pendingLikers = new Map<string, { user: string; count: number }>();
+  private lastLikeMentionAt = 0;
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleInFlight = false;
 
@@ -317,6 +319,7 @@ export class TikTokLiveConnectorService {
 
     conn.on(WebcastEvent.LIKE, (data: any) => {
       const likeCount = Math.max(1, Number(data?.likeCount || 1));
+      const liker = extractUser(data);
       const reportedTotal = Number(data?.totalLikeCount || 0);
       const prevTotal = this.totalLikes;
       this.totalLikes = reportedTotal > prevTotal ? reportedTotal : prevTotal + likeCount;
@@ -326,9 +329,10 @@ export class TikTokLiveConnectorService {
       if (milestone) {
         this.pendingLikeMilestone = milestone;
       }
+      this.recordLiker(liker, likeCount);
       this.pushEvent({
         type: "like",
-        user: extractUser(data),
+        user: liker,
         likeCount,
         totalLikes: milestone,
         timestamp: Date.now()
@@ -400,6 +404,31 @@ export class TikTokLiveConnectorService {
     this.emitStatus();
   }
 
+  private recordLiker(user?: string, count = 1): void {
+    const clean = (user ?? "").trim();
+    if (!clean || clean.toLowerCase() === "penonton") return;
+    const prev = this.pendingLikers.get(clean);
+    if (prev) {
+      prev.count += count;
+      return;
+    }
+    if (this.pendingLikers.size >= 15) {
+      const oldest = this.pendingLikers.keys().next().value;
+      if (oldest) this.pendingLikers.delete(oldest);
+    }
+    this.pendingLikers.set(clean, { user: clean, count });
+  }
+
+  private flushTopLikers(max = 3): string[] {
+    if (this.pendingLikers.size === 0) return [];
+    const top = Array.from(this.pendingLikers.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, max)
+      .map((entry) => entry.user);
+    this.pendingLikers.clear();
+    return top;
+  }
+
   nextEvent(): LiveEvent | null {
     const event = this.host.nextEvent();
     this.emitStatus();
@@ -418,8 +447,10 @@ export class TikTokLiveConnectorService {
       if (!g) break;
       lastGiftEv = g;
     }
-    while (this.host.nextEventOfType("like") !== null) {
-      // drained
+    while (true) {
+      const likeEv = this.host.nextEventOfType("like");
+      if (!likeEv) break;
+      this.recordLiker(likeEv.user, likeEv.likeCount ?? 1);
     }
 
     const excludeSet = new Set(this.recentUsers.slice(-3));
@@ -526,6 +557,13 @@ export class TikTokLiveConnectorService {
         this.lastJoinGreetAt = now;
         socialParts.push(`${joinedAlong.map((u) => `@${u}`).join(", ")} baru gabung, sapa singkat!`);
       }
+      if (this.pendingLikers.size > 0 && now - this.lastLikeMentionAt >= 8_000) {
+        const likers = this.flushTopLikers(2);
+        if (likers.length > 0) {
+          this.lastLikeMentionAt = now;
+          socialParts.push(`${likers.map((u) => `@${u}`).join(", ")} makasih udah tap-tap layar!`);
+        }
+      }
       const socialNote = socialParts.length > 0 ? `\nSapaan tambahan: ${socialParts.join(" | ")}` : "";
 
       const isFakeGiftTroll = comments.some((c) =>
@@ -587,12 +625,18 @@ export class TikTokLiveConnectorService {
       const milestone = this.pendingLikeMilestone;
       this.pendingLikeMilestone = 0;
       this.lastActivityAt = now;
+      this.lastLikeMentionAt = now;
       this.hostTurnCount += 1;
+      const topLikers = this.flushTopLikers(3);
+      const likerNote =
+        topLikers.length > 0
+          ? ` Sebut dan makasih khusus ke ${topLikers.map((u) => `@${u}`).join(", ")} yang rajin tap-tap!`
+          : "";
       this.emitStatus();
-      rememberTurn([], `milestone ${milestone} likes`);
+      rememberTurn(topLikers, `milestone ${milestone} likes`);
       return {
-        event: { type: "like", user: "penonton", totalLikes: milestone, timestamp: now },
-        prompt: `[TikTok Live - Milestone Like]\nTap-tap layar baru saja tembus ${milestone.toLocaleString("id-ID")} likes! Ucapkan makasih super semangat dalam 1 kalimat pendek dan bilang Nika joget sebentar buat ngerayain.`
+        event: { type: "like", user: topLikers[0] ?? "penonton", totalLikes: milestone, timestamp: now },
+        prompt: `[TikTok Live - Milestone Like]\nTap-tap layar baru saja tembus ${milestone.toLocaleString("id-ID")} likes!${likerNote} Ucapkan makasih super semangat dalam 1 kalimat pendek dan bilang Nika joget sebentar buat ngerayain.`
       };
     }
 
@@ -618,6 +662,22 @@ export class TikTokLiveConnectorService {
         event: { type: "join", user: joinedUsers[0], timestamp: now },
         prompt: `[Penonton Baru Masuk] ${joinList} baru saja masuk ke room (mereka BELUM mendengar obrolanmu sebelumnya dengan penonton lain, jadi sapa segar tanpa membawa-bawa topik barusan). ${joinStyle}${rosterLine}`
       };
+    }
+
+    if (this.pendingLikers.size > 0 && now - this.lastLikeMentionAt >= 8_000) {
+      const topLikers = this.flushTopLikers(3);
+      if (topLikers.length > 0) {
+        this.lastActivityAt = now;
+        this.lastLikeMentionAt = now;
+        this.hostTurnCount += 1;
+        this.emitStatus();
+        const likerList = topLikers.map((u) => `@${u}`).join(", ");
+        rememberTurn(topLikers, `like ${likerList}`);
+        return {
+          event: { type: "like", user: topLikers[0], timestamp: now },
+          prompt: `[TikTok Live - Apresiasi Tap-Tap Layar] ${likerList} barusan bantu tap-tap layar/like! Sebut nama mereka dan ucapkan makasih singkat dengan gaya santai/akrab (1 kalimat pendek).${rosterLine}`
+        };
+      }
     }
 
     return null;
