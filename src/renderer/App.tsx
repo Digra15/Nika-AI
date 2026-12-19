@@ -121,6 +121,10 @@ export default function App() {
   } | null>(null);
   const saweriaQueueRef = useRef(0);
   const [virtualCamActive, setVirtualCamActive] = useState(false);
+  const [avatarStyle, setAvatarStyle] = useState<"wireframe" | "anime">(() => {
+    const saved = localStorage.getItem("nika_app_avatar_style");
+    return saved === "anime" ? "anime" : "wireframe";
+  });
   const [petChatOpen, setPetChatOpen] = useState(false);
   const [pttActive, setPttActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
@@ -1409,6 +1413,21 @@ export default function App() {
             <button
               type="button"
               className="nika-hud-toggle"
+              style={{ width: "auto", padding: "0 8px", fontSize: 11, fontWeight: 700 }}
+              title={avatarStyle === "wireframe" ? "Ganti ke Avatar 2D" : "Ganti ke Avatar 3D"}
+              onClick={() =>
+                setAvatarStyle((prev) => {
+                  const next = prev === "wireframe" ? "anime" : "wireframe";
+                  localStorage.setItem("nika_app_avatar_style", next);
+                  return next;
+                })
+              }
+            >
+              {avatarStyle === "wireframe" ? "3D" : "2D"}
+            </button>
+            <button
+              type="button"
+              className="nika-hud-toggle"
               title={cleanStreamHud ? "Tampilkan semua status HUD" : "Mode Clean Stream (HUD Minimal)"}
               onClick={() => setCleanStreamHud((v) => !v)}
             >
@@ -1469,6 +1488,7 @@ export default function App() {
               subtitleStartedAt={subtitleStartedAt}
               subtitleDurationMs={subtitleDurationMs}
               liveSpotlight={liveSpotlight}
+              avatarStyle={avatarStyle}
               audioPipeline={audioPipelineRef.current}
             />
           )}

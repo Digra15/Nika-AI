@@ -81,15 +81,21 @@ class UnityCaptureSender:
             hdr.format = FORMAT_UINT8
             hdr.resizemode = RESIZEMODE_LINEAR
             hdr.mirrormode = MIRRORMODE_DISABLED
-            hdr.timeout = 5000
+            hdr.timeout = 30000
 
             row_bytes = width * 4
             buf = memoryview(self.shm)[HEADER_SIZE : HEADER_SIZE + data_size]
-            src = memoryview(rgba)
-            for y in range(height):
-                src_off = (height - 1 - y) * row_bytes
-                dst_off = y * row_bytes
-                buf[dst_off : dst_off + row_bytes] = src[src_off : src_off + row_bytes]
+            try:
+                import numpy as np
+
+                arr = np.frombuffer(rgba, dtype=np.uint8, count=data_size).reshape((height, row_bytes))
+                buf[:] = arr[::-1].tobytes()
+            except Exception:
+                src = memoryview(rgba)
+                for y in range(height):
+                    src_off = (height - 1 - y) * row_bytes
+                    dst_off = y * row_bytes
+                    buf[dst_off : dst_off + row_bytes] = src[src_off : src_off + row_bytes]
         finally:
             kernel32.ReleaseMutex(self.h_mutex)
 

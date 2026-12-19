@@ -2200,7 +2200,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
         );
       }
 
-      if (stateRef.current.virtualCamActive && now - lastVcamAt >= 41) {
+      if (stateRef.current.virtualCamActive && now - lastVcamAt >= 66) {
         lastVcamAt = now;
         if (!vcamCanvas) {
           vcamCanvas = document.createElement("canvas");
