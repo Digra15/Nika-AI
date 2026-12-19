@@ -542,6 +542,14 @@ export default function App() {
             timestamp: ev.timestamp
           }
         ]);
+        if (
+          liveConnectedRef.current &&
+          !isGeneratingRef.current &&
+          !isSpeakingRef.current &&
+          pendingTtsCountRef.current === 0
+        ) {
+          scheduleLiveTurn(150);
+        }
       } else if (ev.type === "follow") {
         setEmotion("happy");
         setGestureSignal({ type: "wave", seq: Date.now() });

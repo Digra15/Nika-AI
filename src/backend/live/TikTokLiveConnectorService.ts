@@ -115,14 +115,15 @@ export class TikTokLiveConnectorService {
     string,
     { user: string; giftName: string; count: number; diamondCount: number }
   >();
+  private pendingJoins: string[] = [];
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleInFlight = false;
 
   constructor(options: TikTokLiveConnectorOptions = {}) {
     this.host = options.host ?? new ZytheraLiveHostService();
     this.callbacks = options.callbacks ?? {};
-    this.idleMs = options.idleMs ?? 14_000;
-    this.pollIntervalMs = options.pollIntervalMs ?? 3_000;
+    this.idleMs = options.idleMs ?? 35_000;
+    this.pollIntervalMs = options.pollIntervalMs ?? 5_000;
   }
 
   private pickFreshStyle(pool: string[], used: Set<number>): string {
@@ -155,6 +156,15 @@ export class TikTokLiveConnectorService {
   private pushEvent(event: LiveEvent): void {
     const accepted = this.host.enqueueEvent(event);
     if (!accepted) return;
+    if (event.type === "join" && event.user && event.user.toLowerCase() !== "penonton") {
+      const cleanUser = event.user.trim();
+      if (cleanUser && !this.pendingJoins.includes(cleanUser)) {
+        this.pendingJoins.push(cleanUser);
+        if (this.pendingJoins.length > 6) {
+          this.pendingJoins = this.pendingJoins.slice(-6);
+        }
+      }
+    }
     this.lastActivityAt = event.timestamp;
     this.callbacks.onEvent?.(event);
     this.emitStatus();
@@ -165,7 +175,7 @@ export class TikTokLiveConnectorService {
     this.lastActivityAt = Date.now();
     this.idleTimer = setInterval(() => {
       if (!this.connected || this.idleInFlight) return;
-      if (this.host.getQueueSize() > 0) return;
+      if (this.host.getQueueSize() > 0 || this.pendingJoins.length > 0) return;
       if (Date.now() - this.lastActivityAt < this.idleMs) return;
 
       this.idleInFlight = true;
@@ -456,15 +466,26 @@ export class TikTokLiveConnectorService {
         ? `\nKonteks obrolan barusan (pakai gaya kalimat berbeda, jangan ulangi kata-kata yang sama): ${this.recentSnippets.slice(-2).join(" | ")}`
         : "";
 
-    // Sprinkle a follow or join occasionally even when comments exist so everyone feels noticed
+    // Collect any pending joined viewers without dropping them on cooldown
+    const drainPendingJoins = (max = 4): string[] => {
+      while (true) {
+        const j = this.host.nextEventOfType("join", false);
+        if (!j) break;
+        const u = j.user?.trim();
+        if (u && u.toLowerCase() !== "penonton" && !this.pendingJoins.includes(u)) {
+          this.pendingJoins.push(u);
+        }
+      }
+      if (this.pendingJoins.length === 0) return [];
+      const picked = this.pendingJoins.slice(0, max);
+      this.pendingJoins = this.pendingJoins.slice(max);
+      return picked;
+    };
+
     const maybeFollow = Math.random() < 0.35 ? this.host.nextEventOfType("follow") : null;
-    const maybeJoin =
-      !maybeFollow && now - this.lastJoinGreetAt >= 15_000 && Math.random() < 0.4
-        ? this.host.nextEventOfType("join", true)
-        : null;
-    if (maybeJoin) this.lastJoinGreetAt = now;
 
     if (comments.length > 0) {
+      this.lastActivityAt = now;
       this.hostTurnCount += 1;
       this.emitStatus();
 
@@ -493,16 +514,19 @@ export class TikTokLiveConnectorService {
         `${comments[0].user}: ${comments[0].text ?? ""}`
       );
 
-      // Always acknowledge pending gifts promptly alongside comments
+      // Always acknowledge pending gifts & newly joined viewers alongside comments
       const giftNote =
         this.pendingGiftSummary.size > 0
           ? `\nApresiasi singkat gift masuk: ${flushGiftSummary()}`
           : "";
-      const socialNote = maybeFollow
-        ? `\nSapaan tambahan: @${maybeFollow.user} baru follow!`
-        : maybeJoin
-          ? `\nSapaan tambahan: @${maybeJoin.user} baru gabung!`
-          : "";
+      const joinedAlong = drainPendingJoins(3);
+      const socialParts: string[] = [];
+      if (maybeFollow) socialParts.push(`@${maybeFollow.user} baru follow!`);
+      if (joinedAlong.length > 0) {
+        this.lastJoinGreetAt = now;
+        socialParts.push(`${joinedAlong.map((u) => `@${u}`).join(", ")} baru gabung, sapa singkat!`);
+      }
+      const socialNote = socialParts.length > 0 ? `\nSapaan tambahan: ${socialParts.join(" | ")}` : "";
 
       const isFakeGiftTroll = comments.some((c) =>
         /\b(?:mengirim(?:kan)?|kirim|sent|gifted|ngirim)\b.*\b(?:paus|whale|singa|lion|mawar|rose|universe|tiktok|topi|cap|mahkota|crown|dragon|naga|roket|rocket|koin|coin|gift|\d+\s*x|x\s*\d+)\b/i.test(
@@ -521,6 +545,7 @@ export class TikTokLiveConnectorService {
 
     const follow = maybeFollow ?? this.host.nextEventOfType("follow");
     if (follow) {
+      this.lastActivityAt = now;
       this.hostTurnCount += 1;
       this.emitStatus();
       rememberTurn([follow.user], `follow @${follow.user}`);
@@ -536,6 +561,7 @@ export class TikTokLiveConnectorService {
     if (this.pendingGiftSummary.size > 0 || lastGiftEv) {
       const summary = flushGiftSummary();
       if (summary) {
+        this.lastActivityAt = now;
         this.hostTurnCount += 1;
         this.emitStatus();
         const giftStyle = this.pickFreshStyle(GIFT_STYLES, this.usedGiftStyles);
@@ -560,6 +586,7 @@ export class TikTokLiveConnectorService {
     if (this.pendingLikeMilestone > 0) {
       const milestone = this.pendingLikeMilestone;
       this.pendingLikeMilestone = 0;
+      this.lastActivityAt = now;
       this.hostTurnCount += 1;
       this.emitStatus();
       rememberTurn([], `milestone ${milestone} likes`);
@@ -569,29 +596,28 @@ export class TikTokLiveConnectorService {
       };
     }
 
-    const join = maybeJoin ?? this.host.nextEventOfType("join", false);
-    if (join) {
-      this.emitStatus();
-      // Greet all newly joined viewers together (up to 4) with a short 4s cooldown
-      if (now - this.lastJoinGreetAt >= 4_000) {
-        this.lastJoinGreetAt = now;
-        this.hostTurnCount += 1;
-        const joinedUsers = [join.user];
-        for (let i = 0; i < 3; i += 1) {
-          const extra = this.host.nextEventOfType("join", false);
-          if (!extra) break;
-          if (!joinedUsers.includes(extra.user)) {
-            joinedUsers.push(extra.user);
-          }
-        }
-        const joinList = joinedUsers.map((u) => `@${u}`).join(", ");
-        const joinStyle = this.pickFreshStyle(JOIN_STYLES, this.usedJoinStyles);
-        rememberTurn(joinedUsers, `join ${joinList}`);
-        return {
-          event: join,
-          prompt: `[Penonton Baru Masuk] ${joinList} baru saja masuk ke room (mereka BELUM mendengar obrolanmu sebelumnya dengan penonton lain, jadi sapa segar tanpa membawa-bawa topik barusan). ${joinStyle}${rosterLine}`
-        };
+    // Sync any remaining join events from queue into pendingJoins so none are dropped
+    while (true) {
+      const j = this.host.nextEventOfType("join", false);
+      if (!j) break;
+      const u = j.user?.trim();
+      if (u && u.toLowerCase() !== "penonton" && !this.pendingJoins.includes(u)) {
+        this.pendingJoins.push(u);
       }
+    }
+    if (this.pendingJoins.length > 0 && now - this.lastJoinGreetAt >= 2_500) {
+      this.lastActivityAt = now;
+      this.lastJoinGreetAt = now;
+      this.hostTurnCount += 1;
+      const joinedUsers = drainPendingJoins(4);
+      this.emitStatus();
+      const joinList = joinedUsers.map((u) => `@${u}`).join(", ");
+      const joinStyle = this.pickFreshStyle(JOIN_STYLES, this.usedJoinStyles);
+      rememberTurn(joinedUsers, `join ${joinList}`);
+      return {
+        event: { type: "join", user: joinedUsers[0], timestamp: now },
+        prompt: `[Penonton Baru Masuk] ${joinList} baru saja masuk ke room (mereka BELUM mendengar obrolanmu sebelumnya dengan penonton lain, jadi sapa segar tanpa membawa-bawa topik barusan). ${joinStyle}${rosterLine}`
+      };
     }
 
     return null;
