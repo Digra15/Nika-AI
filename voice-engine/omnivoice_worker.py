@@ -35,7 +35,7 @@ def _resolve_ref_wav() -> str:
 
 
 DEFAULT_NIKA_REF_TEXT = (
-    "Halo, perkenalkan nama saya Nika. Saya suka bernyanyi dan menari."
+    "Ehehehe, kamu ketahuan yaa! Ihihi, makasih sudah datang, Nika seneng banget! Sini deh, Nika mau bisikin sesuatu, hehehe."
 )
 
 
@@ -79,8 +79,8 @@ def main() -> None:
                 ref_samples, ref_sr = sf.read(ref_wav, dtype="float32")
                 if ref_samples.ndim > 1:
                     ref_samples = ref_samples.mean(axis=1)
-                # Use the clean 6.85s first sentence so ref_text matches 100% and KV cache stays small
-                max_samples = int(ref_sr * 6.85)
+                # Keep full clean expressive reference (up to 12.5s) matching DEFAULT_NIKA_REF_TEXT
+                max_samples = int(ref_sr * 12.5)
                 if ref_samples.shape[0] > max_samples:
                     ref_samples = ref_samples[:max_samples]
                 ref_audio_arg = (torch.from_numpy(ref_samples).unsqueeze(0), int(ref_sr))
@@ -119,6 +119,14 @@ def main() -> None:
             seed = int(req.get("seed", 42))
             num_step = int(req.get("num_step", 32))
             guidance_scale = float(req.get("guidance_scale", 2.5))
+
+            # Expressive tag-driven prosody modulation for OmniVoice
+            low_t = text.lower()
+            if "[whisper]" in low_t:
+                speed = max(0.75, speed * 0.94)
+                guidance_scale = min(3.2, guidance_scale + 0.35)
+            elif "[laughter]" in low_t:
+                speed = min(1.3, speed * 1.04)
 
             torch.manual_seed(seed)
             if use_cuda:

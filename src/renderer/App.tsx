@@ -171,6 +171,20 @@ export default function App() {
     const clean = sentence.trim();
     if (!clean || !/[\p{L}\p{N}]/u.test(clean)) return;
 
+    // Sync inline vocal tags directly to Nika's 3D facial expression
+    const lowerTag = clean.toLowerCase();
+    if (/\[(whispers?|bisik|berbisik)\]/.test(lowerTag)) {
+      setEmotion("shy");
+    } else if (/\[(laughs?|giggles?|chuckles?)\]/.test(lowerTag)) {
+      setEmotion("laugh");
+    } else if (/\[(mischievously|mischievous|playful|usil|tengil|happy|senang|ceria)\]/.test(lowerTag)) {
+      setEmotion("happy");
+    } else if (/\[(angry|marah|kesal)\]/.test(lowerTag)) {
+      setEmotion("angry");
+    } else if (/\[(sad|sedih)\]/.test(lowerTag)) {
+      setEmotion("sad");
+    }
+
     const voiceCfg = settingsRef.current?.voice;
     const langHint =
       language ?? (settingsRef.current?.ui.language === "id" ? "id" : undefined);

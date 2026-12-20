@@ -197,10 +197,29 @@ def _normalize_id_numbers(text: str) -> str:
     return text
 
 
-def clean_text_for_tts(text: str) -> str:
+def clean_text_for_tts(text: str, keep_omnivoice_tags: bool = False) -> str:
     """Strip markdown, brackets, emojis, and normalize numbers so TTS only uses punctuation for intonation."""
-    # Remove [emotion] or stage-direction tags
-    cleaned = re.sub(r"\[[^\]]*\]", " ", text)
+    cleaned = text
+    tag_placeholders: list[tuple[str, str]] = []
+    if keep_omnivoice_tags:
+        def _map_tag(match: re.Match[str]) -> str:
+            raw = match.group(1).strip().lower()
+            mapped = ""
+            if raw in ("laughs", "laugh", "giggle", "giggles", "chuckle", "chuckles", "laughter"):
+                mapped = "[laughter]"
+            elif raw in ("whisper", "whispers", "bisik", "berbisik"):
+                mapped = "[whisper]"
+            elif raw in ("sigh", "sighs", "hela"):
+                mapped = "[sigh]"
+            if mapped:
+                token = f"XNVTAG{len(tag_placeholders)}X"
+                tag_placeholders.append((token, mapped))
+                return f" {token} "
+            return " "
+        cleaned = re.sub(r"\[([^\]]*)\]", _map_tag, cleaned)
+    else:
+        # Remove [emotion] or stage-direction tags
+        cleaned = re.sub(r"\[[^\]]*\]", " ", cleaned)
     # Remove markdown formatting markers
     cleaned = re.sub(r"[`*_~#>]+", " ", cleaned)
     # Normalize Indonesian currency, percent, and numbers
@@ -219,6 +238,8 @@ def clean_text_for_tts(text: str) -> str:
     cleaned = re.sub(r"\s+([,.?])", r"\1", cleaned)
     cleaned = re.sub(r"([,.?]){2,}", r"\1", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.-")
+    for token, mapped in tag_placeholders:
+        cleaned = cleaned.replace(token, mapped)
     return cleaned
 
 
@@ -992,14 +1013,16 @@ class TTSManager:
         speed: float = 1.0,
         language_hint: Optional[str] = None,
     ) -> tuple[int, str, Iterator[bytes]]:
-        text = clean_text_for_tts(text)
+        raw_text = text
+        omni_text = clean_text_for_tts(raw_text, keep_omnivoice_tags=True)
+        text = clean_text_for_tts(raw_text)
         if not text:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
         if engine == "omnivoice-local":
             try:
-                sr, gen = self.omnivoice_local.synthesize_pcm_stream(text, "", speed, language=lang)
+                sr, gen = self.omnivoice_local.synthesize_pcm_stream(omni_text, "", speed, language=lang)
                 return sr, "omnivoice-local", gen
             except Exception as exc:
                 print(f"[TTSManager] Local OmniVoice stream failed ({exc}), falling back.", flush=True)
@@ -1031,7 +1054,7 @@ class TTSManager:
 
         if self.omnivoice_local.is_ready():
             try:
-                sr, gen = self.omnivoice_local.synthesize_pcm_stream(text, "", speed, language=lang)
+                sr, gen = self.omnivoice_local.synthesize_pcm_stream(omni_text, "", speed, language=lang)
                 return sr, "omnivoice-local", gen
             except Exception as exc:
                 print(f"[TTSManager] Auto Local OmniVoice stream failed ({exc}), falling back.", flush=True)

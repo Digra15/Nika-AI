@@ -142,15 +142,21 @@ export class AudioPipeline {
     return this.playbackContext;
   }
 
-  private resolveVoiceStyle(text?: string, emotion?: string): "normal" | "angry" | "sad" | "whisper" {
+  private resolveVoiceStyle(
+    text?: string,
+    emotion?: string
+  ): "normal" | "angry" | "sad" | "whisper" | "mischievous" | "happy" {
     const raw = (text ?? "").toLowerCase();
-    if (/\[(whisper|bisik|berbisik)\]/.test(raw)) return "whisper";
+    if (/\[(whispers?|bisik|berbisik)\]/.test(raw)) return "whisper";
+    if (/\[(mischievously|mischievous|playful|usil|tengil)\]/.test(raw)) return "mischievous";
+    if (/\[(laughs?|giggles?|chuckles?|happy|senang|excited|ceria)\]/.test(raw)) return "happy";
     if (/\[(angry|marah|kesal)\]/.test(raw)) return "angry";
     if (/\[(sad|sedih)\]/.test(raw)) return "sad";
     const emo = (emotion ?? "").toLowerCase();
     if (emo === "angry") return "angry";
     if (emo === "sad") return "sad";
     if (emo === "shy") return "whisper";
+    if (emo === "happy" || emo === "laugh" || emo === "excited") return "happy";
     return "normal";
   }
 
@@ -184,6 +190,19 @@ export class AudioPipeline {
       filter.frequency.value = 3600;
       filter.Q.value = 0.7;
       gain.gain.value = 0.85;
+    } else if (style === "mischievous") {
+      source.playbackRate.value = 1.04;
+      filter.type = "peaking";
+      filter.frequency.value = 3000;
+      filter.Q.value = 1.2;
+      filter.gain.value = 2.6;
+      gain.gain.value = 1.02;
+    } else if (style === "happy") {
+      source.playbackRate.value = 1.03;
+      filter.type = "highshelf";
+      filter.frequency.value = 3400;
+      filter.gain.value = 2.2;
+      gain.gain.value = 1.04;
     } else {
       // whisper: airy, soft, intimate with low chest frequencies rolled off
       source.playbackRate.value = 0.96;
