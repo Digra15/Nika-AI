@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { LLMProvider } from "../../../shared/interfaces/index.js";
 import type {
   AIConfig,
@@ -142,10 +144,45 @@ export class NineRouterClient {
   private recentLiveSentences: string[] = [];
   private activeAbortController: AbortController | null = null;
   private readonly maxHistoryMessages = 30;
-  private readonly maxLiveHistoryMessages = 36;
+  private readonly maxLiveHistoryMessages = 48;
+  private liveHistoryPath: string | null = null;
 
   constructor(provider?: LLMProvider) {
     this.provider = provider ?? new OpenAICompatibleProvider();
+  }
+
+  setLiveHistoryPath(filePath: string): void {
+    this.liveHistoryPath = filePath;
+    this.loadLiveHistory();
+  }
+
+  private loadLiveHistory(): void {
+    if (!this.liveHistoryPath) return;
+    try {
+      if (!fs.existsSync(this.liveHistoryPath)) return;
+      const raw = JSON.parse(fs.readFileSync(this.liveHistoryPath, "utf-8"));
+      if (Array.isArray(raw)) {
+        this.liveHistory = raw
+          .filter((m): m is ChatMessage => Boolean(m && typeof m.role === "string" && typeof m.content === "string"))
+          .slice(-this.maxLiveHistoryMessages);
+      }
+    } catch {
+      // Ignore corrupt live history cache
+    }
+  }
+
+  private saveLiveHistory(): void {
+    if (!this.liveHistoryPath) return;
+    try {
+      fs.mkdirSync(path.dirname(this.liveHistoryPath), { recursive: true });
+      fs.writeFileSync(
+        this.liveHistoryPath,
+        JSON.stringify(this.liveHistory.slice(-this.maxLiveHistoryMessages)),
+        "utf-8"
+      );
+    } catch {
+      // Non-fatal persistence error
+    }
   }
 
   async checkHealth(config: AIConfig): Promise<boolean> {
@@ -484,6 +521,7 @@ export class NineRouterClient {
         if (this.liveHistory.length > this.maxLiveHistoryMessages) {
           this.liveHistory = this.liveHistory.slice(-this.maxLiveHistoryMessages);
         }
+        this.saveLiveHistory();
       } else {
         this.history.push(finalAssistantMsg);
         this.trimHistory();

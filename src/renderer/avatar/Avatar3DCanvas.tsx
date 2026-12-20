@@ -953,9 +953,16 @@ const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
 
   return (
     <Canvas
+      dpr={[1, 1.25]}
       camera={{ position: camPos, fov: props.wireframeHolo ? 30 : 35 }}
       shadows={!props.wireframeHolo}
-      gl={{ alpha: true, antialias: true, localClippingEnabled: true, preserveDrawingBuffer: true }}
+      gl={{
+        alpha: true,
+        antialias: !props.wireframeHolo,
+        powerPreference: "high-performance",
+        localClippingEnabled: true,
+        preserveDrawingBuffer: true
+      }}
       onCreated={({ gl }) => {
         gl.localClippingEnabled = true;
       }}

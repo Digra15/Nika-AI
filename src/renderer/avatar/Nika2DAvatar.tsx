@@ -340,8 +340,6 @@ function drawHologramSpectrum(
     barGrad.addColorStop(0.5, "rgba(192, 132, 252, 0.92)");
     barGrad.addColorStop(1, "rgba(34, 211, 238, 0.88)");
     ctx.fillStyle = barGrad;
-    ctx.shadowColor = "rgba(192, 132, 252, 0.65)";
-    ctx.shadowBlur = 8;
 
     ctx.beginPath();
     ctx.roundRect(bx, by, barW, bh, 3);
@@ -710,8 +708,8 @@ function drawHologramNetwork(
   ctx.stroke();
   ctx.restore();
 
-  // 2. Dense 38-node drifting hologram mesh with glowing data packets
-  const nodeCount = 38;
+  // 2. Lightweight 20-node drifting hologram mesh with glowing data packets
+  const nodeCount = 20;
   const nodes: Array<{ x: number; y: number; r: number; hue: number }> = [];
   for (let i = 0; i < nodeCount; i++) {
     const seed = i * 1.6180339;
@@ -760,8 +758,6 @@ function drawHologramNetwork(
     const n = nodes[i];
     const pulse = 0.55 + 0.45 * Math.sin(t * 2.8 + i);
     ctx.fillStyle = `hsla(${n.hue}, 96%, 74%, ${(0.52 + 0.38 * pulse).toFixed(3)})`;
-    ctx.shadowColor = `hsla(${n.hue}, 96%, 66%, 0.85)`;
-    ctx.shadowBlur = 10;
     ctx.beginPath();
     ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
     ctx.fill();
@@ -881,14 +877,12 @@ function drawNikaHologramFX(
   ctx.restore();
 
   // 3. Rising holographic cyber particles around Nika
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 8; i++) {
     const px = cx + Math.sin(t * 1.1 + i * 1.9) * (w * 0.34);
     const py = h * 0.82 - ((t * (26 + (i % 4) * 9) + i * 53) % (h * 0.7));
     const alpha = 0.35 + 0.45 * Math.sin(t * 3 + i);
     const pHue = i % 2 === 0 ? hue1 : hue2;
     ctx.fillStyle = `hsla(${pHue}, 95%, 72%, ${alpha.toFixed(3)})`;
-    ctx.shadowColor = `hsla(${pHue}, 95%, 65%, 0.8)`;
-    ctx.shadowBlur = 8;
     ctx.fillRect(px, py, 3, 3);
   }
 
@@ -2348,7 +2342,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
           maxHeight: "96%",
           maxWidth: "96%",
           objectFit: "contain",
-          filter: `drop-shadow(0 0 26px ${aura}55)`,
+          filter: hideCharacter ? undefined : `drop-shadow(0 0 18px ${aura}44)`,
           opacity: activeLoopVideoUrl && videoReady ? 0 : 1,
           transition: "opacity 420ms ease-in-out"
         }}
@@ -2370,7 +2364,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
             maxWidth: "96%",
             objectFit: "contain",
             borderRadius: 16,
-            filter: `drop-shadow(0 0 26px ${aura}55)`,
+            filter: hideCharacter ? undefined : `drop-shadow(0 0 18px ${aura}44)`,
             opacity: videoReady ? 1 : 0,
             transition: "opacity 420ms ease-in-out",
             pointerEvents: "none"
