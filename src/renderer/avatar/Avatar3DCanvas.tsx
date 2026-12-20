@@ -942,8 +942,14 @@ function VRMModel({
 }
 
 const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
-  const camPos: [number, number, number] = props.wireframeHolo ? [0, 1.37, 0.98] : [0, 1.35, 1.8];
-  const targetPos: [number, number, number] = props.wireframeHolo ? [0, 1.37, 0] : [0, 1.2, 0];
+  const camPos = useMemo<[number, number, number]>(
+    () => (props.wireframeHolo ? [0, 1.37, 0.98] : [0, 1.35, 1.8]),
+    [props.wireframeHolo]
+  );
+  const targetPos = useMemo<[number, number, number]>(
+    () => (props.wireframeHolo ? [0, 1.37, 0] : [0, 1.2, 0]),
+    [props.wireframeHolo]
+  );
 
   return (
     <Canvas

@@ -105,6 +105,10 @@ export const OverlayView: React.FC = () => {
     const saved = localStorage.getItem("nika_overlay_avatar_style_v4");
     return saved === "anime" ? "anime" : "wireframe";
   });
+  const [avatarScale, setAvatarScale] = useState<number>(() => {
+    const saved = Number(localStorage.getItem("nika_overlay_avatar_scale"));
+    return Number.isFinite(saved) && saved >= 0.45 && saved <= 1.6 ? saved : 1;
+  });
   const [controlsOpen, setControlsOpen] = useState(false);
 
   const mouthMetricsRef = useRef({ volume: 0, aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
@@ -140,6 +144,10 @@ export const OverlayView: React.FC = () => {
   useEffect(() => {
     localStorage.setItem("nika_overlay_avatar_style_v4", avatarStyle);
   }, [avatarStyle]);
+
+  useEffect(() => {
+    localStorage.setItem("nika_overlay_avatar_scale", String(avatarScale));
+  }, [avatarScale]);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -276,6 +284,7 @@ export const OverlayView: React.FC = () => {
           liveSpotlight={state.liveSpotlight}
           mvpUser={state.mvpUser}
           avatarStyle={avatarStyle}
+          avatarScale={avatarScale}
           audioPipeline={stubAudioPipeline}
         />
       </div>
@@ -377,6 +386,28 @@ export const OverlayView: React.FC = () => {
             >
               {avatarStyle === "wireframe" ? "🌐 Avatar: Wireframe 3D" : "🎀 Avatar: Anime 2D"}
             </button>
+
+            <label
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 11.5,
+                color: "#e2e8f0",
+                padding: "2px 6px"
+              }}
+            >
+              <span>Ukuran {Math.round(avatarScale * 100)}%</span>
+              <input
+                type="range"
+                min={0.45}
+                max={1.5}
+                step={0.05}
+                value={avatarScale}
+                onChange={(e) => setAvatarScale(Number(e.target.value))}
+                style={{ width: 96, cursor: "pointer" }}
+              />
+            </label>
           </div>
         ) : (
           <div

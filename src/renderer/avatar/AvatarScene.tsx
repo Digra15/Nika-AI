@@ -30,6 +30,7 @@ interface AvatarSceneProps {
   liveSpotlight?: LiveSpotlightCard | null;
   mvpUser?: { user: string; score: number } | null;
   avatarStyle?: "anime" | "wireframe";
+  avatarScale?: number;
   audioPipeline: AudioPipeline;
 }
 
@@ -39,22 +40,31 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
   if (!props.avatarBase64 && props.avatarStyle === "wireframe") {
     return (
       <div ref={sceneWrapRef} style={{ position: "relative", width: "100%", height: "100%" }}>
-        <Suspense fallback={null}>
-          <LazyAvatar3DCanvas
-            avatarBase64={null}
-            avatarUrl={nikaVrmUrl}
-            wireframeHolo={true}
-            avatarState={props.avatarState}
-            emotion={props.emotion}
-            mood={props.mood}
-            gestureSignal={props.gestureSignal}
-            transformSignal={props.transformSignal}
-            activeTool={props.activeTool}
-            cameraActive={props.cameraActive}
-            petMode={true}
-            audioPipeline={props.audioPipeline}
-          />
-        </Suspense>
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            transform: props.avatarScale && props.avatarScale !== 1 ? `scale(${props.avatarScale})` : undefined,
+            transformOrigin: "center 45%"
+          }}
+        >
+          <Suspense fallback={null}>
+            <LazyAvatar3DCanvas
+              avatarBase64={null}
+              avatarUrl={nikaVrmUrl}
+              wireframeHolo={true}
+              avatarState={props.avatarState}
+              emotion={props.emotion}
+              mood={props.mood}
+              gestureSignal={props.gestureSignal}
+              transformSignal={props.transformSignal}
+              activeTool={props.activeTool}
+              cameraActive={props.cameraActive}
+              petMode={true}
+              audioPipeline={props.audioPipeline}
+            />
+          </Suspense>
+        </div>
         <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
           <Nika2DAvatar
             avatarState={props.avatarState}

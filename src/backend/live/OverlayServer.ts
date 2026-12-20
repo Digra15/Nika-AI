@@ -34,6 +34,8 @@ const MIME_TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".mp4": "video/mp4",
   ".webm": "video/webm",
+  ".vrm": "model/gltf-binary",
+  ".glb": "model/gltf-binary",
   ".woff2": "font/woff2"
 };
 
@@ -127,10 +129,14 @@ export class OverlayServer {
           return;
         }
         const ext = path.extname(fullPath).toLowerCase();
-        res.writeHead(200, {
+        const headers: Record<string, string> = {
           "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
           "Access-Control-Allow-Origin": "*"
-        });
+        };
+        if (ext === ".html") {
+          headers["Cache-Control"] = "no-store";
+        }
+        res.writeHead(200, headers);
         fs.createReadStream(fullPath).pipe(res);
       });
 
