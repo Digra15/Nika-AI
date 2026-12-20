@@ -787,35 +787,35 @@ function VRMModel({
 
       const roll = Math.random();
       if (roll < 0.45) {
-        // Dynamic left/right glance with stronger shoulder follow & head tilt
+        // Natural left/right glance keeping gaze level with the viewer
         const dir = Math.random() > 0.5 ? 1 : -1;
-        const mag = 0.16 + Math.random() * 0.22;
+        const mag = 0.14 + Math.random() * 0.18;
         idlePoseRef.current.headY = dir * mag;
-        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.12;
-        idlePoseRef.current.headZ = -dir * (0.05 + Math.random() * 0.08);
-        idlePoseRef.current.spineY = dir * (0.05 + Math.random() * 0.06);
-        idlePoseRef.current.spineZ = dir * 0.035;
-        idlePoseRef.current.eyeX = -dir * (0.2 + Math.random() * 0.18);
-        idlePoseRef.current.eyeY = 1.44 + (Math.random() - 0.5) * 0.09;
+        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.04;
+        idlePoseRef.current.headZ = -dir * (0.04 + Math.random() * 0.06);
+        idlePoseRef.current.spineY = dir * (0.04 + Math.random() * 0.05);
+        idlePoseRef.current.spineZ = dir * 0.025;
+        idlePoseRef.current.eyeX = -dir * (0.18 + Math.random() * 0.14);
+        idlePoseRef.current.eyeY = 1.38 + (Math.random() - 0.5) * 0.03;
       } else if (roll < 0.72) {
-        // Expressive curious head tilt / slight upward or downward glance
+        // Expressive curious head tilt (level gaze, no ceiling staring)
         const tiltDir = Math.random() > 0.5 ? 1 : -1;
-        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.16;
-        idlePoseRef.current.headX = -0.06 + (Math.random() - 0.5) * 0.1;
-        idlePoseRef.current.headZ = tiltDir * (0.09 + Math.random() * 0.08);
-        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.06;
-        idlePoseRef.current.spineZ = tiltDir * 0.04;
-        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.18;
-        idlePoseRef.current.eyeY = 1.46 + (Math.random() - 0.5) * 0.08;
+        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.12;
+        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.035;
+        idlePoseRef.current.headZ = tiltDir * (0.07 + Math.random() * 0.06);
+        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.04;
+        idlePoseRef.current.spineZ = tiltDir * 0.03;
+        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.12;
+        idlePoseRef.current.eyeY = 1.38 + (Math.random() - 0.5) * 0.025;
       } else {
-        // Return gaze toward viewer with slight natural offset
-        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.08;
-        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.06;
-        idlePoseRef.current.headZ = (Math.random() - 0.5) * 0.05;
-        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.03;
+        // Return gaze straight at viewer
+        idlePoseRef.current.headY = (Math.random() - 0.5) * 0.06;
+        idlePoseRef.current.headX = (Math.random() - 0.5) * 0.025;
+        idlePoseRef.current.headZ = (Math.random() - 0.5) * 0.04;
+        idlePoseRef.current.spineY = (Math.random() - 0.5) * 0.02;
         idlePoseRef.current.spineZ = 0;
-        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.08;
-        idlePoseRef.current.eyeY = 1.44 + (Math.random() - 0.5) * 0.04;
+        idlePoseRef.current.eyeX = (Math.random() - 0.5) * 0.05;
+        idlePoseRef.current.eyeY = 1.38 + (Math.random() - 0.5) * 0.02;
       }
     }
 
@@ -825,20 +825,20 @@ function VRMModel({
     let emoSpineX = 0;
     let emoBounceY = 0;
     if (emotion === "angry") {
-      emoHeadX = 0.11;
+      emoHeadX = -0.04;
       emoHeadY = avatarState === "talking" ? Math.sin(t * 7.2) * 0.05 : 0;
-      emoSpineX = 0.08;
+      emoSpineX = 0.04;
     } else if (emotion === "sad") {
-      emoHeadX = 0.17;
-      emoHeadZ = 0.11;
-      emoSpineX = 0.1;
+      emoHeadX = -0.09;
+      emoHeadZ = 0.09;
+      emoSpineX = 0.06;
     } else if (emotion === "shy") {
-      emoHeadY = -0.16;
-      emoHeadZ = 0.13;
-      emoHeadX = 0.08;
+      emoHeadY = -0.14;
+      emoHeadZ = 0.11;
+      emoHeadX = -0.04;
     } else if (emotion === "surprised") {
-      emoHeadX = -0.13;
-      emoBounceY = 0.014;
+      emoHeadX = 0.04;
+      emoBounceY = 0.012;
     } else if (emotion === "happy" || emotion === "laugh" || emotion === "excited" || emotion === "love") {
       emoBounceY = Math.abs(Math.sin(t * 3.8)) * (emotion === "excited" ? 0.016 : 0.008);
       emoHeadZ = Math.sin(t * 2.2) * 0.04;
@@ -851,27 +851,29 @@ function VRMModel({
     const poseLerp = Math.min(1, delta * (gActive ? 14 : avatarState === "talking" ? 4.8 : 2.8));
 
     if (head) {
-      const talkNod = avatarState === "talking" ? Math.sin(t * 4.4) * 0.055 + Math.cos(t * 2.3) * 0.03 : 0;
-      const talkSway = avatarState === "talking" ? Math.sin(t * 2.8) * 0.07 : 0;
-      const breathHead = Math.sin(t * 1.25) * 0.02 + Math.sin(t * 0.65) * 0.012;
-      const targetY = state.pointer.x * 0.22 + idlePoseRef.current.headY + talkSway + gestHeadY + emoHeadY;
-      const targetX =
-        -state.pointer.y * 0.11 +
+      const talkNod = avatarState === "talking" ? Math.sin(t * 4.4) * 0.032 + Math.cos(t * 2.3) * 0.018 : 0;
+      const talkSway = avatarState === "talking" ? Math.sin(t * 2.8) * 0.06 : 0;
+      const breathHead = Math.sin(t * 1.25) * 0.01;
+      const targetY = state.pointer.x * 0.18 + idlePoseRef.current.headY + talkSway + gestHeadY + emoHeadY;
+      const rawTargetX =
+        -state.pointer.y * 0.04 +
         (avatarState === "thinking"
-          ? -0.13
+          ? -0.03
           : avatarState === "listening"
-            ? 0.06
+            ? 0.02
             : idlePoseRef.current.headX + breathHead + talkNod) +
         gestHeadX +
         emoHeadX;
-      const targetZ = idlePoseRef.current.headZ + Math.sin(t * 0.95) * 0.025 + gestHeadZ + emoHeadZ;
+      // Clamp pitch so Nika never stares upward at the ceiling
+      const targetX = THREE.MathUtils.clamp(rawTargetX, -0.14, 0.08);
+      const targetZ = idlePoseRef.current.headZ + Math.sin(t * 0.95) * 0.02 + gestHeadZ + emoHeadZ;
 
       head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetY, poseLerp);
       head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetX, poseLerp);
       head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, targetZ, poseLerp);
     }
     if (spine) {
-      const breathSpine = Math.sin(t * 1.4) * 0.02 + Math.sin(t * 0.78) * 0.01;
+      const breathSpine = Math.sin(t * 1.4) * 0.012;
       spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, breathSpine + gestSpineX + emoSpineX, poseLerp);
       spine.rotation.y = THREE.MathUtils.lerp(spine.rotation.y, idlePoseRef.current.spineY, poseLerp);
       spine.rotation.z = THREE.MathUtils.lerp(spine.rotation.z, idlePoseRef.current.spineZ + gestSpineZ, poseLerp);
@@ -887,9 +889,13 @@ function VRMModel({
     }
 
     if (vrm.lookAt) {
-      // Natural irregular eye glances + micro-saccades + pointer tracking
-      const saccadeX = idlePoseRef.current.eyeX + Math.sin(t * 2.3) * 0.03 + state.pointer.x * 0.25;
-      const saccadeY = idlePoseRef.current.eyeY + Math.cos(t * 1.7) * 0.025 + state.pointer.y * 0.1;
+      // Keep eye lookAt level with the camera so pupils never roll upward
+      const saccadeX = idlePoseRef.current.eyeX + Math.sin(t * 2.3) * 0.025 + state.pointer.x * 0.2;
+      const saccadeY = THREE.MathUtils.clamp(
+        idlePoseRef.current.eyeY + Math.cos(t * 1.7) * 0.012 + state.pointer.y * 0.04,
+        1.32,
+        1.41
+      );
       lookTargetRef.current.position.x = THREE.MathUtils.lerp(lookTargetRef.current.position.x, saccadeX, delta * 6);
       lookTargetRef.current.position.y = THREE.MathUtils.lerp(lookTargetRef.current.position.y, saccadeY, delta * 6);
       lookTargetRef.current.position.z = 0.95;
