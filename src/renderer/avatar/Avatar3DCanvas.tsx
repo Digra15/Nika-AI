@@ -889,16 +889,21 @@ function VRMModel({
     }
 
     if (vrm.lookAt) {
-      // Keep eye lookAt level with the camera so pupils never roll upward
-      const saccadeX = idlePoseRef.current.eyeX + Math.sin(t * 2.3) * 0.025 + state.pointer.x * 0.2;
-      const saccadeY = THREE.MathUtils.clamp(
-        idlePoseRef.current.eyeY + Math.cos(t * 1.7) * 0.012 + state.pointer.y * 0.04,
-        1.32,
-        1.41
+      // Lock eye gaze onto the camera even while the head turns left/right/tilts
+      const camPos = state.camera.position;
+      const microX = Math.sin(t * 2.1) * 0.012;
+      const microY = Math.cos(t * 1.6) * 0.008;
+      lookTargetRef.current.position.x = THREE.MathUtils.lerp(
+        lookTargetRef.current.position.x,
+        camPos.x + microX,
+        Math.min(1, delta * 12)
       );
-      lookTargetRef.current.position.x = THREE.MathUtils.lerp(lookTargetRef.current.position.x, saccadeX, delta * 6);
-      lookTargetRef.current.position.y = THREE.MathUtils.lerp(lookTargetRef.current.position.y, saccadeY, delta * 6);
-      lookTargetRef.current.position.z = 0.95;
+      lookTargetRef.current.position.y = THREE.MathUtils.lerp(
+        lookTargetRef.current.position.y,
+        THREE.MathUtils.clamp(camPos.y + microY, 1.32, 1.44),
+        Math.min(1, delta * 12)
+      );
+      lookTargetRef.current.position.z = camPos.z;
       vrm.lookAt.target = lookTargetRef.current;
     }
 
