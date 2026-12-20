@@ -271,10 +271,35 @@ export class NineRouterClient {
       this.trimHistory();
     }
 
+    const now = new Date();
+    const hour = now.getHours();
+    const period =
+      hour >= 4 && hour < 11
+        ? "pagi"
+        : hour >= 11 && hour < 15
+          ? "siang"
+          : hour >= 15 && hour < 18
+            ? "sore"
+            : hour >= 18 && hour < 23
+              ? "malam"
+              : "larut malam / dini hari";
+    const timeStr = now.toLocaleTimeString("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+    const dateStr = now.toLocaleDateString("id-ID", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+    const timeContext = `\n\n[Waktu Sekarang] ${dateStr}, pukul ${timeStr} (${period}). Selalu sesuaikan sapaan dan konteks obrolan dengan waktu saat ini (misalnya jangan bilang selamat pagi di malam hari, jangan bahas sarapan saat malam, dan peka kalau sudah larut malam/begadang).`;
+
     const systemMessage: ChatMessage = {
       id: "system",
       role: "system",
-      content: params.systemPromptOverride ?? effectiveConfig.systemPrompt,
+      content: `${params.systemPromptOverride ?? effectiveConfig.systemPrompt}${timeContext}`,
       timestamp: 0
     };
 
