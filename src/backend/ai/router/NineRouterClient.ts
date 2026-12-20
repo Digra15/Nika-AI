@@ -142,7 +142,7 @@ export class NineRouterClient {
   private recentLiveSentences: string[] = [];
   private activeAbortController: AbortController | null = null;
   private readonly maxHistoryMessages = 30;
-  private readonly maxLiveHistoryMessages = 24;
+  private readonly maxLiveHistoryMessages = 36;
 
   constructor(provider?: LLMProvider) {
     this.provider = provider ?? new OpenAICompatibleProvider();
@@ -250,8 +250,8 @@ export class NineRouterClient {
     const effectiveConfig: AIConfig = {
       ...params.config,
       model: effectiveModel,
-      temperature: isLive ? Math.min(params.config.temperature, 0.72) : params.config.temperature,
-      maxTokens: isLive ? Math.min(Math.max(params.config.maxTokens, 220), 260) : params.config.maxTokens
+      temperature: isLive ? Math.min(params.config.temperature, 0.78) : params.config.temperature,
+      maxTokens: isLive ? Math.min(Math.max(params.config.maxTokens, 280), 360) : params.config.maxTokens
     };
 
     const activeHistory = isLive ? this.liveHistory : this.history;
@@ -297,7 +297,7 @@ export class NineRouterClient {
       } else {
         this.history = sanitizedActive;
       }
-      const chunker = new SentenceChunker(140);
+      const chunker = new SentenceChunker(isLive ? 22 : 85);
       let detectedEmotion: EmotionType = "neutral";
       const toolCallMap = new Map<
         number,
@@ -334,7 +334,7 @@ export class NineRouterClient {
             const humanized = humanizeForSpeech(s);
             if (!humanized) continue;
             if (isLive) {
-              if (liveSentencesSent >= 3) continue;
+              if (liveSentencesSent >= 4) continue;
               const safeSentence = this.sanitizeLiveSentence(humanized);
               if (!safeSentence) continue;
               if (liveSentencesSent === 0 && this.isTooSimilarToRecentLive(safeSentence)) {
@@ -421,7 +421,7 @@ export class NineRouterClient {
         const humanizedTail = humanizeForSpeech(tail);
         if (humanizedTail) {
           if (isLive) {
-            if (liveSentencesSent < 2) {
+            if (liveSentencesSent < 4) {
               const safeTail = this.sanitizeLiveSentence(humanizedTail);
               if (safeTail) {
                 liveSentencesSent += 1;

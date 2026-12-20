@@ -425,7 +425,7 @@ export class ZytheraLiveHostService {
       return {
         kind: "repo_teardown",
         repo,
-        prompt: `[Situasi Live] Suasana chat lagi tenang (Nika Zythera). Lanjutkan obrolan santai secara natural seperti host manusia (inspirasi ringan kalau pas: "${topic}", jangan terasa seperti membaca skrip atau perintah, dan jangan bahas coding/AI).${viewerRosterNote}`
+        prompt: `[Situasi Live] Suasana chat lagi tenang (Nika Zythera). Ngobrol cerewet 2–3 kalimat yang cerdas, nyambung dengan konteks obrolan terakhir kalau masih relevan, dan natural seperti host manusia (inspirasi segar kalau butuh topik baru: "${topic}", jangan kaku seperti membaca skrip, jangan bahas coding/AI).${viewerRosterNote}`
       };
     }
 
@@ -436,7 +436,7 @@ export class ZytheraLiveHostService {
         return {
           kind: "greet_viewers",
           viewers,
-          prompt: `[Situasi Live] Penonton aktif ${names} ada di room. Sapa mereka dengan hangat dan segar (mereka belum tentu mengikuti obrolan sebelumnya, jadi jangan bawa topik penonton lain).`
+          prompt: `[Situasi Live] Penonton aktif ${names} ada di room. Sapa mereka dengan ceria, tengil manis, dan ajak ngobrol 2 kalimat nyambung (jangan bawa-bawa obrolan penonton lain yang nggak mereka ikuti).`
         };
       }
     }
@@ -446,7 +446,7 @@ export class ZytheraLiveHostService {
       this.qaCursor += 1;
       return {
         kind: "qa_prompt",
-        prompt: `[Situasi Live] Suasana live lagi santai. Ngobrol mengalir atau lempar obrolan ringan yang terinspirasi dari: "${q}" (natural seperti teman nongkrong, jangan bahas coding/AI).${viewerRosterNote}`
+        prompt: `[Situasi Live] Chat lagi sepi sebentar. Lempar opini pintar/lucu 2–3 kalimat lalu pancing penonton ikut jawab dari inspirasi: "${q}" (natural seperti host seru, nyambung dengan suasana live sekarang).${viewerRosterNote}`
       };
     }
 
@@ -454,7 +454,7 @@ export class ZytheraLiveHostService {
     this.topicCursor += 1;
     return {
       kind: "zythera_topic",
-      prompt: `[Situasi Live] Chat lagi agak kalem, kamu bisa cerita santai 1 kalimat singkat yang terinspirasi dari "${topic}" secara alami tanpa nada promosi atau bahas coding/AI.${viewerRosterNote}`
+      prompt: `[Situasi Live] Chat agak kalem. Cerita spontan 2–3 kalimat yang cerdas, ekspresif, dan bikin penasaran terinspirasi dari "${topic}" — tetap nyambung dengan gaya ngobrol sebelumnya tanpa nada promosi atau bahas coding/AI.${viewerRosterNote}`
     };
   }
 }

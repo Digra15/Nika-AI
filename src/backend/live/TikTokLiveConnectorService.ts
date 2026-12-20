@@ -126,8 +126,8 @@ export class TikTokLiveConnectorService {
   constructor(options: TikTokLiveConnectorOptions = {}) {
     this.host = options.host ?? new ZytheraLiveHostService();
     this.callbacks = options.callbacks ?? {};
-    this.idleMs = options.idleMs ?? 35_000;
-    this.pollIntervalMs = options.pollIntervalMs ?? 5_000;
+    this.idleMs = options.idleMs ?? 12_000;
+    this.pollIntervalMs = options.pollIntervalMs ?? 2_000;
   }
 
   private pickFreshStyle(pool: string[], used: Set<number>): string {

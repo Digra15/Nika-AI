@@ -716,7 +716,7 @@ export class AudioPipeline {
     source.buffer = audioBuf;
     this.connectWithVoiceEmotion(ctx, source, params.text, params.emotion);
 
-    const minStart = ctx.currentTime + 0.05;
+    const minStart = ctx.currentTime + 0.03;
     let startAt = this.nextScheduleTime > minStart ? this.nextScheduleTime : minStart;
     if (!isVoiceStudio && isContinuingUtterance && breathEnabled && breathVol > 0.01) {
       this.playSoftBreathInhale(ctx, breathVol, Math.max(ctx.currentTime + 0.01, startAt - 0.14));
@@ -755,7 +755,7 @@ export class AudioPipeline {
       else if (/[;:]$/.test(trimmed)) pauseMs = Math.max(280, Math.round(basePause * 0.62));
     }
 
-    const tailMarginMs = isVoiceStudio ? 40 : 220;
+    const tailMarginMs = isVoiceStudio ? 18 : 110;
     if (sentenceEndTime > ctx.currentTime && !params.signal?.aborted) {
       const remainingMs =
         Math.max(0, (sentenceEndTime - ctx.currentTime) * 1000) + tailMarginMs + pauseMs;
