@@ -251,7 +251,7 @@ export class NineRouterClient {
       ...params.config,
       model: effectiveModel,
       temperature: isLive ? Math.min(params.config.temperature, 0.72) : params.config.temperature,
-      maxTokens: isLive ? Math.min(params.config.maxTokens, 95) : params.config.maxTokens
+      maxTokens: isLive ? Math.min(Math.max(params.config.maxTokens, 220), 260) : params.config.maxTokens
     };
 
     const activeHistory = isLive ? this.liveHistory : this.history;
@@ -334,7 +334,7 @@ export class NineRouterClient {
             const humanized = humanizeForSpeech(s);
             if (!humanized) continue;
             if (isLive) {
-              if (liveSentencesSent >= 2) continue;
+              if (liveSentencesSent >= 3) continue;
               const safeSentence = this.sanitizeLiveSentence(humanized);
               if (!safeSentence) continue;
               if (liveSentencesSent === 0 && this.isTooSimilarToRecentLive(safeSentence)) {

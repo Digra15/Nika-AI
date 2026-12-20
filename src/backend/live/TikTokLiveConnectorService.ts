@@ -600,7 +600,7 @@ export class TikTokLiveConnectorService {
 
       return {
         event: comments[0],
-        prompt: `[Chat Live - Komentar Teks Biasa (BUKAN Gift)] ${commentList}${memNote}${giftNote}${socialNote}${trollWarning}${rosterLine}${contextHint}\n${vibe} Jawab singkat 1 kalimat pendek (maksimal 15 kata).`
+        prompt: `[Chat Live - Komentar Teks Biasa (BUKAN Gift)] ${commentList}${memNote}${giftNote}${socialNote}${trollWarning}${rosterLine}${contextHint}\n${vibe} Jawab singkat dan natural (1-2 kalimat utuh, selalu selesaikan kalimat sampai tanda titik/tanya/seru, jangan terpotong).`
       };
     }
 

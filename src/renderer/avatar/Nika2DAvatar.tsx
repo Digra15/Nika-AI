@@ -419,32 +419,36 @@ function drawLiveSpotlightCard(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  t: number,
+  _t: number,
   card: LiveSpotlightCard | null | undefined,
   pal: { hue1: number; hue2: number }
 ): void {
   if (!card) return;
   ctx.save();
 
-  // Big RPG-style dialogue panel centered across lower-mid frame (below face, above spectrum/subtitle)
-  const boxW = Math.min(w * 0.88, 620);
-  const padX = 24;
-  const padY = 18;
-  const bodySize = Math.max(18, Math.round(w * 0.032));
-  const avatarSize = Math.max(46, Math.round(bodySize * 2.2));
-  const avatarGap = 16;
-  const maxTextW = boxW - padX * 2 - avatarSize - avatarGap;
-  const bodyFont = `800 ${bodySize}px "Plus Jakarta Sans", "Segoe UI", sans-serif`;
-  const tagFont = `900 ${Math.max(12, Math.round(bodySize * 0.62))}px "Orbitron", "Plus Jakarta Sans", sans-serif`;
+  const isGift = card.kind === "gift";
+  const isMilestone = card.kind === "like_milestone";
+  const accent = isGift ? "#fbbf24" : isMilestone ? "#fb7185" : `hsl(${pal.hue1}, 85%, 72%)`;
 
-  let badgeLabel = "💬 KOMENTAR";
+  const boxW = Math.min(w * 0.84, 520);
+  const padX = 18;
+  const padY = 14;
+  const bodySize = Math.max(15, Math.round(w * 0.025));
+  const metaSize = Math.max(11, Math.round(bodySize * 0.72));
+  const avatarSize = Math.max(40, Math.round(bodySize * 2.35));
+  const avatarGap = 14;
+  const maxTextW = boxW - padX * 2 - avatarSize - avatarGap;
+  const bodyFont = `600 ${bodySize}px "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif`;
+  const metaFont = `700 ${metaSize}px "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif`;
+
+  let badgeLabel = "KOMENTAR";
   let bodyText = card.text?.trim() || "";
-  if (card.kind === "gift") {
-    badgeLabel = "🎁 GIFT MASUK";
-    bodyText = `Mengirim ${card.giftName ?? "Gift"} x${card.giftCount ?? 1}!`;
-  } else if (card.kind === "like_milestone") {
-    badgeLabel = "❤️ TAP-TAP MILESTONE";
-    bodyText = `Tembus ${(card.totalLikes ?? 500).toLocaleString("id-ID")} Likes!`;
+  if (isGift) {
+    badgeLabel = "GIFT";
+    bodyText = `Mengirim ${card.giftName ?? "Gift"} ×${card.giftCount ?? 1}`;
+  } else if (isMilestone) {
+    badgeLabel = "MILESTONE";
+    bodyText = `Tembus ${(card.totalLikes ?? 500).toLocaleString("id-ID")} likes`;
   }
 
   ctx.font = bodyFont;
@@ -461,61 +465,38 @@ function drawLiveSpotlightCard(
     }
   }
   if (cur) lines.push(cur);
-  const visibleLines = lines.slice(0, 3);
+  const visibleLines = lines.slice(0, 2);
 
-  const lineStep = Math.round(bodySize * 1.35);
-  const boxH = Math.max(96, padY * 2 + 12 + Math.max(avatarSize, visibleLines.length * lineStep));
+  const lineStep = Math.round(bodySize * 1.32);
+  const contentH = metaSize + 6 + visibleLines.length * lineStep;
+  const boxH = Math.max(68, padY * 2 + Math.max(avatarSize, contentH));
   const boxX = (w - boxW) * 0.5;
-  const boxY = h * 0.64 - boxH * 0.5 + Math.sin(t * 1.6) * 2.5;
+  const boxY = h * 0.67 - boxH * 0.5;
 
-  const borderGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-  borderGrad.addColorStop(0, `hsla(${pal.hue1}, 95%, 68%, 0.95)`);
-  borderGrad.addColorStop(1, `hsla(${pal.hue2}, 95%, 68%, 0.95)`);
-
-  // Outer RPG dialogue frame
-  ctx.fillStyle = "rgba(8, 11, 26, 0.91)";
-  ctx.strokeStyle = borderGrad;
-  ctx.lineWidth = 3;
-  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 62%, 0.55)`;
-  ctx.shadowBlur = 20;
+  // Sleek frosted dark-glass container
+  ctx.fillStyle = "rgba(10, 12, 22, 0.82)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.lineWidth = 1.2;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+  ctx.shadowBlur = 18;
   ctx.beginPath();
   ctx.roundRect(boxX, boxY, boxW, boxH, 16);
   ctx.fill();
   ctx.stroke();
 
-  // Inner subtle RPG double-border line
+  // Subtle top accent hairline
+  const topLineGrad = ctx.createLinearGradient(boxX + 18, boxY, boxX + boxW - 18, boxY);
+  topLineGrad.addColorStop(0, "rgba(255,255,255,0)");
+  topLineGrad.addColorStop(0.5, accent);
+  topLineGrad.addColorStop(1, "rgba(255,255,255,0)");
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = `hsla(${pal.hue2}, 95%, 74%, 0.35)`;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.roundRect(boxX + 6, boxY + 6, boxW - 12, boxH - 12, 11);
-  ctx.stroke();
+  ctx.fillStyle = topLineGrad;
+  ctx.fillRect(boxX + 20, boxY, boxW - 40, 2);
 
-  // RPG Nameplate Tab on top-left corner of the dialogue box
-  ctx.font = tagFont;
-  const plateText = `${badgeLabel}  ·  @${card.user}`;
-  const plateW = Math.min(boxW - 32, ctx.measureText(plateText).width + 26);
-  const plateH = 28;
-  const plateX = boxX + 18;
-  const plateY = boxY - plateH * 0.58;
-
-  ctx.fillStyle = borderGrad;
-  ctx.shadowColor = `hsla(${pal.hue1}, 95%, 60%, 0.6)`;
-  ctx.shadowBlur = 10;
-  ctx.beginPath();
-  ctx.roundRect(plateX, plateY, plateW, plateH, 10);
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = "#080b1a";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillText(plateText, plateX + 13, plateY + plateH * 0.52, plateW - 26);
-
-  // Commenter profile picture on the left inside the RPG dialogue box
+  // Clean circular profile photo with crisp ring
   const avatarR = avatarSize * 0.5;
   const avatarCx = boxX + padX + avatarR;
-  const avatarCy = boxY + boxH * 0.5 + 3;
+  const avatarCy = boxY + boxH * 0.5;
   const avatarImg = getCachedAvatarImage(card.avatarUrl);
 
   ctx.save();
@@ -525,51 +506,55 @@ function drawLiveSpotlightCard(
   if (avatarImg) {
     ctx.drawImage(avatarImg, avatarCx - avatarR, avatarCy - avatarR, avatarSize, avatarSize);
   } else {
-    const avGrad = ctx.createLinearGradient(
-      avatarCx - avatarR,
-      avatarCy - avatarR,
-      avatarCx + avatarR,
-      avatarCy + avatarR
-    );
-    avGrad.addColorStop(0, `hsla(${pal.hue1}, 85%, 45%, 0.95)`);
-    avGrad.addColorStop(1, `hsla(${pal.hue2}, 85%, 40%, 0.95)`);
-    ctx.fillStyle = avGrad;
+    ctx.fillStyle = "rgba(168, 85, 247, 0.28)";
     ctx.fillRect(avatarCx - avatarR, avatarCy - avatarR, avatarSize, avatarSize);
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = `900 ${Math.round(avatarSize * 0.46)}px "Orbitron", sans-serif`;
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = `700 ${Math.round(avatarSize * 0.42)}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText((card.user || "?").slice(0, 1).toUpperCase(), avatarCx, avatarCy + 1);
   }
   ctx.restore();
 
-  ctx.strokeStyle = borderGrad;
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
   ctx.stroke();
 
-  // RPG Dialogue Body Text
-  const textStartX = boxX + padX + avatarSize + avatarGap;
+  // Header line: minimal pill badge + @username
+  const textX = boxX + padX + avatarSize + avatarGap;
+  const blockTop = boxY + (boxH - contentH) * 0.5;
+
+  ctx.font = metaFont;
+  const badgeW = ctx.measureText(badgeLabel).width + 14;
+  const badgeH = metaSize + 6;
+  ctx.fillStyle = isGift
+    ? "rgba(251, 191, 36, 0.18)"
+    : isMilestone
+      ? "rgba(251, 113, 133, 0.18)"
+      : "rgba(168, 85, 247, 0.2)";
+  ctx.beginPath();
+  ctx.roundRect(textX, blockTop - 2, badgeW, badgeH, 6);
+  ctx.fill();
+
+  ctx.fillStyle = accent;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(badgeLabel, textX + 7, blockTop + badgeH * 0.5 - 2);
+
+  ctx.fillStyle = "rgba(226, 232, 240, 0.9)";
+  ctx.fillText(`@${card.user}`, textX + badgeW + 8, blockTop + badgeH * 0.5 - 2, maxTextW - badgeW - 8);
+
+  // Clean body copy
   ctx.font = bodyFont;
-  ctx.strokeStyle = "rgba(4, 6, 16, 0.95)";
-  ctx.lineWidth = 4;
   ctx.fillStyle = "#f8fafc";
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   visibleLines.forEach((line, idx) => {
-    const ly = boxY + padY + 8 + idx * lineStep;
-    ctx.strokeText(line, textStartX, ly);
-    ctx.fillText(line, textStartX, ly);
+    const ly = blockTop + metaSize + 8 + idx * lineStep;
+    ctx.fillText(line, textX, ly, maxTextW);
   });
-
-  // Animated RPG "▼" continue indicator at bottom-right
-  const blinkAlpha = 0.45 + 0.55 * Math.abs(Math.sin(t * 4.5));
-  ctx.fillStyle = `hsla(${pal.hue1}, 95%, 72%, ${blinkAlpha.toFixed(3)})`;
-  ctx.font = `900 ${Math.max(12, Math.round(bodySize * 0.72))}px sans-serif`;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "bottom";
-  ctx.fillText("▼", boxX + boxW - 14, boxY + boxH - 10);
 
   ctx.restore();
 }
@@ -686,39 +671,53 @@ function drawFloatingNikaText(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  t: number
+  _t: number
 ): void {
   ctx.save();
-  const cx = w * 0.19 + Math.sin(t * 0.85) * (w * 0.035);
-  const cy = h * 0.13 + Math.cos(t * 1.15) * (h * 0.022);
-  const rot = Math.sin(t * 0.7) * 0.055;
-  const hue1 = (t * 55) % 360;
-  const hue2 = (hue1 + 75) % 360;
-  const fontSize = Math.max(24, Math.round(w * 0.052));
+  const cx = w * 0.5;
+  const cy = Math.max(46, h * 0.075);
+  const fontSize = Math.max(20, Math.round(w * 0.04));
+  const title = "N . I . K . A";
 
-  ctx.translate(cx, cy);
-  ctx.rotate(rot);
-  ctx.font = `900 ${fontSize}px "Orbitron", "Trebuchet MS", sans-serif`;
+  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const grad = ctx.createLinearGradient(-fontSize * 1.4, -fontSize * 0.4, fontSize * 1.4, fontSize * 0.4);
-  grad.addColorStop(0, `hsl(${hue1}, 95%, 68%)`);
-  grad.addColorStop(1, `hsl(${hue2}, 95%, 68%)`);
+  const titleW = ctx.measureText(title).width;
+  const lineLen = Math.min(w * 0.14, 72);
+  const lineGap = 16;
 
-  ctx.shadowColor = `hsla(${hue1}, 95%, 62%, 0.85)`;
-  ctx.shadowBlur = 18;
-  ctx.strokeStyle = "rgba(8, 12, 28, 0.75)";
-  ctx.lineWidth = 4;
-  ctx.strokeText("NIKA", 0, 0);
-  ctx.fillStyle = grad;
-  ctx.fillText("NIKA", 0, 0);
+  // Minimal horizontal accent lines flanking the brand wordmark
+  const leftGrad = ctx.createLinearGradient(cx - titleW * 0.5 - lineGap - lineLen, cy, cx - titleW * 0.5 - lineGap, cy);
+  leftGrad.addColorStop(0, "rgba(192, 132, 252, 0)");
+  leftGrad.addColorStop(1, "rgba(192, 132, 252, 0.8)");
+  ctx.fillStyle = leftGrad;
+  ctx.fillRect(cx - titleW * 0.5 - lineGap - lineLen, cy - 0.75, lineLen, 1.5);
 
-  // Subtle floating mini-tag beneath
-  ctx.shadowBlur = 8;
-  ctx.font = `700 ${Math.max(9, Math.round(fontSize * 0.28))}px "Orbitron", sans-serif`;
-  ctx.fillStyle = `hsla(${hue2}, 95%, 80%, 0.88)`;
-  ctx.fillText("✦ VIRTUAL HOST ✦", 0, fontSize * 0.62);
+  const rightGrad = ctx.createLinearGradient(cx + titleW * 0.5 + lineGap, cy, cx + titleW * 0.5 + lineGap + lineLen, cy);
+  rightGrad.addColorStop(0, "rgba(34, 211, 238, 0.8)");
+  rightGrad.addColorStop(1, "rgba(34, 211, 238, 0)");
+  ctx.fillStyle = rightGrad;
+  ctx.fillRect(cx + titleW * 0.5 + lineGap, cy - 0.75, lineLen, 1.5);
+
+  // Clean metallic white wordmark with subtle glow
+  ctx.shadowColor = "rgba(168, 85, 247, 0.45)";
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillText(title, cx, cy);
+
+  // Subtle clock + micro label below (anti-loop live indicator)
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  });
+  ctx.shadowBlur = 0;
+  ctx.font = `600 ${Math.max(9, Math.round(fontSize * 0.34))}px "Plus Jakarta Sans", "Inter", sans-serif`;
+  ctx.fillStyle = "rgba(226, 232, 240, 0.62)";
+  ctx.fillText(`LIVE  ·  ${timeStr} WIB`, cx, cy + fontSize * 0.72);
   ctx.restore();
 }
 
@@ -817,7 +816,7 @@ function drawHologramSubtitle(
   w: number,
   h: number,
   rawText: string,
-  t: number,
+  _t: number,
   startedAt = 0,
   durationMs = 0
 ): void {
@@ -828,18 +827,17 @@ function drawHologramSubtitle(
   if (!clean) return;
 
   ctx.save();
-  const fontSize = Math.max(17, Math.round(w * 0.029));
-  const subtitleFont = `900 ${fontSize}px "Plus Jakarta Sans", "Orbitron", "Arial Black", sans-serif`;
+  const fontSize = Math.max(16, Math.round(w * 0.027));
+  const subtitleFont = `700 ${fontSize}px "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif`;
   ctx.font = subtitleFont;
-  const maxBoxW = w * 0.88;
-  const padX = 20;
-  const padY = 12;
+  const maxBoxW = Math.min(w * 0.86, 560);
+  const padX = 22;
+  const padY = 14;
   const maxTextW = maxBoxW - padX * 2;
 
   const words = clean.split(" ");
   const spaceW = ctx.measureText(" ").width;
 
-  // Build wrapped lines keeping exact global word indices for karaoke sync
   const lines: Array<{ words: Array<{ text: string; idx: number; w: number }>; totalW: number }> = [];
   let curWords: Array<{ text: string; idx: number; w: number }> = [];
   let curW = 0;
@@ -861,12 +859,10 @@ function drawHologramSubtitle(
     lines.push({ words: curWords, totalW: curW });
   }
 
-  // Compute karaoke progress across the spoken sentence
   const elapsed = startedAt > 0 ? Math.max(0, Date.now() - startedAt) : 0;
   const progress = durationMs > 0 ? Math.min(1, elapsed / durationMs) : 1;
   const activeWordIdx = Math.min(words.length - 1, Math.floor(progress * words.length));
 
-  // Find which wrapped line holds the active karaoke word, then show its 2-line page
   let activeLineIdx = 0;
   for (let li = 0; li < lines.length; li++) {
     const lastInLine = lines[li].words[lines[li].words.length - 1]?.idx ?? 0;
@@ -879,69 +875,54 @@ function drawHologramSubtitle(
   const pageStart = Math.floor(activeLineIdx / 2) * 2;
   const visibleLines = lines.slice(pageStart, pageStart + 2);
 
-  const lineHeight = Math.round(fontSize * 1.36);
+  const lineHeight = Math.round(fontSize * 1.42);
   const widestLine = visibleLines.reduce((max, line) => Math.max(max, line.totalW), 0);
-  const boxW = Math.min(maxBoxW, Math.max(w * 0.36, widestLine + padX * 2));
+  const boxW = Math.min(maxBoxW, Math.max(w * 0.34, widestLine + padX * 2));
   const boxH = visibleLines.length * lineHeight + padY * 2;
   const boxX = (w - boxW) * 0.5;
-  const boxY = h * 0.91 - boxH * 0.5;
+  const boxY = h * 0.89 - boxH * 0.5;
 
-  const hue = (t * 45) % 360;
-  const borderGrad = ctx.createLinearGradient(boxX, boxY, boxX + boxW, boxY + boxH);
-  borderGrad.addColorStop(0, `hsla(${hue}, 92%, 68%, 0.88)`);
-  borderGrad.addColorStop(1, `hsla(${(hue + 80) % 360}, 92%, 68%, 0.88)`);
-
-  // Holographic glass subtitle backdrop
-  ctx.fillStyle = "rgba(9, 13, 30, 0.84)";
-  ctx.strokeStyle = borderGrad;
-  ctx.lineWidth = 2.2;
-  ctx.shadowColor = `hsla(${hue}, 92%, 62%, 0.45)`;
-  ctx.shadowBlur = 16;
+  // Sleek frosted obsidian glass card
+  ctx.fillStyle = "rgba(9, 11, 20, 0.82)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.lineWidth = 1.2;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+  ctx.shadowBlur = 20;
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 14);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 16);
   ctx.fill();
   ctx.stroke();
 
-  // Stylish "NIKA" speaker pill on top-left corner of subtitle box
-  ctx.shadowBlur = 8;
-  ctx.font = `900 ${Math.max(10, Math.round(fontSize * 0.54))}px "Orbitron", sans-serif`;
-  const tagW = 56;
-  const tagH = 18;
-  ctx.fillStyle = borderGrad;
-  ctx.beginPath();
-  ctx.roundRect(boxX + 14, boxY - tagH * 0.55, tagW, tagH, 9);
-  ctx.fill();
-  ctx.fillStyle = "#090d1e";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("NIKA", boxX + 14 + tagW * 0.5, boxY - tagH * 0.55 + tagH * 0.53);
+  // Subtle top gradient accent hairline
+  ctx.shadowBlur = 0;
+  const accentGrad = ctx.createLinearGradient(boxX + 18, boxY, boxX + boxW - 18, boxY);
+  accentGrad.addColorStop(0, "rgba(168, 85, 247, 0)");
+  accentGrad.addColorStop(0.5, "rgba(192, 132, 252, 0.85)");
+  accentGrad.addColorStop(1, "rgba(34, 211, 238, 0)");
+  ctx.fillStyle = accentGrad;
+  ctx.fillRect(boxX + 20, boxY, boxW - 40, 2);
 
-  // Thick bold karaoke words
+  // Clean editorial karaoke words (no thick comic outlines)
   ctx.font = subtitleFont;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.strokeStyle = "rgba(5, 8, 20, 0.96)";
-  ctx.lineWidth = 4.5;
 
   visibleLines.forEach((line, li) => {
-    const ly = boxY + padY + lineHeight * (li + 0.52);
+    const ly = boxY + padY + lineHeight * (li + 0.5);
     let cursorX = w * 0.5 - line.totalW * 0.5;
     for (let wi = 0; wi < line.words.length; wi++) {
       const item = line.words[wi];
       if (item.idx < activeWordIdx) {
-        ctx.fillStyle = "#67e8f9";
-        ctx.shadowColor = "rgba(34, 211, 238, 0.55)";
-        ctx.shadowBlur = 8;
+        ctx.fillStyle = "#f8fafc";
+        ctx.shadowBlur = 0;
       } else if (item.idx === activeWordIdx) {
-        ctx.fillStyle = "#fde047";
-        ctx.shadowColor = "rgba(250, 204, 21, 0.85)";
-        ctx.shadowBlur = 14;
+        ctx.fillStyle = "#fbbf24";
+        ctx.shadowColor = "rgba(251, 191, 36, 0.55)";
+        ctx.shadowBlur = 10;
       } else {
-        ctx.fillStyle = "rgba(248, 250, 252, 0.62)";
-        ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
-        ctx.shadowBlur = 4;
+        ctx.fillStyle = "rgba(203, 213, 225, 0.48)";
+        ctx.shadowBlur = 0;
       }
-      ctx.strokeText(item.text, cursorX, ly);
       ctx.fillText(item.text, cursorX, ly);
       cursorX += item.w + spaceW;
     }
