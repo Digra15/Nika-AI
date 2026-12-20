@@ -65,6 +65,8 @@ export default function App() {
   const [subtitleStartedAt, setSubtitleStartedAt] = useState(0);
   const [subtitleDurationMs, setSubtitleDurationMs] = useState(0);
   const [liveSpotlight, setLiveSpotlight] = useState<LiveSpotlightCard | null>(null);
+  const [mvpUser, setMvpUser] = useState<{ user: string; score: number } | null>(null);
+  const mvpScoresRef = useRef<Map<string, number>>(new Map());
   const [liveChatFeed, setLiveChatFeed] = useState<LiveChatFeedItem[]>([]);
   const [giftMiniGame, setGiftMiniGame] = useState<GiftMiniGameState | null>(null);
   const [partialTranscript, setPartialTranscript] = useState("");
@@ -502,6 +504,11 @@ export default function App() {
             timestamp: ev.timestamp
           }
         ]);
+        if (ev.user && ev.user.toLowerCase() !== "penonton") {
+          const nextScore = (mvpScoresRef.current.get(ev.user) ?? 0) + 1;
+          mvpScoresRef.current.set(ev.user, nextScore);
+          setMvpUser((prev) => (!prev || nextScore >= prev.score ? { user: ev.user, score: nextScore } : prev));
+        }
         setGiftMiniGame((prev) => {
           if (!prev || prev.expiresAt <= Date.now()) return null;
           if (prev.kind === "tebak_angka" && !prev.winner && prev.secretNumber) {
@@ -523,6 +530,18 @@ export default function App() {
         const reaction = resolveGiftReaction(ev.giftName, ev.giftCount ?? 1, ev.diamondCount ?? 0);
         setEmotion(reaction.emotion);
         setGestureSignal({ type: reaction.gesture, seq: Date.now() });
+        audioPipelineRef.current?.playGiftSfx(
+          reaction.gesture === "bonk_hit"
+            ? "bonk"
+            : reaction.gesture === "shock_jump"
+              ? "shock"
+              : "sparkle"
+        );
+        if (ev.user && ev.user.toLowerCase() !== "penonton") {
+          const nextScore = (mvpScoresRef.current.get(ev.user) ?? 0) + 5 * Math.max(1, ev.giftCount ?? 1);
+          mvpScoresRef.current.set(ev.user, nextScore);
+          setMvpUser((prev) => (!prev || nextScore >= prev.score ? { user: ev.user, score: nextScore } : prev));
+        }
         if (reaction.transform !== "none" || reaction.prop !== "none") {
           setTransformSignal({
             type: reaction.transform,
@@ -918,6 +937,7 @@ export default function App() {
       subtitleStartedAt,
       subtitleDurationMs,
       liveSpotlight,
+      mvpUser,
       liveChatFeed,
       giftMiniGame,
       mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
@@ -940,6 +960,7 @@ export default function App() {
     subtitleStartedAt,
     subtitleDurationMs,
     liveSpotlight,
+    mvpUser,
     liveChatFeed,
     giftMiniGame,
     isSpeaking
@@ -1506,6 +1527,7 @@ export default function App() {
               subtitleStartedAt={subtitleStartedAt}
               subtitleDurationMs={subtitleDurationMs}
               liveSpotlight={liveSpotlight}
+              mvpUser={mvpUser}
               avatarStyle={avatarStyle}
               audioPipeline={audioPipelineRef.current}
             />

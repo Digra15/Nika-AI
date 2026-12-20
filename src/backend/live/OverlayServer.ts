@@ -20,6 +20,7 @@ export interface OverlayStateSnapshot {
   saweriaToast: { donator: string; formattedAmount: string; message: string } | null;
   saweriaLeaderboard: Array<{ donator: string; formattedTotal: string; count: number }>;
   giftMiniGame?: unknown;
+  mvpUser?: { user: string; score: number } | null;
 }
 
 const MIME_TYPES: Record<string, string> = {

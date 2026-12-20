@@ -1025,6 +1025,61 @@ export class AudioPipeline {
     src.start(startAt ?? ctx.currentTime + 0.02);
   }
 
+  playGiftSfx(kind: "bonk" | "shock" | "sparkle"): void {
+    try {
+      const ctx = this.ensurePlaybackContext();
+      const now = ctx.currentTime + 0.01;
+      const out = ctx.createGain();
+      out.gain.value = 0.22;
+      out.connect(ctx.destination);
+
+      if (kind === "bonk") {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(68, now + 0.16);
+        g.gain.setValueAtTime(0.95, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      } else if (kind === "shock") {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.28);
+        g.gain.setValueAtTime(0.32, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      } else {
+        const notes = [880, 1174.66, 1567.98];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          const t0 = now + i * 0.06;
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, t0);
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime(0.32, t0 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.26);
+          osc.connect(g);
+          g.connect(out);
+          osc.start(t0);
+          osc.stop(t0 + 0.28);
+        });
+      }
+    } catch {
+      // Ignore Web Audio errors when autoplay is locked
+    }
+  }
+
   stopPlayback(): void {
     this.audioQueue = [];
     this.nextScheduleTime = 0;

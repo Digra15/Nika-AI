@@ -598,9 +598,26 @@ export class TikTokLiveConnectorService {
         ? `\n[PERINGATAN ANTI-TROLL: Komentar di atas HANYA chat teks biasa, BUKAN gift beneran! Jangan berterima kasih seolah dapat gift — langsung sindir atau roast lucu karena ketahuan nipu/halu kirim gift palsu.]`
         : "";
 
+      // Interactive viewer engagement triggers (sapa aku, bisikin, roast aku, puji aku, cek khodam, rating nama)
+      const joinedCommentText = comments.map((c) => c.text ?? "").join(" ").toLowerCase();
+      let specialCue = "";
+      if (/\b(?:bisikin|bisik|spill|rahasia)\b/.test(joinedCommentText)) {
+        specialCue = `\n[MODE BISIK]: Awali kalimat dengan [whispers] dan jawab seolah lagi membisikkan rahasia seru ke penonton.`;
+      } else if (/\b(?:roast(?:ing)?\s*aku|roast\s*dong|ledek\s*aku)\b/.test(joinedCommentText)) {
+        specialCue = `\n[MODE ROAST]: Awali dengan [mischievously], roast komentar atau username-nya dengan lucu/tengil (tanpa kasar/SARA) lalu boleh sisipkan [laughs].`;
+      } else if (/\b(?:puji\s*aku|gombalin|gombal|rayu\s*aku)\b/.test(joinedCommentText)) {
+        specialCue = `\n[MODE GOMBAL]: Awali dengan [whispers] atau [shy], kasih pujian/gombalan manis tipis yang bikin penonton senyum.`;
+      } else if (/\b(?:cek\s*khodam|khodam)\b/.test(joinedCommentText)) {
+        specialCue = `\n[SEGMEN CEK KHODAM]: Awali dengan [mischievously], tebak khodam random yang kocak & receh khas Indonesia buat @${comments[0].user} (misalnya kompor gas, sendok bengkok, kipas angin muter).`;
+      } else if (/\b(?:rat(?:e|ing)\s*nama|nilai\s*nama)\b/.test(joinedCommentText)) {
+        specialCue = `\n[SEGMEN RATING NAMA]: Kasih nilai 1-10 untuk nama @${comments[0].user} disertai komentar lucu/tengil singkat.`;
+      } else if (/\b(?:sapa\s*aku|sapa\s*dong|absen)\b/.test(joinedCommentText)) {
+        specialCue = `\n[PRIORITAS SAPA]: Awali dengan [happy], sapa hangat @${comments[0].user} secara akrab biar merasa spesial!`;
+      }
+
       return {
         event: comments[0],
-        prompt: `[Chat Live - Komentar Teks Biasa (BUKAN Gift)] ${commentList}${memNote}${giftNote}${socialNote}${trollWarning}${rosterLine}${contextHint}\n${vibe} Jawab singkat dan natural (1-2 kalimat utuh, selalu selesaikan kalimat sampai tanda titik/tanya/seru, jangan terpotong).`
+        prompt: `[Chat Live - Komentar Teks Biasa (BUKAN Gift)] ${commentList}${memNote}${giftNote}${socialNote}${trollWarning}${specialCue}${rosterLine}${contextHint}\n${vibe} Jawab singkat dan natural (1-2 kalimat utuh, selalu selesaikan kalimat sampai tanda titik/tanya/seru, jangan terpotong).`
       };
     }
 

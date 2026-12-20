@@ -62,7 +62,12 @@ const QA_PROMPTS = [
   "Weekend nanti ada rencana jalan atau mau full istirahat?",
   "Pilih mana, makan pedes banget atau makan manis banget?",
   "Ada yang mau request obrolan ringan atau cerita random hari ini?",
-  "Jangan lupa tap-tap layar biar room makin rame ya, kalian lagi santai di mana nih?"
+  "Jangan lupa tap-tap layar biar room makin rame ya, kalian lagi santai di mana nih?",
+  "Debat santai nih: bubur diaduk atau nggak diaduk? Tulis di komen!",
+  "Pilih satu: Indomie kuah pake telor atau Indomie goreng double?",
+  "Yang mau dicek khodam kocaknya, langsung ketik 'cek khodam' di komen ya!",
+  "Berani di-roast Nika? Ketik 'roast aku' di komen sekarang!",
+  "Ketik 'rating nama' kalau mau Nika kasih skor 1 sampai 10 buat nama kalian!"
 ];
 
 const FALLBACK_REPOS: TrendingRepo[] = [

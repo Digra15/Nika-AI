@@ -30,6 +30,7 @@ interface OverlayState {
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
+  mvpUser?: { user: string; score: number } | null;
   liveChatFeed?: LiveChatFeedItem[];
   giftMiniGame?: GiftMiniGameState | null;
 }
@@ -273,6 +274,7 @@ export const OverlayView: React.FC = () => {
           subtitleStartedAt={state.subtitleStartedAt}
           subtitleDurationMs={state.subtitleDurationMs}
           liveSpotlight={state.liveSpotlight}
+          mvpUser={state.mvpUser}
           avatarStyle={avatarStyle}
           audioPipeline={stubAudioPipeline}
         />

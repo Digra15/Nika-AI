@@ -177,6 +177,7 @@ interface Nika2DAvatarProps {
   subtitleStartedAt?: number;
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
+  mvpUser?: { user: string; score: number } | null;
   avatarStyle?: "anime" | "wireframe";
   hideCharacter?: boolean;
   audioPipeline: AudioPipeline;
@@ -293,35 +294,29 @@ function drawHologramSpectrum(
 ): void {
   const energy = Math.min(
     1,
-    Math.max(mouth.volume, (mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh) * 0.42)
+    Math.max(mouth.volume, (mouth.aa + mouth.ih + mouth.ou + mouth.ee + mouth.oh) * 0.45)
   );
-  const barCount = 26;
+  const barCount = 28;
   const half = barCount / 2;
-  const panelW = w * 0.54;
+  const panelW = Math.min(w * 0.62, 460);
   const stepX = panelW / barCount;
-  const barW = Math.max(3, stepX * 0.56);
+  const barW = Math.max(3, stepX * 0.54);
   const cx = w * 0.5;
-  const baseY = h * 0.805;
-  const maxBarH = h * 0.068;
+  const centerY = h * 0.955;
+  const maxBarH = Math.max(16, h * 0.036);
 
   ctx.save();
-  // Soft holographic baseline glow
-  const lineGrad = ctx.createLinearGradient(cx - panelW * 0.5, baseY, cx + panelW * 0.5, baseY);
-  lineGrad.addColorStop(0, "rgba(34, 211, 238, 0)");
-  lineGrad.addColorStop(0.5, "rgba(56, 239, 255, 0.85)");
-  lineGrad.addColorStop(1, "rgba(168, 85, 247, 0)");
-  ctx.strokeStyle = lineGrad;
-  ctx.lineWidth = 2;
-  ctx.shadowColor = "rgba(34, 211, 238, 0.85)";
-  ctx.shadowBlur = 14;
-  ctx.beginPath();
-  ctx.moveTo(cx - panelW * 0.5, baseY);
-  ctx.lineTo(cx + panelW * 0.5, baseY);
-  ctx.stroke();
+  // Subtle "SPEAKING" indicator dot
+  const dotPulse = 0.6 + 0.4 * Math.sin(t * 7);
+  ctx.font = `700 ${Math.max(9, Math.round(w * 0.015))}px "Plus Jakarta Sans", "Inter", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillStyle = `rgba(244, 114, 182, ${dotPulse.toFixed(2)})`;
+  ctx.fillText("●  SPEAKING", cx, centerY - maxBarH * 0.58 - 4);
 
   for (let i = 0; i < barCount; i++) {
     const distFromCenter = Math.abs(i - (half - 0.5)) / half;
-    const envelope = Math.max(0.22, 1 - distFromCenter * 0.72);
+    const envelope = Math.max(0.24, 1 - distFromCenter * 0.76);
     const vowelBoost =
       i % 5 === 0
         ? mouth.aa
@@ -333,32 +328,128 @@ function drawHologramSpectrum(
               ? mouth.oh
               : mouth.ou;
     const wave =
-      0.35 +
-      0.65 * Math.abs(Math.sin(t * 11.5 + i * 0.58) * Math.cos(t * 5.2 - i * 0.31));
-    const amp = Math.min(1, 0.14 + (energy * 0.75 + vowelBoost * 0.55) * wave) * envelope;
-    const bh = Math.max(5, amp * maxBarH);
+      0.32 +
+      0.68 * Math.abs(Math.sin(t * 11.5 + i * 0.55) * Math.cos(t * 5.2 - i * 0.29));
+    const amp = Math.min(1, 0.16 + (energy * 0.8 + vowelBoost * 0.52) * wave) * envelope;
+    const bh = Math.max(4, amp * maxBarH);
     const bx = cx - panelW * 0.5 + i * stepX + (stepX - barW) * 0.5;
-    const by = baseY - bh;
+    const by = centerY - bh * 0.5;
 
-    const barGrad = ctx.createLinearGradient(bx, by, bx, baseY + bh * 0.28);
-    barGrad.addColorStop(0, "rgba(165, 243, 252, 0.96)");
-    barGrad.addColorStop(0.55, "rgba(34, 211, 238, 0.84)");
-    barGrad.addColorStop(1, "rgba(168, 85, 247, 0.72)");
+    const barGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+    barGrad.addColorStop(0, "rgba(244, 114, 182, 0.96)");
+    barGrad.addColorStop(0.5, "rgba(192, 132, 252, 0.92)");
+    barGrad.addColorStop(1, "rgba(34, 211, 238, 0.88)");
     ctx.fillStyle = barGrad;
-    ctx.shadowColor = "rgba(56, 239, 255, 0.7)";
-    ctx.shadowBlur = 10;
+    ctx.shadowColor = "rgba(192, 132, 252, 0.65)";
+    ctx.shadowBlur = 8;
 
     ctx.beginPath();
     ctx.roundRect(bx, by, barW, bh, 3);
     ctx.fill();
-
-    // Subtle mirror reflection below baseline
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "rgba(56, 239, 255, 0.24)";
-    ctx.beginPath();
-    ctx.roundRect(bx, baseY + 3, barW, Math.max(2, bh * 0.32), 2);
-    ctx.fill();
   }
+  ctx.restore();
+}
+
+function drawMvpBadge(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  mvp: { user: string; score: number } | null | undefined
+): void {
+  if (!mvp || !mvp.user) return;
+  ctx.save();
+  const fontSize = Math.max(11, Math.round(w * 0.019));
+  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Inter", sans-serif`;
+  const label = `MVP · @${mvp.user}`;
+  const textW = ctx.measureText(label).width;
+  const padX = 12;
+  const pillW = Math.min(w * 0.44, textW + padX * 2 + 8);
+  const pillH = fontSize + 14;
+  const x = w - pillW - Math.max(14, w * 0.03);
+  const y = Math.max(18, h * 0.032);
+
+  ctx.fillStyle = "rgba(10, 12, 24, 0.78)";
+  ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+  ctx.lineWidth = 1.2;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.roundRect(x, y, pillW, pillH, 999);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#fde68a";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x + pillW * 0.5, y + pillH * 0.5 + 0.5, pillW - 14);
+  ctx.restore();
+}
+
+function drawDisapaMiniCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  card: LiveSpotlightCard | null | undefined
+): void {
+  if (!card || !card.user) return;
+  ctx.save();
+  const cardW = Math.min(w * 0.34, 195);
+  const cardH = 52;
+  const pad = Math.max(14, w * 0.028);
+  const x = w - cardW - pad;
+  const y = h * 0.785 - cardH * 0.5;
+  const avatarR = 17;
+  const avatarCx = x + 10 + avatarR;
+  const avatarCy = y + cardH * 0.5;
+  const accent = card.kind === "gift" ? "#fbbf24" : card.kind === "like_milestone" ? "#fb7185" : "#c084fc";
+
+  ctx.fillStyle = "rgba(10, 12, 22, 0.84)";
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.3;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.roundRect(x, y, cardW, cardH, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  const avatarImg = getCachedAvatarImage(card.avatarUrl);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
+  ctx.clip();
+  if (avatarImg) {
+    ctx.drawImage(avatarImg, avatarCx - avatarR, avatarCy - avatarR, avatarR * 2, avatarR * 2);
+  } else {
+    ctx.fillStyle = "rgba(168, 85, 247, 0.35)";
+    ctx.fillRect(avatarCx - avatarR, avatarCy - avatarR, avatarR * 2, avatarR * 2);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = `700 13px "Plus Jakarta Sans", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(card.user.slice(0, 1).toUpperCase(), avatarCx, avatarCy + 1);
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const textX = avatarCx + avatarR + 10;
+  const maxTextW = cardW - (textX - x) - 10;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = accent;
+  ctx.font = `700 9.5px "Plus Jakarta Sans", "Inter", sans-serif`;
+  ctx.fillText(card.kind === "gift" ? "GIFT" : "DISAPA", textX, y + 11, maxTextW);
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = `700 12.5px "Plus Jakarta Sans", "Inter", sans-serif`;
+  ctx.fillText(`@${card.user}`, textX, y + 25, maxTextW);
   ctx.restore();
 }
 
@@ -590,21 +681,32 @@ function drawHologramNetwork(
     ctx.stroke();
   }
 
-  // Rotating subtle background cyber reticle behind Nika
+  // Rotating concentric HUD radar halo behind Nika's head (violet–cyan–magenta)
   ctx.save();
-  ctx.translate(w * 0.5, h * 0.42);
+  ctx.translate(w * 0.5, h * 0.38);
+  const haloBase = Math.min(w, h);
   ctx.rotate(t * 0.16);
-  ctx.strokeStyle = `hsla(${hue1}, 95%, 68%, 0.13)`;
-  ctx.lineWidth = 1.6;
-  ctx.setLineDash([24, 18, 8, 18]);
+  ctx.strokeStyle = "rgba(192, 132, 252, 0.26)";
+  ctx.lineWidth = 2.0;
+  ctx.setLineDash([28, 16, 8, 16]);
   ctx.beginPath();
-  ctx.arc(0, 0, Math.min(w, h) * 0.34, 0, Math.PI * 2);
+  ctx.arc(0, 0, haloBase * 0.29, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.rotate(-t * 0.28);
-  ctx.strokeStyle = `hsla(${hue2}, 95%, 68%, 0.11)`;
-  ctx.setLineDash([12, 22]);
+
+  ctx.rotate(-t * 0.31);
+  ctx.strokeStyle = "rgba(34, 211, 238, 0.22)";
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([14, 22]);
   ctx.beginPath();
-  ctx.arc(0, 0, Math.min(w, h) * 0.41, 0, Math.PI * 2);
+  ctx.arc(0, 0, haloBase * 0.35, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.rotate(t * 0.22);
+  ctx.strokeStyle = "rgba(244, 114, 182, 0.18)";
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([42, 24, 6, 24]);
+  ctx.beginPath();
+  ctx.arc(0, 0, haloBase * 0.42, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
@@ -1155,6 +1257,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   subtitleStartedAt = 0,
   subtitleDurationMs = 0,
   liveSpotlight = null,
+  mvpUser = null,
   avatarStyle = "anime",
   hideCharacter = false,
   audioPipeline
@@ -1177,6 +1280,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleStartedAt,
     subtitleDurationMs,
     liveSpotlight,
+    mvpUser,
     avatarStyle,
     hideCharacter
   });
@@ -1192,6 +1296,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleStartedAt,
     subtitleDurationMs,
     liveSpotlight,
+    mvpUser,
     avatarStyle,
     hideCharacter
   };
@@ -2147,8 +2252,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       // End dynamic virtual camera framing transform
       ctx.restore();
 
-      // 3i. Live Comment / Gift / Like Milestone Spotlight Card on screen
+      // 3i. Live Comment / Gift / Like Milestone Spotlight Card + compact DISAPA mini card + MVP badge
       drawLiveSpotlightCard(ctx, rig.w, rig.h, anim.t, stateRef.current.liveSpotlight, holoPal);
+      drawDisapaMiniCard(ctx, rig.w, rig.h, stateRef.current.liveSpotlight);
+      drawMvpBadge(ctx, rig.w, rig.h, stateRef.current.mvpUser);
 
       // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)
       const curPose = ctrl.gesture.getActiveGesture(now);
