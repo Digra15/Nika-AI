@@ -565,11 +565,6 @@ function VRMModel({
     const t = state.clock.elapsedTime;
     const exp = vrm.expressionManager;
 
-    if (wireframeHolo) {
-      const targetCamZ = emotion === "shy" ? 0.88 : 0.98;
-      state.camera.position.z = THREE.MathUtils.lerp(state.camera.position.z, targetCamZ, Math.min(1, delta * 3.5));
-    }
-
     // 1. Lip-sync (strong dominant-vowel shaping + crisp syllabic pulse so talking is unmistakably clear)
     const mouth = audioPipeline.getMouthMetrics();
     const vol = avatarState === "talking" ? Math.min(1, Math.max(mouth.volume, mouth.aa * 0.9, mouth.oh * 0.7)) : 0;
@@ -885,6 +880,9 @@ function VRMModel({
     }
     if (wireframeHolo) {
       vrm.scene.position.y = 1.42 - headBaseYRef.current + gestBounceY + trFloatY + emoBounceY;
+      // Subtle whisper lean-in without overriding OrbitControls camera zoom
+      const targetZOffset = emotion === "shy" ? 0.09 : 0;
+      vrm.scene.position.z = THREE.MathUtils.lerp(vrm.scene.position.z, targetZOffset, Math.min(1, delta * 3.5));
     }
     if (leftUpperArm) {
       leftUpperArm.rotation.z = 1.32;
@@ -962,7 +960,7 @@ const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
       <pointLight position={[-2, 1.5, 1.5]} intensity={1.1} color="#22d3ee" />
       <pointLight position={[2, 1.2, -1]} intensity={0.9} color="#a855f7" />
       <VRMModel {...props} />
-      <OrbitControls target={targetPos} enablePan={false} minDistance={0.55} maxDistance={3.2} />
+      <OrbitControls target={targetPos} enablePan={false} minDistance={0.55} maxDistance={4.5} />
     </Canvas>
   );
 };
