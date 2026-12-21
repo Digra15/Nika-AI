@@ -170,6 +170,7 @@ export interface HudVisibility {
   subtitle?: boolean;
   equalizer?: boolean;
   radar?: boolean;
+  commands?: boolean;
 }
 
 interface Nika2DAvatarProps {
@@ -389,6 +390,53 @@ function drawMvpBadge(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(label, x + pillW * 0.5, y + pillH * 0.5 + 0.5, pillW - 16);
+  ctx.restore();
+}
+
+const VIEWER_COMMANDS = [
+  'Ketik: "cek khodam"  👻',
+  'Ketik: "roast aku"  🔥',
+  'Ketik: "rating nama"  ⭐',
+  'Ketik: "gombalin"  💕',
+  'Ketik: "bisikin"  🤫',
+  'Ketik: "sapa aku"  👋'
+];
+
+function drawViewerCommandTicker(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  hasMvp: boolean
+): void {
+  const idx = Math.floor(t / 5.5) % VIEWER_COMMANDS.length;
+  const phase = (t % 5.5) / 5.5;
+  const alpha = phase < 0.08 ? phase / 0.08 : phase > 0.92 ? (1 - phase) / 0.08 : 1;
+  const label = VIEWER_COMMANDS[idx];
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  const fontSize = Math.max(11, Math.round(w * 0.02));
+  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Inter", sans-serif`;
+  const textW = ctx.measureText(label).width;
+  const pillW = Math.min(w * 0.8, textW + 28);
+  const pillH = fontSize + 13;
+  const x = (w - pillW) * 0.5;
+  // Clean 9:16 portrait placement right beneath header/MVP pill, well above Nika's eyes
+  const y = hasMvp ? Math.max(118, h * 0.168) : Math.max(84, h * 0.125);
+
+  ctx.fillStyle = "rgba(10, 12, 24, 0.72)";
+  ctx.strokeStyle = "rgba(34, 211, 238, 0.48)";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, pillW, pillH, 999);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#e0f2fe";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x + pillW * 0.5, y + pillH * 0.5 + 0.5, pillW - 18);
   ctx.restore();
 }
 
@@ -2264,6 +2312,10 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       }
       if (hv?.mvp !== false) {
         drawMvpBadge(ctx, rig.w, rig.h, stateRef.current.mvpUser);
+      }
+      if (hv?.commands !== false) {
+        const hasMvp = hv?.mvp !== false && Boolean(stateRef.current.mvpUser?.user);
+        drawViewerCommandTicker(ctx, rig.w, rig.h, anim.t, hasMvp);
       }
 
       // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)

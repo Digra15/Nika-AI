@@ -119,7 +119,7 @@ export const OverlayView: React.FC = () => {
     } catch {
       // Ignore corrupt prefs
     }
-    return { mvp: true, disapa: true, spotlight: true, subtitle: true, equalizer: true };
+    return { mvp: true, disapa: true, spotlight: true, subtitle: true, equalizer: true, commands: true };
   });
   const [controlsOpen, setControlsOpen] = useState(false);
   const lastSfxSeqRef = useRef<number>(0);
@@ -434,6 +434,7 @@ export const OverlayView: React.FC = () => {
               {(
                 [
                   ["mvp", "MVP"],
+                  ["commands", "Info Command"],
                   ["disapa", "DISAPA"],
                   ["spotlight", "Spotlight"],
                   ["subtitle", "Subtitle"],

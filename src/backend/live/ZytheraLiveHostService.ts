@@ -67,7 +67,10 @@ const QA_PROMPTS = [
   "Pilih satu: Indomie kuah pake telor atau Indomie goreng double?",
   "Yang mau dicek khodam kocaknya, langsung ketik 'cek khodam' di komen ya!",
   "Berani di-roast Nika? Ketik 'roast aku' di komen sekarang!",
-  "Ketik 'rating nama' kalau mau Nika kasih skor 1 sampai 10 buat nama kalian!"
+  "Ketik 'rating nama' kalau mau Nika kasih skor 1 sampai 10 buat nama kalian!",
+  "Yang lagi baper atau pengen dipuji manis tipis, ketik 'gombalin' di komen deh!",
+  "Mau denger rahasia kecil dari Nika? Ketik 'bisikin' di komen, nanti Nika bisikin!",
+  "Yang baru mampir jangan malu, ketik 'sapa aku' biar langsung Nika sapa!"
 ];
 
 const FALLBACK_REPOS: TrendingRepo[] = [
