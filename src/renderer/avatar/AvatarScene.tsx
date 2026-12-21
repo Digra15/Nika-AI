@@ -8,7 +8,7 @@ import type {
 import type { AudioPipeline } from "../audio/AudioPipeline";
 import type { AvatarGestureType, AvatarTransformType } from "./AvatarController";
 import type { NikaGiftPropType } from "./NikaGiftProps3D";
-import { Nika2DAvatar, type HudVisibility } from "./Nika2DAvatar";
+import { Nika2DAvatar, type HudLayout, type HudVisibility } from "./Nika2DAvatar";
 import nikaVrmUrl from "../assets/avatar/nika_3d.vrm?url";
 
 const LazyAvatar3DCanvas = React.lazy(() => import("./Avatar3DCanvas"));
@@ -30,6 +30,7 @@ interface AvatarSceneProps {
   liveSpotlight?: LiveSpotlightCard | null;
   mvpUser?: { user: string; score: number } | null;
   hudVisibility?: HudVisibility;
+  hudLayout?: HudLayout;
   avatarStyle?: "anime" | "wireframe";
   avatarScale?: number;
   audioPipeline: AudioPipeline;
@@ -83,6 +84,7 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
             liveSpotlight={props.liveSpotlight}
             mvpUser={props.mvpUser}
             hudVisibility={props.hudVisibility}
+            hudLayout={props.hudLayout}
             avatarStyle="anime"
             hideCharacter={true}
             audioPipeline={props.audioPipeline}
@@ -109,6 +111,7 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
         liveSpotlight={props.liveSpotlight}
         mvpUser={props.mvpUser}
         hudVisibility={props.hudVisibility}
+        hudLayout={props.hudLayout}
         avatarStyle={props.avatarStyle}
         audioPipeline={props.audioPipeline}
       />

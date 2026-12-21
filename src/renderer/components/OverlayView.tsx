@@ -12,7 +12,16 @@ import { MEME_SFX_LIST, playMemeSfx, type MemeSfxKind } from "../audio/memeSfx";
 import type { AvatarGestureType, AvatarTransformType } from "../avatar/AvatarController";
 import type { NikaGiftPropType } from "../avatar/NikaGiftProps3D";
 import { AvatarScene } from "../avatar/AvatarScene";
-import type { HudVisibility } from "../avatar/Nika2DAvatar";
+import type { HudElementKey, HudLayout, HudVisibility } from "../avatar/Nika2DAvatar";
+
+const HUD_EDIT_ITEMS: Array<{ key: HudElementKey; label: string; ax: number; ay: number }> = [
+  { key: "mvp", label: "MVP", ax: 0.5, ay: 0.135 },
+  { key: "commands", label: "Command", ax: 0.5, ay: 0.175 },
+  { key: "disapa", label: "DISAPA", ax: 0.5, ay: 0.565 },
+  { key: "spotlight", label: "Spotlight", ax: 0.5, ay: 0.67 },
+  { key: "subtitle", label: "Subtitle", ax: 0.5, ay: 0.89 },
+  { key: "equalizer", label: "Equalizer", ax: 0.5, ay: 0.955 }
+];
 
 interface OverlayState {
   avatarState: AvatarActivityState;
@@ -123,6 +132,23 @@ export const OverlayView: React.FC = () => {
     }
     return { mvp: true, disapa: true, spotlight: true, subtitle: true, equalizer: true, commands: true };
   });
+  const [hudLayout, setHudLayout] = useState<HudLayout>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("nika_overlay_hud_layout") || "null");
+      if (saved && typeof saved === "object") return saved as HudLayout;
+    } catch {
+      // Ignore corrupt layout
+    }
+    return {};
+  });
+  const [editHudMode, setEditHudMode] = useState(false);
+  const dragRef = useRef<{
+    key: HudElementKey;
+    startX: number;
+    startY: number;
+    origDx: number;
+    origDy: number;
+  } | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const lastSfxSeqRef = useRef<number>(0);
 
@@ -167,6 +193,10 @@ export const OverlayView: React.FC = () => {
   useEffect(() => {
     localStorage.setItem("nika_overlay_hud_prefs", JSON.stringify(hudVisibility));
   }, [hudVisibility]);
+
+  useEffect(() => {
+    localStorage.setItem("nika_overlay_hud_layout", JSON.stringify(hudLayout));
+  }, [hudLayout]);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -331,11 +361,122 @@ export const OverlayView: React.FC = () => {
           liveSpotlight={state.liveSpotlight}
           mvpUser={state.mvpUser}
           hudVisibility={hudVisibility}
+          hudLayout={hudLayout}
           avatarStyle={avatarStyle}
           avatarScale={avatarScale}
           audioPipeline={stubAudioPipeline}
         />
       </div>
+
+      {/* Interactive Drag & Resize HUD Handles when Edit Mode is active */}
+      {editHudMode && (
+        <div
+          style={{ position: "absolute", inset: 0, zIndex: 25, touchAction: "none" }}
+          onPointerMove={(e) => {
+            const drag = dragRef.current;
+            if (!drag) return;
+            const dx = Math.max(-0.48, Math.min(0.48, drag.origDx + (e.clientX - drag.startX) / window.innerWidth));
+            const dy = Math.max(-0.48, Math.min(0.48, drag.origDy + (e.clientY - drag.startY) / window.innerHeight));
+            setHudLayout((prev) => ({
+              ...prev,
+              [drag.key]: {
+                dx,
+                dy,
+                scale: prev[drag.key]?.scale ?? 1
+              }
+            }));
+          }}
+          onPointerUp={() => {
+            dragRef.current = null;
+          }}
+          onPointerCancel={() => {
+            dragRef.current = null;
+          }}
+        >
+          {HUD_EDIT_ITEMS.map(({ key, label, ax, ay }) => {
+            if (hudVisibility[key] === false) return null;
+            const tf = hudLayout[key] ?? { dx: 0, dy: 0, scale: 1 };
+            const leftPct = (ax + tf.dx) * 100;
+            const topPct = (ay + tf.dy) * 100;
+            const stepScale = (delta: number) =>
+              setHudLayout((prev) => {
+                const cur = prev[key] ?? { dx: 0, dy: 0, scale: 1 };
+                const nextScale = Math.max(0.55, Math.min(1.8, Math.round((cur.scale + delta) * 10) / 10));
+                return { ...prev, [key]: { ...cur, scale: nextScale } };
+              });
+            return (
+              <div
+                key={key}
+                onPointerDown={(e) => {
+                  if ((e.target as HTMLElement).tagName === "BUTTON") return;
+                  (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+                  dragRef.current = {
+                    key,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    origDx: tf.dx,
+                    origDy: tf.dy
+                  };
+                }}
+                style={{
+                  position: "absolute",
+                  left: `${leftPct}%`,
+                  top: `${topPct}%`,
+                  transform: "translate(-50%, -50%)",
+                  padding: "4px 8px",
+                  borderRadius: 999,
+                  background: "rgba(15, 12, 32, 0.86)",
+                  border: "1.5px dashed #38bdf8",
+                  color: "#f8fafc",
+                  fontSize: 11,
+                  fontWeight: 700,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  cursor: "grab",
+                  userSelect: "none",
+                  whiteSpace: "nowrap",
+                  boxShadow: "0 4px 14px rgba(0,0,0,0.45)"
+                }}
+              >
+                <span>✥ {label} {Math.round(tf.scale * 100)}%</span>
+                <button
+                  type="button"
+                  onClick={() => stepScale(-0.1)}
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 999,
+                    border: "1px solid rgba(255,255,255,0.28)",
+                    background: "rgba(255,255,255,0.12)",
+                    color: "#fff",
+                    cursor: "pointer",
+                    lineHeight: 1
+                  }}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepScale(0.1)}
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 999,
+                    border: "1px solid rgba(255,255,255,0.28)",
+                    background: "rgba(255,255,255,0.12)",
+                    color: "#fff",
+                    cursor: "pointer",
+                    lineHeight: 1
+                  }}
+                >
+                  +
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* 9:16 Portrait-safe BG, HUD & Meme SFX Controls */}
       <div
@@ -447,7 +588,30 @@ export const OverlayView: React.FC = () => {
               </label>
             </div>
 
-            <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tampilkan HUD:</div>
+            <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tampilkan & Atur Posisi HUD:</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+              <button
+                type="button"
+                className="nika-btn"
+                style={{
+                  fontSize: 11,
+                  padding: "3px 8px",
+                  borderColor: editHudMode ? "#38bdf8" : "#c084fc",
+                  background: editHudMode ? "rgba(56,189,248,0.2)" : undefined
+                }}
+                onClick={() => setEditHudMode((v) => !v)}
+              >
+                {editHudMode ? "✓ Selesai Atur Posisi" : "✋ Atur Posisi HUD"}
+              </button>
+              <button
+                type="button"
+                className="nika-btn"
+                style={{ fontSize: 11, padding: "3px 8px" }}
+                onClick={() => setHudLayout({})}
+              >
+                ↺ Reset Posisi
+              </button>
+            </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
               <button
                 type="button"

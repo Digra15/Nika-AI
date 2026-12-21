@@ -173,6 +173,38 @@ export interface HudVisibility {
   commands?: boolean;
 }
 
+export interface HudTransform {
+  dx: number; // normalized offset (-0.5..0.5 of canvas width)
+  dy: number; // normalized offset (-0.5..0.5 of canvas height)
+  scale: number; // 0.5..1.8
+}
+
+export type HudElementKey = "mvp" | "commands" | "disapa" | "spotlight" | "subtitle" | "equalizer";
+export type HudLayout = Partial<Record<HudElementKey, HudTransform>>;
+
+function withHudTransform(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  anchorX: number,
+  anchorY: number,
+  tf: HudTransform | undefined,
+  draw: () => void
+): void {
+  if (!tf || (tf.dx === 0 && tf.dy === 0 && tf.scale === 1)) {
+    draw();
+    return;
+  }
+  const ax = w * anchorX;
+  const ay = h * anchorY;
+  ctx.save();
+  ctx.translate(ax + tf.dx * w, ay + tf.dy * h);
+  ctx.scale(tf.scale, tf.scale);
+  ctx.translate(-ax, -ay);
+  draw();
+  ctx.restore();
+}
+
 interface Nika2DAvatarProps {
   avatarState: AvatarActivityState;
   emotion: EmotionType;
@@ -189,6 +221,7 @@ interface Nika2DAvatarProps {
   liveSpotlight?: LiveSpotlightCard | null;
   mvpUser?: { user: string; score: number } | null;
   hudVisibility?: HudVisibility;
+  hudLayout?: HudLayout;
   avatarStyle?: "anime" | "wireframe";
   hideCharacter?: boolean;
   audioPipeline: AudioPipeline;
@@ -1306,6 +1339,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   liveSpotlight = null,
   mvpUser = null,
   hudVisibility,
+  hudLayout,
   avatarStyle = "anime",
   hideCharacter = false,
   audioPipeline
@@ -1330,6 +1364,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     liveSpotlight,
     mvpUser,
     hudVisibility,
+    hudLayout,
     avatarStyle,
     hideCharacter
   });
@@ -1347,6 +1382,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     liveSpotlight,
     mvpUser,
     hudVisibility,
+    hudLayout,
     avatarStyle,
     hideCharacter
   };
@@ -2304,18 +2340,27 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       // 3i. Live Comment / Gift / Like Milestone Spotlight Card + compact DISAPA mini card + MVP badge
       const hv = stateRef.current.hudVisibility;
+      const hl = stateRef.current.hudLayout;
       if (hv?.spotlight !== false) {
-        drawLiveSpotlightCard(ctx, rig.w, rig.h, anim.t, stateRef.current.liveSpotlight, holoPal);
+        withHudTransform(ctx, rig.w, rig.h, 0.5, 0.67, hl?.spotlight, () =>
+          drawLiveSpotlightCard(ctx, rig.w, rig.h, anim.t, stateRef.current.liveSpotlight, holoPal)
+        );
       }
       if (hv?.disapa !== false) {
-        drawDisapaMiniCard(ctx, rig.w, rig.h, stateRef.current.liveSpotlight);
+        withHudTransform(ctx, rig.w, rig.h, 0.5, 0.565, hl?.disapa, () =>
+          drawDisapaMiniCard(ctx, rig.w, rig.h, stateRef.current.liveSpotlight)
+        );
       }
       if (hv?.mvp !== false) {
-        drawMvpBadge(ctx, rig.w, rig.h, stateRef.current.mvpUser);
+        withHudTransform(ctx, rig.w, rig.h, 0.5, 0.135, hl?.mvp, () =>
+          drawMvpBadge(ctx, rig.w, rig.h, stateRef.current.mvpUser)
+        );
       }
       if (hv?.commands !== false) {
         const hasMvp = hv?.mvp !== false && Boolean(stateRef.current.mvpUser?.user);
-        drawViewerCommandTicker(ctx, rig.w, rig.h, anim.t, hasMvp);
+        withHudTransform(ctx, rig.w, rig.h, 0.5, hasMvp ? 0.175 : 0.135, hl?.commands, () =>
+          drawViewerCommandTicker(ctx, rig.w, rig.h, anim.t, hasMvp)
+        );
       }
 
       // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)
@@ -2333,19 +2378,23 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
 
       // 6. Hologram audio spectrum when Nika is speaking
       if (hv?.equalizer !== false && (act === "talking" || act === "laughing" || mouth.volume > 0.025)) {
-        drawHologramSpectrum(ctx, rig.w, rig.h, anim.t, mouth);
+        withHudTransform(ctx, rig.w, rig.h, 0.5, 0.955, hl?.equalizer, () =>
+          drawHologramSpectrum(ctx, rig.w, rig.h, anim.t, mouth)
+        );
       }
 
       // 7. Live subtitle overlay (synced to Electron, Browser Overlay, and Virtual Cam)
       if (hv?.subtitle !== false && stateRef.current.subtitleText) {
-        drawHologramSubtitle(
-          ctx,
-          rig.w,
-          rig.h,
-          stateRef.current.subtitleText,
-          anim.t,
-          stateRef.current.subtitleStartedAt,
-          stateRef.current.subtitleDurationMs
+        withHudTransform(ctx, rig.w, rig.h, 0.5, 0.89, hl?.subtitle, () =>
+          drawHologramSubtitle(
+            ctx,
+            rig.w,
+            rig.h,
+            stateRef.current.subtitleText,
+            anim.t,
+            stateRef.current.subtitleStartedAt,
+            stateRef.current.subtitleDurationMs
+          )
         );
       }
 
