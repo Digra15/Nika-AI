@@ -1096,6 +1096,11 @@ class SupertonicAdapter(TTSAdapter):
             raise ValueError("No speakable text for Supertonic")
         lang = "id" if language == "id" else "en" if language == "en" else language
         vname = voice_id if voice_id in ("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5") else self._default_voice
+        req_speed = max(0.7, min(1.5, float(speed)))
+        # Keep Supertonic's duration predictor in its safe articulation range so short words are never skipped
+        model_speed = max(0.85, min(1.12, req_speed))
+        extra_speed = max(0.82, min(1.28, req_speed / model_speed))
+        steps = max(4, min(16, self._steps + (2 if req_speed > 1.05 else 0)))
         with self._lock:
             style = self._styles.get(vname)
             if style is None:
@@ -1105,14 +1110,21 @@ class SupertonicAdapter(TTSAdapter):
                 text=clean,
                 voice_style=style,
                 lang=lang,
-                total_steps=max(4, min(16, self._steps)),
-                speed=max(0.7, min(1.8, float(speed))),
-                silence_duration=0.12,
+                total_steps=steps,
+                speed=model_speed,
+                silence_duration=0.14,
             )
         sr = int(getattr(self._tts, "sample_rate", 44100))
         arr = np.asarray(wav, dtype=np.float32).squeeze()
         if arr.ndim > 1:
             arr = arr.mean(axis=0)
+        if abs(extra_speed - 1.0) > 0.01 and arr.size > 16:
+            new_len = max(16, int(round(arr.size / extra_speed)))
+            arr = np.interp(
+                np.linspace(0, arr.size - 1, new_len, dtype=np.float32),
+                np.arange(arr.size, dtype=np.float32),
+                arr,
+            ).astype(np.float32)
         peak = float(np.max(np.abs(arr))) if arr.size else 0.0
         if peak > 0.98:
             arr = arr / peak * 0.98
