@@ -1058,8 +1058,6 @@ class TTSManager:
         engines: list[str] = []
         if self.chatterbox_local.is_available():
             engines.append("chatterbox-local")
-        if self.omnivoice_local.is_available():
-            engines.append("omnivoice-local")
         if self.voicestudio.is_available():
             engines.append("voicestudio")
         if self.edge.is_available():
@@ -1086,17 +1084,12 @@ class TTSManager:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
-        if engine == "chatterbox-local":
+        # Legacy saved config "omnivoice-local" now routes directly to lighter Chatterbox worker
+        if engine in ("chatterbox-local", "omnivoice-local"):
             try:
                 return self.chatterbox_local.synthesize_wav(text, "", speed, language=lang), "chatterbox-local"
             except Exception as exc:
                 print(f"[TTSManager] Local Chatterbox failed ({exc}), falling back.", flush=True)
-
-        if engine == "omnivoice-local":
-            try:
-                return self.omnivoice_local.synthesize_wav(text, "", speed, language=lang), "omnivoice-local"
-            except Exception as exc:
-                print(f"[TTSManager] Local OmniVoice failed ({exc}), falling back.", flush=True)
 
         if engine == "voicestudio":
             try:
@@ -1118,12 +1111,12 @@ class TTSManager:
             chosen_voice = voice_id if lang == "id" else "en_US-lessac-medium"
             return self.piper.synthesize_wav(text, chosen_voice, speed), "piper"
 
-        # Auto routing: Local OmniVoice (once warmed up) -> VoiceStudio headless -> Pocket Nika Clone -> Piper -> Kokoro
-        if self.omnivoice_local.is_ready():
+        # Auto routing: Local Chatterbox (once warmed up) -> VoiceStudio headless -> Pocket Nika Clone -> Piper -> Kokoro
+        if self.chatterbox_local.is_ready():
             try:
-                return self.omnivoice_local.synthesize_wav(text, "", speed, language=lang), "omnivoice-local"
+                return self.chatterbox_local.synthesize_wav(text, "", speed, language=lang), "chatterbox-local"
             except Exception as exc:
-                print(f"[TTSManager] Auto Local OmniVoice failed ({exc}), falling back.", flush=True)
+                print(f"[TTSManager] Auto Local Chatterbox failed ({exc}), falling back.", flush=True)
 
         if self.voicestudio.is_available():
             try:
@@ -1162,19 +1155,12 @@ class TTSManager:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
 
-        if engine == "chatterbox-local":
+        if engine in ("chatterbox-local", "omnivoice-local"):
             try:
                 sr, gen = self.chatterbox_local.synthesize_pcm_stream(raw_text, "", speed, language=lang)
                 return sr, "chatterbox-local", gen
             except Exception as exc:
                 print(f"[TTSManager] Local Chatterbox stream failed ({exc}), falling back.", flush=True)
-
-        if engine == "omnivoice-local":
-            try:
-                sr, gen = self.omnivoice_local.synthesize_pcm_stream(omni_text, "", speed, language=lang)
-                return sr, "omnivoice-local", gen
-            except Exception as exc:
-                print(f"[TTSManager] Local OmniVoice stream failed ({exc}), falling back.", flush=True)
 
         if engine == "voicestudio":
             try:
@@ -1201,12 +1187,12 @@ class TTSManager:
             sr, gen = self.piper.synthesize_pcm_stream(text, chosen_voice, speed)
             return sr, "piper", gen
 
-        if self.omnivoice_local.is_ready():
+        if self.chatterbox_local.is_ready():
             try:
-                sr, gen = self.omnivoice_local.synthesize_pcm_stream(omni_text, "", speed, language=lang)
-                return sr, "omnivoice-local", gen
+                sr, gen = self.chatterbox_local.synthesize_pcm_stream(raw_text, "", speed, language=lang)
+                return sr, "chatterbox-local", gen
             except Exception as exc:
-                print(f"[TTSManager] Auto Local OmniVoice stream failed ({exc}), falling back.", flush=True)
+                print(f"[TTSManager] Auto Local Chatterbox stream failed ({exc}), falling back.", flush=True)
 
         if self.voicestudio.is_available():
             try:

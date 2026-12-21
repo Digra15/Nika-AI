@@ -127,18 +127,6 @@ async def _load_models():
 
         asyncio.create_task(_warm_chatterbox())
 
-    # Start Local OmniVoice (GPU CUDA) warmup immediately at startup without blocking VAD/STT/Pocket
-    if tts_manager.omnivoice_local.is_available():
-        async def _warm_omnivoice():
-            try:
-                print("[voice-sidecar] Loading Local OmniVoice (GPU CUDA)...", flush=True)
-                await asyncio.to_thread(tts_manager.omnivoice_local.load)
-                print("[voice-sidecar] Local OmniVoice ready", flush=True)
-            except Exception as exc:
-                print(f"[voice-sidecar] Failed to load Local OmniVoice: {exc}", flush=True)
-
-        asyncio.create_task(_warm_omnivoice())
-
     async def load_vad():
         try:
             print("[voice-sidecar] Loading Silero VAD...", flush=True)
@@ -186,7 +174,6 @@ async def lifespan(_app: FastAPI):
         yield
     finally:
         tts_manager.chatterbox_local.stop()
-        tts_manager.omnivoice_local.stop()
 
 
 app = FastAPI(title="NIKA Local Voice Engine", version="0.1.0", lifespan=lifespan)
