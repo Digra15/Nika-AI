@@ -41,6 +41,7 @@ export class AudioPipeline {
   private wakeWord = "nika";
   private bargeInEnabled = true;
   private ownerOnlyMode = false;
+  private voiceTone: NonNullable<VoiceConfig["voiceTone"]> = "auto";
   private outputDeviceId = "default";
   private outputDevicePromise: Promise<void> | null = null;
   private wakeWindowUntil = 0;
@@ -58,6 +59,7 @@ export class AudioPipeline {
     this.wakeWord = config.wakeWord.toLowerCase().trim();
     this.bargeInEnabled = config.bargeInEnabled ?? true;
     this.ownerOnlyMode = config.ownerOnlyMode ?? false;
+    this.voiceTone = config.voiceTone ?? "auto";
     this.outputDeviceId = config.outputDeviceId || "default";
     this.ensurePlaybackContext();
     void this.applyOutputDevice();
@@ -145,13 +147,17 @@ export class AudioPipeline {
   private resolveVoiceStyle(
     text?: string,
     emotion?: string
-  ): "normal" | "angry" | "sad" | "whisper" | "mischievous" | "happy" {
+  ): "normal" | "angry" | "sad" | "whisper" | "mischievous" | "happy" | "energik" {
     const raw = (text ?? "").toLowerCase();
     if (/\[(whispers?|bisik|berbisik)\]/.test(raw)) return "whisper";
     if (/\[(mischievously|mischievous|playful|usil|tengil)\]/.test(raw)) return "mischievous";
     if (/\[(laughs?|giggles?|chuckles?|happy|senang|excited|ceria)\]/.test(raw)) return "happy";
     if (/\[(angry|marah|kesal)\]/.test(raw)) return "angry";
     if (/\[(sad|sedih)\]/.test(raw)) return "sad";
+    if (this.voiceTone === "energik") return "energik";
+    if (this.voiceTone === "mellow") return "sad";
+    if (this.voiceTone === "menggoda") return "whisper";
+    if (this.voiceTone === "tengil") return "mischievous";
     const emo = (emotion ?? "").toLowerCase();
     if (emo === "angry") return "angry";
     if (emo === "sad") return "sad";
@@ -197,6 +203,12 @@ export class AudioPipeline {
       filter.Q.value = 1.2;
       filter.gain.value = 2.6;
       gain.gain.value = 1.02;
+    } else if (style === "energik") {
+      source.playbackRate.value = 1.07;
+      filter.type = "highshelf";
+      filter.frequency.value = 2800;
+      filter.gain.value = 3.2;
+      gain.gain.value = 1.08;
     } else if (style === "happy") {
       source.playbackRate.value = 1.03;
       filter.type = "highshelf";

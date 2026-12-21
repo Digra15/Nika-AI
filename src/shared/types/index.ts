@@ -88,6 +88,7 @@ export interface VoiceConfig {
   ttsVoiceId: string;
   ttsVoiceEn: string;
   ttsSpeed: number;
+  voiceTone?: "auto" | "energik" | "mellow" | "menggoda" | "tengil";
   sentencePauseMs: number;
   breathAudioEnabled: boolean;
   breathVolume: number;

@@ -642,6 +642,16 @@ function registerIpcHandlers(): void {
         const partner = currentPkOpponent ? `bareng ${currentPkOpponent}` : "bareng streamer/co-host lain";
         systemPromptOverride += `\n\n[MODE CO-HOST / MULTI-GUEST AKTIF]\nKamu sedang siaran LIVE multi-guest / co-host ${partner}. Tanggapi obrolan dari suara mikrofon/co-host dengan natural seperti teman nongkrong yang seru dan witty, sambil tetap menyapa dan melibatkan penonton di chat.`;
       }
+      const voiceTone = settings.voice.voiceTone ?? "auto";
+      if (voiceTone === "energik") {
+        systemPromptOverride += `\n\n[KARAKTER SUARA: ENERGIK]\nBicara penuh semangat, ceria, cepat tanggap, antusias, dan boleh sisipkan [happy] atau [laughs] secara natural.`;
+      } else if (voiceTone === "mellow") {
+        systemPromptOverride += `\n\n[KARAKTER SUARA: MELLOW]\nBicara hangat, tenang, lembut, pelan, menenangkan, dan boleh sisipkan [sigh] tipis bila cocok.`;
+      } else if (voiceTone === "menggoda") {
+        systemPromptOverride += `\n\n[KARAKTER SUARA: MENGGODA]\nBicara manja tipis, playful, intim ramah, sedikit genit bercanda, dan sesekali awali dengan [whispers] atau [mischievously].`;
+      } else if (voiceTone === "tengil") {
+        systemPromptOverride += `\n\n[KARAKTER SUARA: TENGIL]\nBicara usil, pede, lucu suka meledek tipis, witty, dan boleh sisipkan [mischievously] atau [laughs].`;
+      }
 
       try {
         const assistantMsg = await aiClient.sendMessage({

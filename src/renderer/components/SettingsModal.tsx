@@ -713,6 +713,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </label>
                   <label className="nika-field">
+                    Karakter Suara Nika
+                    <select
+                      className="nika-select"
+                      value={draft.voice.voiceTone ?? "auto"}
+                      onChange={(e) =>
+                        applyInstant({
+                          ...draft,
+                          voice: {
+                            ...draft.voice,
+                            voiceTone: e.target.value as NonNullable<AppSettings["voice"]["voiceTone"]>
+                          }
+                        })
+                      }
+                    >
+                      <option value="auto">Auto (Ikuti Emosi & Tag)</option>
+                      <option value="energik">Energik / Semangat</option>
+                      <option value="mellow">Mellow / Hangat Lembut</option>
+                      <option value="menggoda">Menggoda / Berbisik Manis</option>
+                      <option value="tengil">Tengil / Usil Ceria</option>
+                    </select>
+                  </label>
+                  <label className="nika-field">
                     Jeda Napas Antar Kalimat ({draft.voice.sentencePauseMs ?? 480} ms)
                     <input
                       type="range"
