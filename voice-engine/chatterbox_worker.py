@@ -52,7 +52,7 @@ def main() -> None:
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8", errors="replace")
 
-    hf_dir = Path(__file__).resolve().parent / "models" / "chatterbox_hf"
+    hf_dir = Path(__file__).resolve().parent / "models" / ".hf_cache"
     hf_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("HF_HOME", str(hf_dir))
 
