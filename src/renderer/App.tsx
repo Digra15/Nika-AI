@@ -67,6 +67,8 @@ export default function App() {
   const [liveSpotlight, setLiveSpotlight] = useState<LiveSpotlightCard | null>(null);
   const [mvpUser, setMvpUser] = useState<{ user: string; score: number } | null>(null);
   const [sfxEvent, setSfxEvent] = useState<{ kind: MemeSfxKind; seq: number } | null>(null);
+  const [liveSubMode, setLiveSubMode] = useState<"solo" | "pk" | "cohost">("solo");
+  const [pkOpponent, setPkOpponent] = useState("");
   const mvpScoresRef = useRef<Map<string, number>>(new Map());
   const [liveChatFeed, setLiveChatFeed] = useState<LiveChatFeedItem[]>([]);
   const [giftMiniGame, setGiftMiniGame] = useState<GiftMiniGameState | null>(null);
@@ -936,6 +938,8 @@ export default function App() {
       liveSpotlight,
       mvpUser,
       sfxEvent,
+      liveSubMode,
+      pkOpponent,
       liveChatFeed,
       giftMiniGame,
       mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
@@ -960,6 +964,8 @@ export default function App() {
     liveSpotlight,
     mvpUser,
     sfxEvent,
+    liveSubMode,
+    pkOpponent,
     liveChatFeed,
     giftMiniGame,
     isSpeaking
@@ -1672,6 +1678,97 @@ export default function App() {
                   Reset
                 </button>
               </div>
+              <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Mode Live (PK / Co-Host):</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+                {(
+                  [
+                    ["solo", "Solo"],
+                    ["pk", "⚔️ PK"],
+                    ["cohost", "🎙️ Co-Host"]
+                  ] as Array<["solo" | "pk" | "cohost", string]>
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`nika-btn ${liveSubMode === m ? "active" : ""}`}
+                    style={{
+                      fontSize: 10.5,
+                      padding: "3px 7px",
+                      borderColor:
+                        liveSubMode === m ? (m === "pk" ? "#fb7185" : m === "cohost" ? "#38bdf8" : "#a855f7") : undefined
+                    }}
+                    onClick={() => setLiveSubMode(m)}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {liveSubMode !== "solo" && (
+                  <input
+                    type="text"
+                    className="nika-input"
+                    placeholder={liveSubMode === "pk" ? "Nama lawan PK" : "Nama co-host"}
+                    value={pkOpponent}
+                    onChange={(e) => setPkOpponent(e.target.value)}
+                    style={{ fontSize: 10.5, padding: "3px 6px", maxWidth: 120 }}
+                  />
+                )}
+              </div>
+              {liveSubMode === "pk" && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                  <button
+                    type="button"
+                    className="nika-btn"
+                    style={{ fontSize: 10.5, padding: "3px 7px", borderColor: "#f59e0b" }}
+                    onClick={() => {
+                      setEmotion("excited");
+                      setGestureSignal({ type: "cheer", seq: Date.now() });
+                      playMemeSfx("telolet");
+                      setSfxEvent({ kind: "telolet", seq: Date.now() });
+                      void sendPromptToNika(
+                        `[PK BATTLE] Ajak penonton gas tap-tap layar dan kirim gift sekarang biar kita menang PK${pkOpponent ? ` lawan ${pkOpponent}` : ""}!`,
+                        { isLiveTurn: true }
+                      );
+                    }}
+                  >
+                    🔥 Hype PK
+                  </button>
+                  <button
+                    type="button"
+                    className="nika-btn"
+                    style={{ fontSize: 10.5, padding: "3px 7px", borderColor: "#22c55e" }}
+                    onClick={() => {
+                      setEmotion("laugh");
+                      setGestureSignal({ type: "celebrate", seq: Date.now() });
+                      setTransformSignal({ type: "rainbow_party", prop: "crown", seq: Date.now(), label: "MENANG PK!" });
+                      playMemeSfx("jedag_jedug");
+                      setSfxEvent({ kind: "jedag_jedug", seq: Date.now() });
+                      void sendPromptToNika(
+                        `[MENANG PK] Kita barusan menang PK${pkOpponent ? ` lawan ${pkOpponent}` : ""}! Rayakan heboh, ucapin makasih buat semua penonton & tim yang udah bantu!`,
+                        { isLiveTurn: true }
+                      );
+                    }}
+                  >
+                    🏆 Menang PK
+                  </button>
+                  <button
+                    type="button"
+                    className="nika-btn"
+                    style={{ fontSize: 10.5, padding: "3px 7px", borderColor: "#fb7185" }}
+                    onClick={() => {
+                      setEmotion("sad");
+                      setGestureSignal({ type: "dramatic_gasp", seq: Date.now() });
+                      playMemeSfx("sad_trombone");
+                      setSfxEvent({ kind: "sad_trombone", seq: Date.now() });
+                      void sendPromptToNika(
+                        `[KALAH PK] Yah kita baru kalah PK${pkOpponent ? ` lawan ${pkOpponent}` : ""}! Reaksi dramatis lucu, jangan marah, ajak penonton balas dendam di ronde berikutnya!`,
+                        { isLiveTurn: true }
+                      );
+                    }}
+                  >
+                    😭 Kalah PK
+                  </button>
+                </div>
+              )}
               <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Gift / Transform / Troll Trigger:</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                 {[

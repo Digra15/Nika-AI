@@ -378,6 +378,8 @@ registerSystemOpsTools({
 });
 const aiClient = new NineRouterClient();
 aiClient.setLiveHistoryPath(path.join(app.getPath("userData"), "live_history.json"));
+let currentLiveSubMode: "solo" | "pk" | "cohost" = "solo";
+let currentPkOpponent = "";
 aiClient.setHistory(memoryManager.getRecentHistory());
 const voiceSidecar = new VoiceSidecarManager(PROJECT_ROOT);
 const trayManager = new TrayManager();
@@ -633,6 +635,13 @@ function registerIpcHandlers(): void {
           systemPromptOverride += `\n\n[LIVE VISION STATUS]\nLive Camera: ${liveVisionState.camera ? "ON (panggil camera_see jika ditanya atau ingin melihat pengguna/sekitar)" : "OFF"} | Live Screen: ${liveVisionState.screen ? "ON (panggil screen_understand untuk melihat layar desktop saat ini)" : "OFF"}`;
         }
       }
+      if (currentLiveSubMode === "pk") {
+        const opp = currentPkOpponent ? `melawan ${currentPkOpponent}` : "melawan streamer lain";
+        systemPromptOverride += `\n\n[MODE PK BATTLE AKTIF]\nKamu sedang LIVE PK BATTLE ${opp}! Bersikap kompetitif, tengil lucu, semangat membara, sesekali sindir lawan dengan sopan/candaan, dan rajin ajak penonton tap-tap layar serta kirim gift untuk membantu menangin PK!`;
+      } else if (currentLiveSubMode === "cohost") {
+        const partner = currentPkOpponent ? `bareng ${currentPkOpponent}` : "bareng streamer/co-host lain";
+        systemPromptOverride += `\n\n[MODE CO-HOST / MULTI-GUEST AKTIF]\nKamu sedang siaran LIVE multi-guest / co-host ${partner}. Tanggapi obrolan dari suara mikrofon/co-host dengan natural seperti teman nongkrong yang seru dan witty, sambil tetap menyapa dan melibatkan penonton di chat.`;
+      }
 
       try {
         const assistantMsg = await aiClient.sendMessage({
@@ -882,6 +891,12 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("nika:overlay-url", () => overlayServer.getUrl());
   ipcMain.on("nika:overlay-publish", (_event, state: Record<string, unknown>) => {
+    if (state.liveSubMode === "solo" || state.liveSubMode === "pk" || state.liveSubMode === "cohost") {
+      currentLiveSubMode = state.liveSubMode;
+    }
+    if (typeof state.pkOpponent === "string") {
+      currentPkOpponent = state.pkOpponent.trim().slice(0, 48);
+    }
     overlayServer.publishState(state);
   });
 

@@ -34,6 +34,8 @@ interface OverlayState {
   liveSpotlight?: LiveSpotlightCard | null;
   mvpUser?: { user: string; score: number } | null;
   sfxEvent?: { kind: MemeSfxKind; seq: number } | null;
+  liveSubMode?: "solo" | "pk" | "cohost";
+  pkOpponent?: string;
   liveChatFeed?: LiveChatFeedItem[];
   giftMiniGame?: GiftMiniGameState | null;
 }
@@ -244,6 +246,30 @@ export const OverlayView: React.FC = () => {
                 <span className="nika-hud-dot live" />
                 LIVE {state.liveStatus.username ? `@${state.liveStatus.username}` : ""} · 👥{" "}
                 {state.liveStatus.viewerCount}
+              </span>
+            )}
+            {state.liveSubMode === "pk" && (
+              <span
+                className="nika-pill"
+                style={{
+                  background: "rgba(225, 29, 72, 0.85)",
+                  borderColor: "rgba(251, 113, 133, 0.7)",
+                  color: "#fff"
+                }}
+              >
+                ⚔️ PK{state.pkOpponent ? ` vs ${state.pkOpponent}` : ""}
+              </span>
+            )}
+            {state.liveSubMode === "cohost" && (
+              <span
+                className="nika-pill"
+                style={{
+                  background: "rgba(14, 165, 233, 0.85)",
+                  borderColor: "rgba(56, 189, 248, 0.7)",
+                  color: "#fff"
+                }}
+              >
+                🎙️ CO-HOST{state.pkOpponent ? ` · ${state.pkOpponent}` : ""}
               </span>
             )}
             <span className="nika-pill bio">🔗 zythera.web.id</span>

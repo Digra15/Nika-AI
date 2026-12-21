@@ -23,6 +23,8 @@ export interface OverlayStateSnapshot {
   liveSpotlight?: unknown;
   mvpUser?: { user: string; score: number } | null;
   sfxEvent?: { kind: string; seq: number } | null;
+  liveSubMode?: "solo" | "pk" | "cohost";
+  pkOpponent?: string;
 }
 
 const MIME_TYPES: Record<string, string> = {
