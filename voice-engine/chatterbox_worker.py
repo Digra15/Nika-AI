@@ -52,6 +52,10 @@ def main() -> None:
     if hasattr(sys.stdin, "reconfigure"):
         sys.stdin.reconfigure(encoding="utf-8", errors="replace")
 
+    hf_dir = Path(__file__).resolve().parent / "models" / "chatterbox_hf"
+    hf_dir.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("HF_HOME", str(hf_dir))
+
     use_cuda = torch.cuda.is_available() and os.environ.get("NIKA_STT_DEVICE", "auto") != "cpu"
     device = "cuda" if use_cuda else "cpu"
 
