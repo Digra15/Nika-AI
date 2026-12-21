@@ -36,6 +36,9 @@ const MIME_TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".mp4": "video/mp4",
   ".webm": "video/webm",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".ogg": "audio/ogg",
   ".vrm": "model/gltf-binary",
   ".glb": "model/gltf-binary",
   ".woff2": "font/woff2"
