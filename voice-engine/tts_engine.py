@@ -1051,6 +1051,7 @@ class SupertonicAdapter(TTSAdapter):
         self._styles: dict[str, object] = {}
         self._lock = threading.Lock()
         self._default_voice = os.environ.get("NIKA_SUPERTONIC_VOICE", "F1").strip() or "F1"
+        self._custom_style_path = MODELS_DIR / "supertonic" / "nika_style.json"
         self._steps = int(os.environ.get("NIKA_SUPERTONIC_STEPS", "8"))
         self._available = False
         try:
@@ -1087,6 +1088,11 @@ class SupertonicAdapter(TTSAdapter):
 
             self._tts = TTS(model="supertonic-3", auto_download=True)
             self._styles[self._default_voice] = self._tts.get_voice_style(voice_name=self._default_voice)
+            if self._custom_style_path.exists():
+                try:
+                    self._styles["NIKA"] = self._tts.get_voice_style_from_path(str(self._custom_style_path))
+                except Exception as exc:
+                    print(f"[Supertonic] Failed to load custom nika_style.json: {exc}", flush=True)
 
     def _synthesize_pcm(self, raw_text: str, speed: float = 1.0, language: str = "id", voice_id: str = "") -> tuple[int, bytes]:
         self.load()
@@ -1095,7 +1101,10 @@ class SupertonicAdapter(TTSAdapter):
         if not clean:
             raise ValueError("No speakable text for Supertonic")
         lang = "id" if language == "id" else "en" if language == "en" else language
-        vname = voice_id if voice_id in ("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5") else self._default_voice
+        valid_voices = ("NIKA", "F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")
+        vname = voice_id if voice_id in valid_voices else self._default_voice
+        if vname == "NIKA" and "NIKA" not in self._styles and not self._custom_style_path.exists():
+            vname = self._default_voice
         req_speed = max(0.7, min(1.5, float(speed)))
         # Keep Supertonic's duration predictor in its safe articulation range so short words are never skipped
         model_speed = max(0.85, min(1.12, req_speed))
@@ -1104,7 +1113,10 @@ class SupertonicAdapter(TTSAdapter):
         with self._lock:
             style = self._styles.get(vname)
             if style is None:
-                style = self._tts.get_voice_style(voice_name=vname)
+                if vname == "NIKA" and self._custom_style_path.exists():
+                    style = self._tts.get_voice_style_from_path(str(self._custom_style_path))
+                else:
+                    style = self._tts.get_voice_style(voice_name=vname)
                 self._styles[vname] = style
             wav, _dur = self._tts.synthesize(
                 text=clean,

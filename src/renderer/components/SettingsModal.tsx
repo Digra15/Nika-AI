@@ -702,7 +702,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       Supertonic 3 Voice Preset
                       <select
                         className="nika-select"
-                        value={["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"].includes(draft.voice.ttsVoiceId) ? draft.voice.ttsVoiceId : "F1"}
+                        value={["NIKA", "F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"].includes(draft.voice.ttsVoiceId) ? draft.voice.ttsVoiceId : "F1"}
                         onChange={(e) =>
                           applyInstant({
                             ...draft,
@@ -710,6 +710,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           })
                         }
                       >
+                        <option value="NIKA">NIKA — Custom Clone (nika_style.json)</option>
                         <option value="F1">F1 — Female (Natural)</option>
                         <option value="F2">F2 — Female</option>
                         <option value="F3">F3 — Female</option>
