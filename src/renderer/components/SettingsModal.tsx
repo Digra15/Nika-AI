@@ -697,6 +697,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <option value="kokoro">Kokoro TTS</option>
                     </select>
                   </label>
+                  {draft.voice.ttsEngine === "supertonic" && (
+                    <label className="nika-field">
+                      Supertonic 3 Voice Preset
+                      <select
+                        className="nika-select"
+                        value={["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"].includes(draft.voice.ttsVoiceId) ? draft.voice.ttsVoiceId : "F1"}
+                        onChange={(e) =>
+                          applyInstant({
+                            ...draft,
+                            voice: { ...draft.voice, ttsVoiceId: e.target.value }
+                          })
+                        }
+                      >
+                        <option value="F1">F1 — Female (Natural)</option>
+                        <option value="F2">F2 — Female</option>
+                        <option value="F3">F3 — Female</option>
+                        <option value="F4">F4 — Female</option>
+                        <option value="F5">F5 — Female</option>
+                        <option value="M1">M1 — Male</option>
+                        <option value="M2">M2 — Male</option>
+                        <option value="M3">M3 — Male</option>
+                        <option value="M4">M4 — Male</option>
+                        <option value="M5">M5 — Male</option>
+                      </select>
+                    </label>
+                  )}
                   <label className="nika-field">
                     Speaking Speed ({draft.voice.ttsSpeed}x)
                     <input
