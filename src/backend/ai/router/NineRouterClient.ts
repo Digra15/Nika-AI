@@ -103,11 +103,11 @@ export class SentenceChunker {
         continue;
       }
 
-      // Split at clause boundary only when a single sentence is unusually long,
-      // so normal sentences keep their full natural prosody & punctuation arc.
-      if (this.buffer.length >= 220) {
+      // Split at clause boundary earlier for live speech so TTS starts almost immediately
+      if (this.buffer.length >= (this.minChunkChars > 0 && this.minChunkChars <= 40 ? 48 : 220)) {
+        const clauseMinIdx = this.minChunkChars > 0 && this.minChunkChars <= 40 ? 18 : 90;
         const clauseMatch = this.buffer.match(clauseRegex);
-        if (clauseMatch && clauseMatch.index !== undefined && clauseMatch.index >= 90) {
+        if (clauseMatch && clauseMatch.index !== undefined && clauseMatch.index >= clauseMinIdx) {
           const endIdx = clauseMatch.index + clauseMatch[0].length;
           const clause = this.buffer.slice(0, endIdx).trim();
           this.buffer = this.buffer.slice(endIdx);

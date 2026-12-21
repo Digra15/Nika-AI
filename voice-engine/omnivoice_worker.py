@@ -117,8 +117,8 @@ def main() -> None:
             )
             speed = float(req.get("speed", 1.0))
             seed = int(req.get("seed", 42))
-            num_step = int(req.get("num_step", 32))
-            guidance_scale = float(req.get("guidance_scale", 2.5))
+            num_step = int(req.get("num_step", 16))
+            guidance_scale = float(req.get("guidance_scale", 2.3))
 
             # Expressive tag-driven prosody modulation for OmniVoice
             low_t = text.lower()
@@ -147,9 +147,9 @@ def main() -> None:
             peak = float(np.max(np.abs(wav_tensor))) if wav_tensor.size else 0.0
             if peak > 1.0:
                 wav_tensor = wav_tensor / peak
-            # Pad 120ms leading and 100ms trailing silence so Windows audio device wakeup / fade-in never clips opening or ending syllables
-            lead_pad = np.zeros(int(24000 * 0.12), dtype=np.float32)
-            trail_pad = np.zeros(int(24000 * 0.10), dtype=np.float32)
+            # Minimal anti-click silence padding so live back-to-back speech feels realtime
+            lead_pad = np.zeros(int(24000 * 0.03), dtype=np.float32)
+            trail_pad = np.zeros(int(24000 * 0.04), dtype=np.float32)
             wav_tensor = np.concatenate([lead_pad, wav_tensor.astype(np.float32), trail_pad])
             pcm16 = (np.clip(wav_tensor, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
             b64 = base64.b64encode(pcm16).decode("ascii")
