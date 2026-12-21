@@ -32,9 +32,9 @@ import type {
   VoiceSidecarStatus
 } from "../shared/types/index";
 import { AudioPipeline } from "./audio/AudioPipeline";
+import { MEME_SFX_LIST, playMemeSfx, resolveMemeSfxForGift, type MemeSfxKind } from "./audio/memeSfx";
 import { resolveGiftMiniGame } from "./live/giftMiniGame";
 import {
-  resolveGiftPoseAndEmotion,
   resolveGiftReaction,
   type AvatarGestureType,
   type AvatarTransformType
@@ -66,6 +66,7 @@ export default function App() {
   const [subtitleDurationMs, setSubtitleDurationMs] = useState(0);
   const [liveSpotlight, setLiveSpotlight] = useState<LiveSpotlightCard | null>(null);
   const [mvpUser, setMvpUser] = useState<{ user: string; score: number } | null>(null);
+  const [sfxEvent, setSfxEvent] = useState<{ kind: MemeSfxKind; seq: number } | null>(null);
   const mvpScoresRef = useRef<Map<string, number>>(new Map());
   const [liveChatFeed, setLiveChatFeed] = useState<LiveChatFeedItem[]>([]);
   const [giftMiniGame, setGiftMiniGame] = useState<GiftMiniGameState | null>(null);
@@ -530,13 +531,9 @@ export default function App() {
         const reaction = resolveGiftReaction(ev.giftName, ev.giftCount ?? 1, ev.diamondCount ?? 0);
         setEmotion(reaction.emotion);
         setGestureSignal({ type: reaction.gesture, seq: Date.now() });
-        audioPipelineRef.current?.playGiftSfx(
-          reaction.gesture === "bonk_hit"
-            ? "bonk"
-            : reaction.gesture === "shock_jump"
-              ? "shock"
-              : "sparkle"
-        );
+        const sfxKind = resolveMemeSfxForGift(reaction.gesture, reaction.transform);
+        playMemeSfx(sfxKind);
+        setSfxEvent({ kind: sfxKind, seq: Date.now() });
         if (ev.user && ev.user.toLowerCase() !== "penonton") {
           const nextScore = (mvpScoresRef.current.get(ev.user) ?? 0) + 5 * Math.max(1, ev.giftCount ?? 1);
           mvpScoresRef.current.set(ev.user, nextScore);
@@ -938,6 +935,7 @@ export default function App() {
       subtitleDurationMs,
       liveSpotlight,
       mvpUser,
+      sfxEvent,
       liveChatFeed,
       giftMiniGame,
       mouthVolume: isSpeaking ? audioPipelineRef.current?.getMouthMetrics().volume ?? 0 : 0,
@@ -961,6 +959,7 @@ export default function App() {
     subtitleDurationMs,
     liveSpotlight,
     mvpUser,
+    sfxEvent,
     liveChatFeed,
     giftMiniGame,
     isSpeaking
@@ -1673,14 +1672,17 @@ export default function App() {
                   Reset
                 </button>
               </div>
-              <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Gift Trigger:</div>
+              <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Gift / Transform / Troll Trigger:</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                 {[
                   { label: "Rose", giftName: "Rose" },
                   { label: "Galaxy", giftName: "Galaxy" },
-                  { label: "Music", giftName: "Music" },
-                  { label: "Coffee", giftName: "Coffee" },
-                  { label: "GG", giftName: "GG" }
+                  { label: "Crown", giftName: "Crown" },
+                  { label: "Ice", giftName: "Ice" },
+                  { label: "Devil", giftName: "Devil" },
+                  { label: "Bonk Troll", giftName: "Bonk" },
+                  { label: "Shock", giftName: "Zap" },
+                  { label: "Party", giftName: "Party" }
                 ].map((g) => (
                   <button
                     key={g.label}
@@ -1688,14 +1690,65 @@ export default function App() {
                     className="nika-btn active"
                     style={{ fontSize: 10.5, padding: "3px 7px" }}
                     onClick={() => {
-                      const r = resolveGiftPoseAndEmotion(g.giftName, 1);
+                      const r = resolveGiftReaction(g.giftName, 1, 100);
                       setEmotion(r.emotion);
                       setGestureSignal({ type: r.gesture, seq: Date.now() });
+                      if (r.transform !== "none" || r.prop !== "none") {
+                        setTransformSignal({
+                          type: r.transform,
+                          prop: r.prop,
+                          seq: Date.now(),
+                          label: r.label
+                        });
+                      }
+                      const sfxKind = resolveMemeSfxForGift(r.gesture, r.transform);
+                      playMemeSfx(sfxKind);
+                      setSfxEvent({ kind: sfxKind, seq: Date.now() });
                     }}
                   >
                     {g.label}
                   </button>
                 ))}
+              </div>
+              <div style={{ fontSize: 10.5, color: "#94a3b8" }}>SFX Meme Indo & Tes HUD:</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                {MEME_SFX_LIST.map((s) => (
+                  <button
+                    key={s.kind}
+                    type="button"
+                    className="nika-btn"
+                    style={{ fontSize: 10.5, padding: "3px 7px" }}
+                    onClick={() => {
+                      playMemeSfx(s.kind);
+                      setSfxEvent({ kind: s.kind, seq: Date.now() });
+                    }}
+                  >
+                    🔊 {s.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="nika-btn"
+                  style={{ fontSize: 10.5, padding: "3px 7px", borderColor: "#c084fc" }}
+                  onClick={() =>
+                    setLiveSpotlight({
+                      kind: "comment",
+                      user: "penonton_tes",
+                      text: "Halo Nika! Cek khodam dong 😆",
+                      seq: Date.now()
+                    })
+                  }
+                >
+                  Tes DISAPA
+                </button>
+                <button
+                  type="button"
+                  className="nika-btn"
+                  style={{ fontSize: 10.5, padding: "3px 7px", borderColor: "#fbbf24" }}
+                  onClick={() => setMvpUser({ user: "sultan_tes", score: 50 })}
+                >
+                  Tes MVP
+                </button>
               </div>
               <div style={{ fontSize: 10.5, color: "#94a3b8" }}>Pose Acting:</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
@@ -1905,9 +1958,20 @@ export default function App() {
           }}
           onPreviewAvatar={(opts) => {
             if (opts.giftName) {
-              const reaction = resolveGiftPoseAndEmotion(opts.giftName, opts.giftCount ?? 1);
+              const reaction = resolveGiftReaction(opts.giftName, opts.giftCount ?? 1, 100);
               setEmotion(reaction.emotion);
               setGestureSignal({ type: reaction.gesture, seq: Date.now() });
+              if (reaction.transform !== "none" || reaction.prop !== "none") {
+                setTransformSignal({
+                  type: reaction.transform,
+                  prop: reaction.prop,
+                  seq: Date.now(),
+                  label: reaction.label
+                });
+              }
+              const sfxKind = resolveMemeSfxForGift(reaction.gesture, reaction.transform);
+              playMemeSfx(sfxKind);
+              setSfxEvent({ kind: sfxKind, seq: Date.now() });
               return;
             }
             if (opts.emotion) setEmotion(opts.emotion);

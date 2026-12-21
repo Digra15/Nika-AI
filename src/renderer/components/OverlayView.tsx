@@ -8,9 +8,11 @@ import type {
   MoodType
 } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
+import { MEME_SFX_LIST, playMemeSfx, type MemeSfxKind } from "../audio/memeSfx";
 import type { AvatarGestureType, AvatarTransformType } from "../avatar/AvatarController";
 import type { NikaGiftPropType } from "../avatar/NikaGiftProps3D";
 import { AvatarScene } from "../avatar/AvatarScene";
+import type { HudVisibility } from "../avatar/Nika2DAvatar";
 
 interface OverlayState {
   avatarState: AvatarActivityState;
@@ -31,6 +33,7 @@ interface OverlayState {
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
   mvpUser?: { user: string; score: number } | null;
+  sfxEvent?: { kind: MemeSfxKind; seq: number } | null;
   liveChatFeed?: LiveChatFeedItem[];
   giftMiniGame?: GiftMiniGameState | null;
 }
@@ -109,7 +112,17 @@ export const OverlayView: React.FC = () => {
     const saved = Number(localStorage.getItem("nika_overlay_avatar_scale"));
     return Number.isFinite(saved) && saved >= 0.45 && saved <= 1.6 ? saved : 1;
   });
+  const [hudVisibility, setHudVisibility] = useState<HudVisibility>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("nika_overlay_hud_prefs") || "null");
+      if (saved && typeof saved === "object") return saved as HudVisibility;
+    } catch {
+      // Ignore corrupt prefs
+    }
+    return { mvp: true, disapa: true, spotlight: true, subtitle: true, equalizer: true };
+  });
   const [controlsOpen, setControlsOpen] = useState(false);
+  const lastSfxSeqRef = useRef<number>(0);
 
   const mouthMetricsRef = useRef({ volume: 0, aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 });
   mouthMetricsRef.current = state.mouthMetrics ?? {
@@ -150,6 +163,10 @@ export const OverlayView: React.FC = () => {
   }, [avatarScale]);
 
   useEffect(() => {
+    localStorage.setItem("nika_overlay_hud_prefs", JSON.stringify(hudVisibility));
+  }, [hudVisibility]);
+
+  useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
     document.body.style.overflow = "hidden";
@@ -158,6 +175,10 @@ export const OverlayView: React.FC = () => {
     es.onmessage = (ev) => {
       try {
         const data = JSON.parse(ev.data) as Partial<OverlayState>;
+        if (data.sfxEvent && data.sfxEvent.seq > lastSfxSeqRef.current) {
+          lastSfxSeqRef.current = data.sfxEvent.seq;
+          playMemeSfx(data.sfxEvent.kind);
+        }
         setState((prev) => ({ ...prev, ...data }));
       } catch {
         // Ignore malformed SSE packet
@@ -283,146 +304,189 @@ export const OverlayView: React.FC = () => {
           subtitleDurationMs={state.subtitleDurationMs}
           liveSpotlight={state.liveSpotlight}
           mvpUser={state.mvpUser}
+          hudVisibility={hudVisibility}
           avatarStyle={avatarStyle}
           avatarScale={avatarScale}
           audioPipeline={stubAudioPipeline}
         />
       </div>
 
-      {/* Hover-revealed Browser Background Customizer */}
+      {/* 9:16 Portrait-safe BG, HUD & Meme SFX Controls */}
       <div
-        onMouseEnter={() => setControlsOpen(true)}
-        onMouseLeave={() => setControlsOpen(false)}
         style={{
           position: "absolute",
-          bottom: 12,
-          left: 12,
+          bottom: 10,
+          left: 8,
+          right: 8,
           zIndex: 30,
           display: "flex",
           flexDirection: "column",
-          gap: 6
+          alignItems: "flex-start",
+          gap: 6,
+          pointerEvents: "none"
         }}
       >
         {controlsOpen ? (
           <div
             style={{
-              padding: "10px 12px",
+              pointerEvents: "auto",
+              width: "100%",
+              maxWidth: 420,
+              maxHeight: "62vh",
+              overflowY: "auto",
+              padding: "10px 11px",
               borderRadius: 12,
-              background: "rgba(15, 12, 28, 0.86)",
-              border: "1px solid rgba(255,255,255,0.16)",
+              background: "rgba(15, 12, 28, 0.9)",
+              border: "1px solid rgba(255,255,255,0.18)",
               backdropFilter: "blur(14px)",
               color: "#e2e8f0",
-              fontSize: 12,
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: 6,
-              maxWidth: 460
+              fontSize: 11.5,
+              display: "grid",
+              gap: 8
             }}
           >
-            {(Object.keys(BG_PRESETS) as Array<keyof typeof BG_PRESETS>).map((key) => (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span style={{ fontWeight: 700, color: "#e9d5ff" }}>Pengaturan Overlay (9:16)</span>
               <button
-                key={key}
+                type="button"
+                className="nika-btn"
+                style={{ fontSize: 11, padding: "2px 8px" }}
+                onClick={() => setControlsOpen(false)}
+              >
+                Tutup
+              </button>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+              {(Object.keys(BG_PRESETS) as Array<keyof typeof BG_PRESETS>).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="nika-btn"
+                  style={{
+                    fontSize: 11,
+                    padding: "3px 7px",
+                    borderColor: bgPreset === key ? "#a855f7" : undefined
+                  }}
+                  onClick={() => setBgPreset(key)}
+                >
+                  {BG_PRESETS[key].label}
+                </button>
+              ))}
+              <label
+                className="nika-btn"
+                style={{ fontSize: 11, padding: "2px 7px", display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}
+              >
+                Warna
+                <input
+                  type="color"
+                  value={customColor}
+                  onChange={(e) => {
+                    setCustomColor(e.target.value);
+                    setBgPreset("custom-color");
+                  }}
+                  style={{ width: 18, height: 16, border: "none", background: "none", padding: 0, cursor: "pointer" }}
+                />
+              </label>
+              <label className="nika-btn" style={{ fontSize: 11, padding: "3px 7px", cursor: "pointer" }}>
+                Upload BG
+                <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: "none" }} />
+              </label>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+              <button
                 type="button"
                 className="nika-btn"
                 style={{
-                  fontSize: 11.5,
-                  padding: "4px 8px",
-                  borderColor: bgPreset === key ? "#a855f7" : undefined
+                  fontSize: 11,
+                  padding: "3px 8px",
+                  borderColor: avatarStyle === "wireframe" ? "#f472b6" : "#a855f7"
                 }}
-                onClick={() => setBgPreset(key)}
+                onClick={() => setAvatarStyle((s) => (s === "wireframe" ? "anime" : "wireframe"))}
               >
-                {BG_PRESETS[key].label}
+                {avatarStyle === "wireframe" ? "Wireframe 3D" : "Anime 2D"}
               </button>
-            ))}
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: "#e2e8f0" }}>
+                <span>Ukuran {Math.round(avatarScale * 100)}%</span>
+                <input
+                  type="range"
+                  min={0.45}
+                  max={1.5}
+                  step={0.05}
+                  value={avatarScale}
+                  onChange={(e) => setAvatarScale(Number(e.target.value))}
+                  style={{ width: 92, cursor: "pointer" }}
+                />
+              </label>
+            </div>
 
-            <label
-              className="nika-btn"
-              style={{ fontSize: 11.5, padding: "3px 8px", display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer" }}
-            >
-              Warna
-              <input
-                type="color"
-                value={customColor}
-                onChange={(e) => {
-                  setCustomColor(e.target.value);
-                  setBgPreset("custom-color");
-                }}
-                style={{ width: 20, height: 18, border: "none", background: "none", padding: 0, cursor: "pointer" }}
-              />
-            </label>
+            <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tampilkan HUD:</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+              <button
+                type="button"
+                className="nika-btn"
+                style={{ fontSize: 11, padding: "3px 7px", borderColor: showHud ? "#22d3ee" : undefined }}
+                onClick={() => setShowHud((v) => !v)}
+              >
+                {showHud ? "✓ Info Live" : "Info Live"}
+              </button>
+              {(
+                [
+                  ["mvp", "MVP"],
+                  ["disapa", "DISAPA"],
+                  ["spotlight", "Spotlight"],
+                  ["subtitle", "Subtitle"],
+                  ["equalizer", "Equalizer"]
+                ] as Array<[keyof HudVisibility, string]>
+              ).map(([key, label]) => {
+                const on = hudVisibility[key] !== false;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="nika-btn"
+                    style={{ fontSize: 11, padding: "3px 7px", borderColor: on ? "#a855f7" : undefined }}
+                    onClick={() => setHudVisibility((prev) => ({ ...prev, [key]: prev[key] === false }))}
+                  >
+                    {on ? `✓ ${label}` : label}
+                  </button>
+                );
+              })}
+            </div>
 
-            <label
-              className="nika-btn"
-              style={{ fontSize: 11.5, padding: "4px 8px", cursor: "pointer" }}
-            >
-              Upload BG
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleImageUpload}
-                style={{ display: "none" }}
-              />
-            </label>
-
-            <button
-              type="button"
-              className="nika-btn"
-              style={{ fontSize: 11.5, padding: "4px 8px" }}
-              onClick={() => setShowHud((v) => !v)}
-            >
-              {showHud ? "Sembunyikan HUD" : "Tampilkan HUD"}
-            </button>
-
-            <button
-              type="button"
-              className="nika-btn"
-              style={{
-                fontSize: 11.5,
-                padding: "4px 8px",
-                borderColor: avatarStyle === "wireframe" ? "#f472b6" : "#a855f7"
-              }}
-              onClick={() => setAvatarStyle((s) => (s === "wireframe" ? "anime" : "wireframe"))}
-            >
-              {avatarStyle === "wireframe" ? "🌐 Avatar: Wireframe 3D" : "🎀 Avatar: Anime 2D"}
-            </button>
-
-            <label
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                fontSize: 11.5,
-                color: "#e2e8f0",
-                padding: "2px 6px"
-              }}
-            >
-              <span>Ukuran {Math.round(avatarScale * 100)}%</span>
-              <input
-                type="range"
-                min={0.45}
-                max={1.5}
-                step={0.05}
-                value={avatarScale}
-                onChange={(e) => setAvatarScale(Number(e.target.value))}
-                style={{ width: 96, cursor: "pointer" }}
-              />
-            </label>
+            <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tes SFX Meme Indo:</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+              {MEME_SFX_LIST.map((s) => (
+                <button
+                  key={s.kind}
+                  type="button"
+                  className="nika-btn"
+                  style={{ fontSize: 10.5, padding: "3px 7px" }}
+                  onClick={() => playMemeSfx(s.kind)}
+                >
+                  🔊 {s.label}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
-          <div
+          <button
+            type="button"
+            onClick={() => setControlsOpen(true)}
             style={{
-              padding: "4px 9px",
+              pointerEvents: "auto",
+              padding: "5px 10px",
               borderRadius: 999,
-              background: "rgba(15, 12, 28, 0.38)",
-              border: "1px solid rgba(255,255,255,0.12)",
-              color: "rgba(255,255,255,0.65)",
+              background: "rgba(15, 12, 28, 0.52)",
+              border: "1px solid rgba(255,255,255,0.16)",
+              color: "rgba(255,255,255,0.8)",
               fontSize: 11,
               cursor: "pointer"
             }}
           >
             🎨 BG & HUD
-          </div>
+          </button>
         )}
       </div>
     </div>

@@ -163,6 +163,15 @@ import surprisedImg from "../assets/avatar/surprised.jpg";
 import thinkingImg from "../assets/avatar/thinking.jpg";
 import torsoImg from "../assets/avatar/torso.jpg";
 
+export interface HudVisibility {
+  mvp?: boolean;
+  disapa?: boolean;
+  spotlight?: boolean;
+  subtitle?: boolean;
+  equalizer?: boolean;
+  radar?: boolean;
+}
+
 interface Nika2DAvatarProps {
   avatarState: AvatarActivityState;
   emotion: EmotionType;
@@ -178,6 +187,7 @@ interface Nika2DAvatarProps {
   subtitleDurationMs?: number;
   liveSpotlight?: LiveSpotlightCard | null;
   mvpUser?: { user: string; score: number } | null;
+  hudVisibility?: HudVisibility;
   avatarStyle?: "anime" | "wireframe";
   hideCharacter?: boolean;
   audioPipeline: AudioPipeline;
@@ -360,27 +370,25 @@ function drawMvpBadge(
   ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Inter", sans-serif`;
   const label = `MVP · @${mvp.user}`;
   const textW = ctx.measureText(label).width;
-  const padX = 12;
-  const pillW = Math.min(w * 0.44, textW + padX * 2 + 8);
-  const pillH = fontSize + 14;
-  const x = w - pillW - Math.max(14, w * 0.03);
-  const y = Math.max(18, h * 0.032);
+  const padX = 14;
+  const pillW = Math.min(w * 0.72, textW + padX * 2);
+  const pillH = fontSize + 12;
+  // 9:16 portrait-safe: centered neatly below N . I . K . A header so it never clips off the side
+  const x = (w - pillW) * 0.5;
+  const y = Math.max(82, h * 0.125);
 
-  ctx.fillStyle = "rgba(10, 12, 24, 0.78)";
-  ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+  ctx.fillStyle = "rgba(10, 12, 24, 0.8)";
+  ctx.strokeStyle = "rgba(251, 191, 36, 0.6)";
   ctx.lineWidth = 1.2;
-  ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
-  ctx.shadowBlur = 12;
   ctx.beginPath();
   ctx.roundRect(x, y, pillW, pillH, 999);
   ctx.fill();
   ctx.stroke();
 
-  ctx.shadowBlur = 0;
   ctx.fillStyle = "#fde68a";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(label, x + pillW * 0.5, y + pillH * 0.5 + 0.5, pillW - 14);
+  ctx.fillText(label, x + pillW * 0.5, y + pillH * 0.5 + 0.5, pillW - 16);
   ctx.restore();
 }
 
@@ -392,27 +400,24 @@ function drawDisapaMiniCard(
 ): void {
   if (!card || !card.user) return;
   ctx.save();
-  const cardW = Math.min(w * 0.34, 195);
-  const cardH = 52;
-  const pad = Math.max(14, w * 0.028);
-  const x = w - cardW - pad;
-  const y = h * 0.785 - cardH * 0.5;
-  const avatarR = 17;
+  const cardW = Math.min(w * 0.68, 250);
+  const cardH = 46;
+  // 9:16 portrait-safe: centered compact pill cleanly above the spotlight box
+  const x = (w - cardW) * 0.5;
+  const y = h * 0.565 - cardH * 0.5;
+  const avatarR = 15;
   const avatarCx = x + 10 + avatarR;
   const avatarCy = y + cardH * 0.5;
   const accent = card.kind === "gift" ? "#fbbf24" : card.kind === "like_milestone" ? "#fb7185" : "#c084fc";
 
-  ctx.fillStyle = "rgba(10, 12, 22, 0.84)";
+  ctx.fillStyle = "rgba(10, 12, 22, 0.86)";
   ctx.strokeStyle = accent;
   ctx.lineWidth = 1.3;
-  ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
-  ctx.shadowBlur = 14;
   ctx.beginPath();
-  ctx.roundRect(x, y, cardW, cardH, 14);
+  ctx.roundRect(x, y, cardW, cardH, 999);
   ctx.fill();
   ctx.stroke();
 
-  ctx.shadowBlur = 0;
   const avatarImg = getCachedAvatarImage(card.avatarUrl);
   ctx.save();
   ctx.beginPath();
@@ -424,7 +429,7 @@ function drawDisapaMiniCard(
     ctx.fillStyle = "rgba(168, 85, 247, 0.35)";
     ctx.fillRect(avatarCx - avatarR, avatarCy - avatarR, avatarR * 2, avatarR * 2);
     ctx.fillStyle = "#f8fafc";
-    ctx.font = `700 13px "Plus Jakarta Sans", sans-serif`;
+    ctx.font = `700 12px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(card.user.slice(0, 1).toUpperCase(), avatarCx, avatarCy + 1);
@@ -432,22 +437,22 @@ function drawDisapaMiniCard(
   ctx.restore();
 
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
   ctx.stroke();
 
   const textX = avatarCx + avatarR + 10;
-  const maxTextW = cardW - (textX - x) - 10;
+  const maxTextW = cardW - (textX - x) - 16;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillStyle = accent;
   ctx.font = `700 9.5px "Plus Jakarta Sans", "Inter", sans-serif`;
-  ctx.fillText(card.kind === "gift" ? "GIFT" : "DISAPA", textX, y + 11, maxTextW);
+  ctx.fillText(card.kind === "gift" ? "GIFT" : card.kind === "like_milestone" ? "LIKE" : "DISAPA", textX, y + 9, maxTextW);
 
   ctx.fillStyle = "#f8fafc";
   ctx.font = `700 12.5px "Plus Jakarta Sans", "Inter", sans-serif`;
-  ctx.fillText(`@${card.user}`, textX, y + 25, maxTextW);
+  ctx.fillText(`@${card.user}`, textX, y + 22, maxTextW);
   ctx.restore();
 }
 
@@ -1252,6 +1257,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   subtitleDurationMs = 0,
   liveSpotlight = null,
   mvpUser = null,
+  hudVisibility,
   avatarStyle = "anime",
   hideCharacter = false,
   audioPipeline
@@ -1275,6 +1281,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleDurationMs,
     liveSpotlight,
     mvpUser,
+    hudVisibility,
     avatarStyle,
     hideCharacter
   });
@@ -1291,6 +1298,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     subtitleDurationMs,
     liveSpotlight,
     mvpUser,
+    hudVisibility,
     avatarStyle,
     hideCharacter
   };
@@ -2247,9 +2255,16 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       ctx.restore();
 
       // 3i. Live Comment / Gift / Like Milestone Spotlight Card + compact DISAPA mini card + MVP badge
-      drawLiveSpotlightCard(ctx, rig.w, rig.h, anim.t, stateRef.current.liveSpotlight, holoPal);
-      drawDisapaMiniCard(ctx, rig.w, rig.h, stateRef.current.liveSpotlight);
-      drawMvpBadge(ctx, rig.w, rig.h, stateRef.current.mvpUser);
+      const hv = stateRef.current.hudVisibility;
+      if (hv?.spotlight !== false) {
+        drawLiveSpotlightCard(ctx, rig.w, rig.h, anim.t, stateRef.current.liveSpotlight, holoPal);
+      }
+      if (hv?.disapa !== false) {
+        drawDisapaMiniCard(ctx, rig.w, rig.h, stateRef.current.liveSpotlight);
+      }
+      if (hv?.mvp !== false) {
+        drawMvpBadge(ctx, rig.w, rig.h, stateRef.current.mvpUser);
+      }
 
       // 4. Hologram Computer Screen when browsing / researching (or browsing_holo gesture)
       const curPose = ctrl.gesture.getActiveGesture(now);
@@ -2265,12 +2280,12 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       }
 
       // 6. Hologram audio spectrum when Nika is speaking
-      if (act === "talking" || act === "laughing" || mouth.volume > 0.025) {
+      if (hv?.equalizer !== false && (act === "talking" || act === "laughing" || mouth.volume > 0.025)) {
         drawHologramSpectrum(ctx, rig.w, rig.h, anim.t, mouth);
       }
 
       // 7. Live subtitle overlay (synced to Electron, Browser Overlay, and Virtual Cam)
-      if (stateRef.current.subtitleText) {
+      if (hv?.subtitle !== false && stateRef.current.subtitleText) {
         drawHologramSubtitle(
           ctx,
           rig.w,
