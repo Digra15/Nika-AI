@@ -115,8 +115,8 @@ def _register_tts_pcm_voiceprint(pcm_bytes: bytes, sr: int) -> None:
 
 
 async def _load_models():
-    # Start Local Chatterbox (single-model multilingual GPU CUDA) warmup immediately at startup
-    if tts_manager.chatterbox_local.is_available():
+    # Keep Chatterbox opt-in only (env NIKA_WARM_CHATTERBOX=1) so it never eats RAM/VRAM during startup
+    if os.getenv("NIKA_WARM_CHATTERBOX", "0") == "1" and tts_manager.chatterbox_local.is_available():
         async def _warm_chatterbox():
             try:
                 print("[voice-sidecar] Loading Local Chatterbox (GPU CUDA)...", flush=True)
