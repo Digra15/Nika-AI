@@ -55,6 +55,7 @@ def main() -> None:
     hf_dir = Path(__file__).resolve().parent / "models" / ".hf_cache"
     hf_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("HF_HOME", str(hf_dir))
+    os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
     use_cuda = torch.cuda.is_available() and os.environ.get("NIKA_STT_DEVICE", "auto") != "cpu"
     device = "cuda" if use_cuda else "cpu"
@@ -65,8 +66,19 @@ def main() -> None:
 
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS  # type: ignore
 
-    # Single-model loader: loads only Chatterbox Multilingual TTS (no extra ASR/Whisper models)
-    model = ChatterboxMultilingualTTS.from_pretrained(device=device)
+    local_dir = Path(__file__).resolve().parent / "models" / "chatterbox"
+    required_files = (
+        "ve.pt",
+        "t3_mtl23ls_v2.safetensors",
+        "s3gen.pt",
+        "grapheme_mtl_merged_expanded_v1.json",
+    )
+    if all((local_dir / f).exists() for f in required_files):
+        # Load strictly from local disk — never hit HuggingFace or re-download
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        model = ChatterboxMultilingualTTS.from_local(local_dir, device=device)
+    else:
+        model = ChatterboxMultilingualTTS.from_pretrained(device=device)
     if use_cuda:
         try:
             torch.cuda.empty_cache()

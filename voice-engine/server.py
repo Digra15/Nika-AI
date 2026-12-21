@@ -115,6 +115,18 @@ def _register_tts_pcm_voiceprint(pcm_bytes: bytes, sr: int) -> None:
 
 
 async def _load_models():
+    # Start Local Chatterbox (single-model multilingual GPU CUDA) warmup immediately at startup
+    if tts_manager.chatterbox_local.is_available():
+        async def _warm_chatterbox():
+            try:
+                print("[voice-sidecar] Loading Local Chatterbox (GPU CUDA)...", flush=True)
+                await asyncio.to_thread(tts_manager.chatterbox_local.load)
+                print("[voice-sidecar] Local Chatterbox ready", flush=True)
+            except Exception as exc:
+                print(f"[voice-sidecar] Failed to load Local Chatterbox: {exc}", flush=True)
+
+        asyncio.create_task(_warm_chatterbox())
+
     # Start Local OmniVoice (GPU CUDA) warmup immediately at startup without blocking VAD/STT/Pocket
     if tts_manager.omnivoice_local.is_available():
         async def _warm_omnivoice():
@@ -173,6 +185,7 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        tts_manager.chatterbox_local.stop()
         tts_manager.omnivoice_local.stop()
 
 
