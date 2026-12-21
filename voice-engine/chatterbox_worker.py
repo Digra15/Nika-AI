@@ -64,7 +64,9 @@ def main() -> None:
         torch.backends.cuda.matmul.allow_tf32 = True
         torch.backends.cudnn.benchmark = True
 
-    from chatterbox.mtl_tts import ChatterboxMultilingualTTS  # type: ignore
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS, SUPPORTED_LANGUAGES  # type: ignore
+
+    SUPPORTED_LANGUAGES_SET = set(SUPPORTED_LANGUAGES.keys()) if isinstance(SUPPORTED_LANGUAGES, dict) else set(SUPPORTED_LANGUAGES)
 
     local_dir = Path(__file__).resolve().parent / "models" / "chatterbox"
     required_files = (
@@ -125,7 +127,12 @@ def main() -> None:
                 raise ValueError("No speakable text after tag stripping")
 
             lang_code = str(req.get("language") or "id").lower()
-            language_id = "id" if lang_code.startswith("id") else "en" if lang_code.startswith("en") else lang_code
+            if lang_code.startswith("id"):
+                language_id = "id" if "id" in SUPPORTED_LANGUAGES_SET else "ms"
+            elif lang_code.startswith("en"):
+                language_id = "en"
+            else:
+                language_id = lang_code if lang_code in SUPPORTED_LANGUAGES_SET else "ms"
 
             if "exaggeration" in req:
                 exag = float(req["exaggeration"])
