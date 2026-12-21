@@ -469,8 +469,8 @@ class PocketTTSAdapter(TTSAdapter):
 
         self._model = TTSModel.load_model(
             str(self._config_base),
-            temp=0.10,
-            eos_threshold=-6.0,
+            temp=0.30,
+            eos_threshold=-2.0,
         )
         if self._device == "cuda":
             try:
@@ -508,7 +508,9 @@ class PocketTTSAdapter(TTSAdapter):
         sample_rate = int(self._model.sample_rate)
         segments: list[np.ndarray] = []
         for clause, pause_sec in self._split_clauses_with_pauses(text):
-            audio = self._model.generate_audio(self._voice_state, clause)
+            audio = self._model.generate_audio(
+                self._voice_state, clause, frames_after_eos=4, copy_state=True
+            )
             arr = np.asarray(audio.detach().cpu().numpy(), dtype=np.float32)
             arr = np.clip(arr * 1.85, -0.98, 0.98)
             segments.append(arr)
@@ -528,7 +530,9 @@ class PocketTTSAdapter(TTSAdapter):
 
         def _gen() -> Iterator[bytes]:
             for clause, pause_sec in clauses:
-                for chunk in self._model.generate_audio_stream(self._voice_state, clause):
+                for chunk in self._model.generate_audio_stream(
+                    self._voice_state, clause, frames_after_eos=4, copy_state=True
+                ):
                     arr = np.asarray(chunk.detach().cpu().numpy(), dtype=np.float32)
                     arr = np.clip(arr * 1.85, -0.98, 0.98)
                     yield (arr * 32767.0).astype(np.int16).tobytes()
