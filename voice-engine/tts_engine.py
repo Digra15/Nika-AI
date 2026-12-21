@@ -492,15 +492,15 @@ class PocketTTSAdapter(TTSAdapter):
             punct = parts[i + 1] if i + 1 < len(parts) else ""
             i += 2 if punct else 1
             candidate = (buf + " " + seg).strip() if buf else seg.strip()
-            if punct and len(candidate) >= 18:
-                pause_sec = 0.20 if punct == "," else 0.32
+            if punct and len(candidate) >= 30:
+                pause_sec = 0.12 if punct == "," else 0.20
                 clauses.append((candidate + punct, pause_sec))
                 buf = ""
             else:
                 buf = candidate + (punct if punct else "")
         if buf.strip():
-            clauses.append((buf.strip(), 0.22))
-        return clauses or [(text.strip(), 0.22)]
+            clauses.append((buf.strip(), 0.14))
+        return clauses or [(text.strip(), 0.14)]
 
     def synthesize_wav(self, text: str, voice: str = "", speed: float = 1.0) -> bytes:
         self.load()
@@ -529,14 +529,20 @@ class PocketTTSAdapter(TTSAdapter):
         clauses = self._split_clauses_with_pauses(text)
 
         def _gen() -> Iterator[bytes]:
+            step = 65536
             for clause, pause_sec in clauses:
-                for chunk in self._model.generate_audio_stream(
+                # Buffer full clause first so CPU jitter never creates micro-gaps/stuttering in Web Audio
+                audio = self._model.generate_audio(
                     self._voice_state, clause, frames_after_eos=4, copy_state=True
-                ):
-                    arr = np.asarray(chunk.detach().cpu().numpy(), dtype=np.float32)
-                    arr = np.clip(arr * 1.85, -0.98, 0.98)
-                    yield (arr * 32767.0).astype(np.int16).tobytes()
-                yield np.zeros(int(sample_rate * pause_sec), dtype=np.int16).tobytes()
+                )
+                arr = np.asarray(audio.detach().cpu().numpy(), dtype=np.float32)
+                arr = np.clip(arr * 1.85, -0.98, 0.98)
+                pcm = np.concatenate(
+                    [arr, np.zeros(int(sample_rate * pause_sec), dtype=np.float32)]
+                )
+                raw = (pcm * 32767.0).astype(np.int16).tobytes()
+                for i in range(0, len(raw), step):
+                    yield raw[i : i + step]
 
         return sample_rate, _gen()
 

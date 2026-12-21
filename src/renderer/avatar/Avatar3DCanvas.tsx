@@ -323,6 +323,7 @@ function VRMModel({
             wireframe: true,
             transparent: true,
             opacity: 0.36,
+            depthWrite: false,
             polygonOffset: true,
             polygonOffsetFactor: -1,
             polygonOffsetUnits: -1,
@@ -953,7 +954,7 @@ const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
 
   return (
     <Canvas
-      dpr={[1, 1.25]}
+      dpr={props.wireframeHolo ? 1 : [1, 1.25]}
       camera={{ position: camPos, fov: props.wireframeHolo ? 30 : 35 }}
       shadows={!props.wireframeHolo}
       gl={{
@@ -968,10 +969,9 @@ const Avatar3DCanvas: React.FC<Avatar3DCanvasProps> = (props) => {
       }}
     >
       {!props.petMode && <color attach="background" args={["#07040f"]} />}
-      <ambientLight intensity={0.75} />
-      <directionalLight position={[2, 3, 2]} intensity={1.4} color="#e9d5ff" />
-      <pointLight position={[-2, 1.5, 1.5]} intensity={1.1} color="#22d3ee" />
-      <pointLight position={[2, 1.2, -1]} intensity={0.9} color="#a855f7" />
+      <ambientLight intensity={0.85} />
+      <directionalLight position={[2, 3, 2]} intensity={1.45} color="#e9d5ff" />
+      <hemisphereLight args={["#22d3ee", "#a855f7", 0.65]} />
       <VRMModel {...props} />
       <OrbitControls target={targetPos} enablePan={false} minDistance={0.55} maxDistance={4.5} />
     </Canvas>
