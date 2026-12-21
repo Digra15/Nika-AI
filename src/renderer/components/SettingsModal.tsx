@@ -688,6 +688,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }
                     >
                       <option value="auto">Auto (OmniVoice Lokal / VoiceStudio / Pocket ID / Kokoro EN)</option>
+                      <option value="chatterbox-local">Chatterbox Lokal (Single-Model Multilingual, Ekspresif)</option>
                       <option value="omnivoice-local">OmniVoice Lokal (GPU CUDA, Tanpa VoiceStudio)</option>
                       <option value="voicestudio">VoiceStudio Headless (127.0.0.1:3900)</option>
                       <option value="pocket">Pocket TTS (Nika Voice Clone Offline)</option>
