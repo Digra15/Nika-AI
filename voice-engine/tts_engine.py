@@ -1168,12 +1168,143 @@ class SupertonicAdapter(TTSAdapter):
         return sr, _gen()
 
 
+class LocalF5TTSAdapter(TTSAdapter):
+    """Opt-in headless F5-TTS Indo V2 worker (zero-shot Nika clone, on-demand)."""
+
+    name = "f5tts-local"
+
+    def __init__(self) -> None:
+        self.worker_script = Path(__file__).resolve().parent / "f5tts_worker.py"
+        default_py = Path(__file__).resolve().parent / ".venv" / "Scripts" / "python.exe"
+        self.python_exe = os.environ.get("NIKA_F5TTS_PYTHON", str(default_py))
+        self.model_dir = MODELS_DIR / "f5-tts-indo-v2"
+        self._lock = threading.Lock()
+        self._proc: Optional[subprocess.Popen[str]] = None
+        self._ready = False
+
+    def is_available(self) -> bool:
+        return (
+            self.worker_script.exists()
+            and Path(self.python_exe).exists()
+            and self.model_dir.exists()
+            and any(self.model_dir.rglob("*.pt"))
+        )
+
+    def is_ready(self) -> bool:
+        return self._ready and self._proc is not None and self._proc.poll() is None
+
+    def _ensure_worker_locked(self) -> subprocess.Popen[str]:
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+        if not self.is_available():
+            raise RuntimeError("Local F5-TTS worker, venv, or model checkpoint not found")
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.Popen(
+            [self.python_exe, str(self.worker_script)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            creationflags=creationflags,
+        )
+        assert proc.stdout is not None
+        while True:
+            line = proc.stdout.readline()
+            if not line:
+                rc = proc.poll()
+                raise RuntimeError(f"Local F5-TTS worker exited during startup (code={rc})")
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                payload = json.loads(line)
+            except Exception:
+                continue
+            if payload.get("ready"):
+                self._proc = proc
+                self._ready = True
+                return proc
+            if payload.get("error"):
+                proc.terminate()
+                self._ready = False
+                raise RuntimeError(f"Local F5-TTS worker failed: {payload['error']}")
+
+    def stop(self) -> None:
+        with self._lock:
+            self._ready = False
+            proc = self._proc
+            self._proc = None
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+
+    def _synthesize_pcm(self, text: str, speed: float = 1.0) -> tuple[int, bytes]:
+        req_line = json.dumps({"text": text, "speed": max(0.7, min(1.4, float(speed)))}, ensure_ascii=False) + "\n"
+        with self._lock:
+            for attempt in range(2):
+                proc = self._ensure_worker_locked()
+                assert proc.stdin is not None and proc.stdout is not None
+                try:
+                    proc.stdin.write(req_line)
+                    proc.stdin.flush()
+                    while True:
+                        line = proc.stdout.readline()
+                        if not line:
+                            raise EOFError("Local F5-TTS worker closed stdout")
+                        line = line.strip()
+                        if not line.startswith("{"):
+                            continue
+                        resp = json.loads(line)
+                        if not resp.get("ok"):
+                            raise RuntimeError(resp.get("error", "Local F5-TTS synthesis error"))
+                        return int(resp.get("sample_rate", 24000)), base64.b64decode(resp["pcm_b64"])
+                except (BrokenPipeError, EOFError, OSError) as exc:
+                    self._proc = None
+                    self._ready = False
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                    if attempt == 1:
+                        raise RuntimeError(f"Local F5-TTS worker communication failed: {exc}") from exc
+        raise RuntimeError("Local F5-TTS synthesis failed")
+
+    def synthesize_wav(self, text: str, voice_id: str = "", speed: float = 1.0) -> bytes:
+        sr, pcm_bytes = self._synthesize_pcm(text, speed=speed)
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm_bytes)
+        return buf.getvalue()
+
+    def synthesize_pcm_stream(self, text: str, voice_id: str = "", speed: float = 1.0) -> tuple[int, Iterator[bytes]]:
+        sr, pcm_bytes = self._synthesize_pcm(text, speed=speed)
+
+        def _gen() -> Iterator[bytes]:
+            step = 65536
+            for i in range(0, len(pcm_bytes), step):
+                yield pcm_bytes[i : i + step]
+
+        return sr, _gen()
+
+
 class TTSManager:
     """Manages local TTS adapters with automatic language-aware routing."""
 
     def __init__(self, device: str = "cpu") -> None:
         use_cuda = device == "cuda"
         self.supertonic = SupertonicAdapter()
+        self.f5tts_local = LocalF5TTSAdapter()
         self.chatterbox_local = LocalChatterboxAdapter()
         self.omnivoice_local = LocalOmniVoiceAdapter()
         self.voicestudio = VoiceStudioAdapter()
@@ -1186,6 +1317,8 @@ class TTSManager:
         engines: list[str] = []
         if self.supertonic.is_available():
             engines.append("supertonic")
+        if self.f5tts_local.is_available():
+            engines.append("f5tts-local")
         if self.chatterbox_local.is_available():
             engines.append("chatterbox-local")
         if self.voicestudio.is_available():
@@ -1220,6 +1353,12 @@ class TTSManager:
                 return self.supertonic.synthesize_wav(raw_for_tags, voice_id, speed, language=lang), "supertonic"
             except Exception as exc:
                 print(f"[TTSManager] Supertonic failed ({exc}), falling back.", flush=True)
+
+        if engine == "f5tts-local" and self.f5tts_local.is_available():
+            try:
+                return self.f5tts_local.synthesize_wav(text, voice_id, speed), "f5tts-local"
+            except Exception as exc:
+                print(f"[TTSManager] Local F5-TTS failed ({exc}), falling back.", flush=True)
 
         # Legacy saved config "omnivoice-local" now routes directly to lighter Chatterbox worker
         if engine in ("chatterbox-local", "omnivoice-local"):
@@ -1298,6 +1437,13 @@ class TTSManager:
                 return sr, "supertonic", gen
             except Exception as exc:
                 print(f"[TTSManager] Supertonic stream failed ({exc}), falling back.", flush=True)
+
+        if engine == "f5tts-local" and self.f5tts_local.is_available():
+            try:
+                sr, gen = self.f5tts_local.synthesize_pcm_stream(text, voice_id, speed)
+                return sr, "f5tts-local", gen
+            except Exception as exc:
+                print(f"[TTSManager] Local F5-TTS stream failed ({exc}), falling back.", flush=True)
 
         if engine in ("chatterbox-local", "omnivoice-local"):
             try:

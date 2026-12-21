@@ -180,6 +180,7 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        tts_manager.f5tts_local.stop()
         tts_manager.chatterbox_local.stop()
 
 
