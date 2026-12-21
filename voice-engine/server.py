@@ -144,6 +144,13 @@ async def _load_models():
             print(f"[voice-sidecar] Failed to load STT model '{stt_engine.model_name}': {exc}", flush=True)
 
     async def load_tts():
+        if tts_manager.supertonic.is_available():
+            try:
+                print("[voice-sidecar] Loading Supertonic 3 (ONNX CPU, 0 VRAM)...", flush=True)
+                await asyncio.to_thread(tts_manager.supertonic.load)
+                print("[voice-sidecar] Supertonic 3 ready", flush=True)
+            except Exception as exc:
+                print(f"[voice-sidecar] Failed to load Supertonic 3: {exc}", flush=True)
         if tts_manager.pocket.is_available():
             try:
                 print("[voice-sidecar] Loading Pocket TTS (Nika voice clone)...", flush=True)

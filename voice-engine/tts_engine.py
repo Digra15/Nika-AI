@@ -1041,11 +1041,111 @@ class LocalChatterboxAdapter(TTSAdapter):
         return sample_rate, _gen()
 
 
+class SupertonicAdapter(TTSAdapter):
+    """Lightweight ONNX CPU multilingual TTS (31 languages incl. ID/EN, 0 MB VRAM, expression tags)."""
+
+    name = "supertonic"
+
+    def __init__(self) -> None:
+        self._tts = None
+        self._styles: dict[str, object] = {}
+        self._lock = threading.Lock()
+        self._default_voice = os.environ.get("NIKA_SUPERTONIC_VOICE", "F1").strip() or "F1"
+        self._steps = int(os.environ.get("NIKA_SUPERTONIC_STEPS", "8"))
+        self._available = False
+        try:
+            import supertonic  # noqa: F401
+            self._available = True
+        except Exception:
+            self._available = False
+
+    def is_available(self) -> bool:
+        return self._available
+
+    @property
+    def is_ready(self) -> bool:
+        return self._tts is not None
+
+    @staticmethod
+    def _map_tags_for_supertonic(text: str) -> str:
+        s = re.sub(r"\[(laughs?|laughter|giggles?|chuckles?)\]", " <laugh> ", text, flags=re.IGNORECASE)
+        s = re.sub(r"\[(sigh|sighs|helah\s*napas)\]", " <sigh> ", s, flags=re.IGNORECASE)
+        s = re.sub(r"\[(breath|breaths|napas)\]", " <breath> ", s, flags=re.IGNORECASE)
+        s = re.sub(r"\[[^\]]+\]", " ", s)
+        s = re.sub(r"\s+", " ", s).strip()
+        return s
+
+    def load(self) -> None:
+        if self.is_ready or not self._available:
+            return
+        with self._lock:
+            if self._tts is not None:
+                return
+            os.environ.setdefault("HF_HOME", str(MODELS_DIR / ".hf_cache"))
+            os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+            from supertonic import TTS
+
+            self._tts = TTS(model="supertonic-3", auto_download=True)
+            self._styles[self._default_voice] = self._tts.get_voice_style(voice_name=self._default_voice)
+
+    def _synthesize_pcm(self, raw_text: str, speed: float = 1.0, language: str = "id", voice_id: str = "") -> tuple[int, bytes]:
+        self.load()
+        assert self._tts is not None
+        clean = self._map_tags_for_supertonic(raw_text)
+        if not clean:
+            raise ValueError("No speakable text for Supertonic")
+        lang = "id" if language == "id" else "en" if language == "en" else language
+        vname = voice_id if voice_id in ("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5") else self._default_voice
+        with self._lock:
+            style = self._styles.get(vname)
+            if style is None:
+                style = self._tts.get_voice_style(voice_name=vname)
+                self._styles[vname] = style
+            wav, _dur = self._tts.synthesize(
+                text=clean,
+                voice_style=style,
+                lang=lang,
+                total_steps=max(4, min(16, self._steps)),
+                speed=max(0.7, min(1.8, float(speed))),
+                silence_duration=0.12,
+            )
+        sr = int(getattr(self._tts, "sample_rate", 44100))
+        arr = np.asarray(wav, dtype=np.float32).squeeze()
+        if arr.ndim > 1:
+            arr = arr.mean(axis=0)
+        peak = float(np.max(np.abs(arr))) if arr.size else 0.0
+        if peak > 0.98:
+            arr = arr / peak * 0.98
+        pcm16 = (np.clip(arr, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+        return sr, pcm16
+
+    def synthesize_wav(self, text: str, voice_id: str = "", speed: float = 1.0, language: str = "id") -> bytes:
+        sr, pcm_bytes = self._synthesize_pcm(text, speed=speed, language=language, voice_id=voice_id)
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(pcm_bytes)
+        return buf.getvalue()
+
+    def synthesize_pcm_stream(self, text: str, voice_id: str = "", speed: float = 1.0, language: str = "id") -> tuple[int, Iterator[bytes]]:
+        sr, pcm_bytes = self._synthesize_pcm(text, speed=speed, language=language, voice_id=voice_id)
+
+        def _gen() -> Iterator[bytes]:
+            step = 65536
+            for i in range(0, len(pcm_bytes), step):
+                yield pcm_bytes[i : i + step]
+
+        return sr, _gen()
+
+
 class TTSManager:
     """Manages local TTS adapters with automatic language-aware routing."""
 
     def __init__(self, device: str = "cpu") -> None:
         use_cuda = device == "cuda"
+        self.supertonic = SupertonicAdapter()
         self.chatterbox_local = LocalChatterboxAdapter()
         self.omnivoice_local = LocalOmniVoiceAdapter()
         self.voicestudio = VoiceStudioAdapter()
@@ -1056,6 +1156,8 @@ class TTSManager:
 
     def active_engines(self) -> list[str]:
         engines: list[str] = []
+        if self.supertonic.is_available():
+            engines.append("supertonic")
         if self.chatterbox_local.is_available():
             engines.append("chatterbox-local")
         if self.voicestudio.is_available():
@@ -1079,10 +1181,17 @@ class TTSManager:
         speed: float = 1.0,
         language_hint: Optional[str] = None,
     ) -> tuple[bytes, str]:
+        raw_for_tags = text
         text = clean_text_for_tts(text)
         if not text:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
+
+        if engine == "supertonic" and self.supertonic.is_available():
+            try:
+                return self.supertonic.synthesize_wav(raw_for_tags, voice_id, speed, language=lang), "supertonic"
+            except Exception as exc:
+                print(f"[TTSManager] Supertonic failed ({exc}), falling back.", flush=True)
 
         # Legacy saved config "omnivoice-local" now routes directly to lighter Chatterbox worker
         if engine in ("chatterbox-local", "omnivoice-local"):
@@ -1154,6 +1263,13 @@ class TTSManager:
         if not text:
             raise ValueError("No speakable text after sanitization")
         lang = language_hint if language_hint in ("id", "en") else detect_text_language(text)
+
+        if engine == "supertonic" and self.supertonic.is_available():
+            try:
+                sr, gen = self.supertonic.synthesize_pcm_stream(raw_text, voice_id, speed, language=lang)
+                return sr, "supertonic", gen
+            except Exception as exc:
+                print(f"[TTSManager] Supertonic stream failed ({exc}), falling back.", flush=True)
 
         if engine in ("chatterbox-local", "omnivoice-local"):
             try:

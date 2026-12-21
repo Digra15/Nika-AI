@@ -688,6 +688,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }
                     >
                       <option value="auto">Auto (Chatterbox Lokal / VoiceStudio / Pocket ID / Kokoro EN)</option>
+                      <option value="supertonic">Supertonic 3 (ONNX CPU, 0 VRAM, 31 Bahasa + Tag)</option>
                       <option value="chatterbox-local">Chatterbox Lokal (Single-Model Multilingual, Ekspresif)</option>
                       <option value="voicestudio">VoiceStudio Headless (127.0.0.1:3900)</option>
                       <option value="pocket">Pocket TTS (Nika Voice Clone Offline)</option>
