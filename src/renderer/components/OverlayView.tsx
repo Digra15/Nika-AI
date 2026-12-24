@@ -8,8 +8,12 @@ import type {
   MoodType
 } from "../../shared/types/index";
 import type { AudioPipeline } from "../audio/AudioPipeline";
-import { MEME_SFX_LIST, playMemeSfx, type MemeSfxKind } from "../audio/memeSfx";
-import type { AvatarGestureType, AvatarTransformType } from "../avatar/AvatarController";
+import { MEME_SFX_LIST, playMemeSfx, resolveMemeSfxForGift, type MemeSfxKind } from "../audio/memeSfx";
+import {
+  resolveGiftReaction,
+  type AvatarGestureType,
+  type AvatarTransformType
+} from "../avatar/AvatarController";
 import type { NikaGiftPropType } from "../avatar/NikaGiftProps3D";
 import { AvatarScene } from "../avatar/AvatarScene";
 import type { HudElementKey, HudLayout, HudVisibility } from "../avatar/Nika2DAvatar";
@@ -149,6 +153,89 @@ export const OverlayView: React.FC = () => {
     return {};
   });
   const [editHudMode, setEditHudMode] = useState(false);
+  const [webModeAvailable, setWebModeAvailable] = useState(false);
+  const [webAiMode, setWebAiMode] = useState<"auto" | "gemini-live" | "pipecat">("auto");
+  const [webKeysText, setWebKeysText] = useState("");
+  const [webKeyMode, setWebKeyMode] = useState<"fallback" | "round-robin">("fallback");
+  const [webVoice, setWebVoice] = useState("Aoede");
+  const [webGeminiModel, setWebGeminiModel] = useState("models/gemini-live-1");
+  const [webRouterUrl, setWebRouterUrl] = useState("http://127.0.0.1:20128/v1");
+  const [webRouterKey, setWebRouterKey] = useState("");
+  const [webRouterModel, setWebRouterModel] = useState("");
+  const [webTtsEngine, setWebTtsEngine] = useState("pocket");
+  const [webTtsVoiceId, setWebTtsVoiceId] = useState("NIKA");
+  const [webSystemPrompt, setWebSystemPrompt] = useState("");
+  const [webTiktok, setWebTiktok] = useState("");
+  const [webTestChat, setWebTestChat] = useState("");
+  const [webStatusMsg, setWebStatusMsg] = useState<string | null>(null);
+  useEffect(() => {
+    void fetch("/api/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setWebModeAvailable(true);
+        setWebAiMode(data.aiMode === "gemini-live" || data.aiMode === "pipecat" ? data.aiMode : "auto");
+        setWebKeysText(Array.isArray(data.geminiApiKeys) ? data.geminiApiKeys.join("\n") : "");
+        setWebKeyMode(data.geminiKeyMode === "round-robin" ? "round-robin" : "fallback");
+        setWebVoice(data.geminiVoice || "Aoede");
+        setWebGeminiModel(data.geminiModel || "models/gemini-live-1");
+        setWebRouterUrl(data.routerBaseUrl || "http://127.0.0.1:20128/v1");
+        setWebRouterKey(data.routerApiKey || "");
+        setWebRouterModel(data.routerModel || "");
+        setWebTtsEngine(data.ttsEngine || "pocket");
+        setWebTtsVoiceId(data.ttsVoiceId || "NIKA");
+        setWebSystemPrompt(data.systemPrompt || "");
+        setWebTiktok(data.tiktokUsername || "");
+      })
+      .catch(() => {});
+  }, []);
+  const saveWebSettings = async () => {
+    const geminiApiKeys = webKeysText.split(/\r?\n|,/).map((s) => s.trim()).filter(Boolean);
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        aiMode: webAiMode,
+        geminiApiKeys,
+        geminiKeyMode: webKeyMode,
+        geminiVoice: webVoice,
+        geminiModel: webGeminiModel,
+        routerBaseUrl: webRouterUrl,
+        routerApiKey: webRouterKey,
+        routerModel: webRouterModel,
+        ttsEngine: webTtsEngine,
+        ttsVoiceId: webTtsVoiceId,
+        systemPrompt: webSystemPrompt,
+        tiktokUsername: webTiktok
+      })
+    });
+    setWebStatusMsg(res.ok ? `✓ Tersimpan (${webAiMode}, ${geminiApiKeys.length} key)` : "Gagal simpan");
+  };
+  const connectWebLive = async () => {
+    setWebStatusMsg("Menghubungkan...");
+    const res = await fetch("/api/live/connect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: webTiktok })
+    });
+    const data = await res.json().catch(() => ({}));
+    setWebStatusMsg(res.ok ? `✓ Live @${data.username || webTiktok}` : data.error || "Gagal connect");
+  };
+  const disconnectWebLive = async () => {
+    await fetch("/api/live/disconnect", { method: "POST" });
+    setWebStatusMsg("Disconnected");
+  };
+  const sendWebTestChat = async () => {
+    const text = webTestChat.trim();
+    if (!text) return;
+    setWebTestChat("");
+    await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+    setWebStatusMsg("Mengirim ke Gemini Live...");
+  };
   const dragRef = useRef<{
     key: HudElementKey;
     startX: number;
@@ -695,6 +782,50 @@ export const OverlayView: React.FC = () => {
               })}
             </div>
 
+            <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tes Gift FX (1 – 1.000+ koin):</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+              {[
+                { label: "1·Green", coins: 1, name: "Rose" },
+                { label: "10·Error", coins: 10, name: "Gift" },
+                { label: "20·Red", coins: 20, name: "Gift" },
+                { label: "25·BSOD", coins: 25, name: "Gift" },
+                { label: "30·Flip", coins: 30, name: "Gift" },
+                { label: "50·Shock", coins: 50, name: "Gift" },
+                { label: "99·Crash", coins: 99, name: "Gift" },
+                { label: "100·Fire", coins: 100, name: "Gift" },
+                { label: "150·Portal", coins: 150, name: "Gift" },
+                { label: "500·Boss", coins: 500, name: "Gift" },
+                { label: "999·Off", coins: 999, name: "Gift" },
+                { label: "1000+·Max", coins: 1000, name: "Galaxy" }
+              ].map((g) => (
+                <button
+                  key={g.coins}
+                  type="button"
+                  className="nika-btn"
+                  style={{ fontSize: 10, padding: "2px 6px", borderColor: g.coins >= 500 ? "#facc15" : g.coins >= 100 ? "#fb923c" : "#38bdf8" }}
+                  onClick={() => {
+                    const r = resolveGiftReaction(g.name, 1, g.coins, avatarGender === "male");
+                    const now = Date.now();
+                    playMemeSfx(resolveMemeSfxForGift(r.gesture, r.transform));
+                    setState((prev) => ({
+                      ...prev,
+                      emotion: r.emotion,
+                      gestureSignal: { type: r.gesture, seq: now },
+                      transformSignal: { type: r.transform, prop: r.prop, seq: now, label: r.label },
+                      liveSpotlight: {
+                        kind: "gift",
+                        user: "TestSultan",
+                        giftName: g.name,
+                        giftCount: 1,
+                        seq: now
+                      }
+                    }));
+                  }}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
             <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tes SFX Meme Indo:</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
               {MEME_SFX_LIST.map((s) => (
@@ -709,6 +840,167 @@ export const OverlayView: React.FC = () => {
                 </button>
               ))}
             </div>
+            {webModeAvailable && (
+              <div
+                style={{
+                  marginTop: 8,
+                  paddingTop: 8,
+                  borderTop: "1px solid rgba(255,255,255,0.12)",
+                  display: "grid",
+                  gap: 6,
+                  maxHeight: 270,
+                  overflowY: "auto",
+                  paddingRight: 2
+                }}
+              >
+                <div style={{ fontSize: 10.5, color: "#38bdf8", fontWeight: 700 }}>
+                  ⚙ Settings Lengkap (Tanpa Electron · Mini-9Router + Pipecat)
+                </div>
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                  <select
+                    value={webAiMode}
+                    onChange={(e) => setWebAiMode(e.target.value as "auto" | "gemini-live" | "pipecat")}
+                    style={{ fontSize: 10.5, padding: "2px 4px", borderRadius: 5, background: "#0f172a", color: "#38bdf8", border: "1px solid rgba(56,189,248,0.4)" }}
+                  >
+                    <option value="auto">Auto (Gemini → Pipecat)</option>
+                    <option value="pipecat">Pipecat (9Router + TTS Lokal)</option>
+                    <option value="gemini-live">Gemini Live Saja</option>
+                  </select>
+                  <button type="button" className="nika-btn" style={{ fontSize: 10.5, padding: "3px 10px", borderColor: "#22c55e" }} onClick={() => void saveWebSettings()}>
+                    💾 Simpan Semua
+                  </button>
+                </div>
+                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>9Router / OpenAI-Compatible LLM + TTS Lokal:</div>
+                <input
+                  type="text"
+                  value={webRouterUrl}
+                  onChange={(e) => setWebRouterUrl(e.target.value)}
+                  placeholder="Base URL (http://127.0.0.1:20128/v1)"
+                  style={{ fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                />
+                <div style={{ display: "flex", gap: 5 }}>
+                  <input
+                    type="password"
+                    value={webRouterKey}
+                    onChange={(e) => setWebRouterKey(e.target.value)}
+                    placeholder="9Router API Key"
+                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  />
+                  <input
+                    type="text"
+                    value={webRouterModel}
+                    onChange={(e) => setWebRouterModel(e.target.value)}
+                    placeholder="Model LLM"
+                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  />
+                </div>
+                <div style={{ display: "flex", gap: 5 }}>
+                  <select
+                    value={webTtsEngine}
+                    onChange={(e) => setWebTtsEngine(e.target.value)}
+                    style={{ flex: 1, fontSize: 10.5, padding: "2px 4px", borderRadius: 5, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  >
+                    <option value="pocket">Pocket TTS (Nika Clone)</option>
+                    <option value="supertonic">Supertonic 3 (0 VRAM)</option>
+                    <option value="f5tts-local">F5-TTS Indo V2 (GPU)</option>
+                    <option value="edge">Edge Neural</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={webTtsVoiceId}
+                    onChange={(e) => setWebTtsVoiceId(e.target.value)}
+                    placeholder="Voice ID (NIKA / F1)"
+                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  />
+                </div>
+                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>Gemini Live (Opsional / Multi-Key):</div>
+                <textarea
+                  rows={2}
+                  value={webKeysText}
+                  onChange={(e) => setWebKeysText(e.target.value)}
+                  placeholder={"Gemini API Keys (1 key per baris)"}
+                  style={{
+                    width: "100%",
+                    padding: "4px 6px",
+                    borderRadius: 6,
+                    border: "1px solid rgba(255,255,255,0.22)",
+                    background: "rgba(15, 23, 42, 0.78)",
+                    color: "#f8fafc",
+                    fontSize: 10.5
+                  }}
+                />
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                  <select
+                    value={webVoice}
+                    onChange={(e) => setWebVoice(e.target.value)}
+                    style={{ fontSize: 10.5, padding: "2px 4px", borderRadius: 5, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  >
+                    {["Aoede", "Leda", "Kore", "Zephyr", "Puck", "Charon", "Fenrir", "Orus"].map((v) => (
+                      <option key={v} value={v}>{v}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={webKeyMode}
+                    onChange={(e) => setWebKeyMode(e.target.value as "fallback" | "round-robin")}
+                    style={{ fontSize: 10.5, padding: "2px 4px", borderRadius: 5, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  >
+                    <option value="fallback">Fallback</option>
+                    <option value="round-robin">Round-Robin</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={webGeminiModel}
+                    onChange={(e) => setWebGeminiModel(e.target.value)}
+                    placeholder="models/gemini-live-1"
+                    style={{ flex: 1, fontSize: 10.5, padding: "2px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  value={webSystemPrompt}
+                  onChange={(e) => setWebSystemPrompt(e.target.value)}
+                  placeholder="System prompt / persona..."
+                  style={{
+                    width: "100%",
+                    padding: "4px 6px",
+                    borderRadius: 6,
+                    border: "1px solid rgba(255,255,255,0.22)",
+                    background: "rgba(15, 23, 42, 0.78)",
+                    color: "#f8fafc",
+                    fontSize: 10.5
+                  }}
+                />
+                <div style={{ display: "flex", gap: 5 }}>
+                  <input
+                    type="text"
+                    value={webTiktok}
+                    onChange={(e) => setWebTiktok(e.target.value)}
+                    placeholder="@username TikTok"
+                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  />
+                  <button type="button" className="nika-btn" style={{ fontSize: 10.5, padding: "3px 7px", borderColor: "#22d3ee" }} onClick={() => void connectWebLive()}>
+                    Connect
+                  </button>
+                  <button type="button" className="nika-btn" style={{ fontSize: 10.5, padding: "3px 7px" }} onClick={() => void disconnectWebLive()}>
+                    Stop
+                  </button>
+                </div>
+                <div style={{ display: "flex", gap: 5 }}>
+                  <input
+                    type="text"
+                    value={webTestChat}
+                    onChange={(e) => setWebTestChat(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void sendWebTestChat()}
+                    placeholder="Test chat..."
+                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  />
+                  <button type="button" className="nika-btn" style={{ fontSize: 10.5, padding: "3px 7px" }} onClick={() => void sendWebTestChat()}>
+                    Kirim
+                  </button>
+                </div>
+                {webStatusMsg && <div style={{ fontSize: 10, color: "#93c5fd" }}>{webStatusMsg}</div>}
+              </div>
+            )}
           </div>
         ) : (
           <button

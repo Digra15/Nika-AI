@@ -7,9 +7,11 @@
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && tsc -p tsconfig.node.json && electron .\"",
     "build": "vite build && tsc -p tsconfig.node.json",
+    "dist:win": "npm run build && electron-builder --win nsis --x64",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",
-    "start": "electron ."
+    "start": "electron .",
+    "web": "npm run build && node dist-electron/server/index.js"
   },
   "dependencies": {
     "@pixiv/three-vrm": "^3.3.3",
@@ -21,6 +23,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.174.0",
+    "tiktok-live-connector": "^2.6.0",
     "ws": "^8.18.1"
   },
   "devDependencies": {
@@ -32,9 +35,44 @@
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "electron": "^35.0.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.8.2",
     "vite": "^6.2.1",
     "vitest": "^3.0.8",
     "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.nika.ai",
+    "productName": "NIKA Desktop",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "src/main/preload.cjs",
+      "package.json",
+      "!**/*.test.*"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/agent-browser/bin/agent-browser-win32-x64.exe",
+        "to": "agent-browser-win32-x64.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "NIKA-Desktop-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NIKA Desktop"
+    }
   }
 }

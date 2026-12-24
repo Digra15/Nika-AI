@@ -17,5 +17,5 @@
       "@backend/*": ["src/backend/*"]
     }
   },
-  "include": ["src/main", "src/backend", "src/shared"]
+  "include": ["src/main", "src/backend", "src/shared", "src/server"]
 }
