@@ -179,9 +179,19 @@ export class GeminiLiveProvider {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(url);
       const pcmChunks: Buffer[] = [];
+      let pcmBytes = 0;
+      const STREAM_CHUNK_BYTES = 21_600; // ~0.45s @ 24kHz mono 16-bit PCM
       let transcript = "";
       let settled = false;
       let setupDone = false;
+
+      const flushAudioChunk = () => {
+        if (pcmChunks.length === 0) return;
+        const batch = pcmChunks.splice(0);
+        pcmBytes = 0;
+        const wavB64 = pcm16ToWavBase64(batch, PCM_SAMPLE_RATE);
+        params.onAudio?.(wavB64, transcript.trim());
+      };
 
       const finish = (cb: () => void) => {
         if (settled) return;
@@ -281,7 +291,12 @@ export class GeminiLiveProvider {
           for (const part of parts) {
             const b64 = part?.inlineData?.data;
             if (typeof b64 === "string" && b64.length > 0) {
-              pcmChunks.push(Buffer.from(b64, "base64"));
+              const chunk = Buffer.from(b64, "base64");
+              pcmChunks.push(chunk);
+              pcmBytes += chunk.length;
+              if (pcmBytes >= STREAM_CHUNK_BYTES) {
+                flushAudioChunk();
+              }
             } else if (typeof part?.text === "string" && !outText) {
               transcript += part.text;
               params.onToken?.(part.text);
@@ -291,10 +306,7 @@ export class GeminiLiveProvider {
 
         if (serverContent?.turnComplete) {
           const cleanText = transcript.trim();
-          if (pcmChunks.length > 0) {
-            const wavB64 = pcm16ToWavBase64(pcmChunks, PCM_SAMPLE_RATE);
-            params.onAudio?.(wavB64, cleanText);
-          }
+          flushAudioChunk();
           finish(() =>
             resolve({
               id: `asst-${Date.now()}`,

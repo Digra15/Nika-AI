@@ -70,6 +70,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>("ai");
   const [draft, setDraft] = useState<AppSettings>(() => structuredClone(settings));
+  const [geminiKeysText, setGeminiKeysText] = useState<string>(() =>
+    (settings.ai.geminiApiKeys ?? []).join("\n")
+  );
   const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
   const [audioOutputs, setAudioOutputs] = useState<MediaDeviceInfo[]>([]);
   const [videoInputs, setVideoInputs] = useState<MediaDeviceInfo[]>([]);
@@ -752,9 +755,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           className="nika-textarea"
                           rows={4}
                           placeholder={"AIzaSy...key1\nAIzaSy...key2\nAIzaSy...key3"}
-                          value={(draft.ai.geminiApiKeys ?? []).join("\n")}
+                          value={geminiKeysText}
                           onChange={(e) => {
-                            const keys = e.target.value
+                            const raw = e.target.value;
+                            setGeminiKeysText(raw);
+                            const keys = raw
                               .split(/\r?\n|,/)
                               .map((s) => s.trim())
                               .filter(Boolean);
@@ -782,6 +787,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               const keys = draft.ai.geminiApiKeys ?? [];
                               if (keys.length < 2) return;
                               const rotated = [...keys.slice(1), keys[0]];
+                              setGeminiKeysText(rotated.join("\n"));
                               applyInstant({
                                 ...draft,
                                 ai: { ...draft.ai, geminiApiKeys: rotated }
