@@ -714,7 +714,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         background: "rgba(15, 23, 42, 0.45)"
                       }}
                     >
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
                         <label className="nika-field">
                           Gemini Live Voice
                           <select
@@ -732,6 +732,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 {v}
                               </option>
                             ))}
+                          </select>
+                        </label>
+                        <label className="nika-field">
+                          Mode Rotasi Key
+                          <select
+                            className="nika-select"
+                            value={draft.ai.geminiKeyMode || "fallback"}
+                            onChange={(e) =>
+                              applyInstant({
+                                ...draft,
+                                ai: {
+                                  ...draft.ai,
+                                  geminiKeyMode: e.target.value as "fallback" | "round-robin"
+                                }
+                              })
+                            }
+                          >
+                            <option value="fallback">Fallback (Ganti saat limit)</option>
+                            <option value="round-robin">Round-Robin (Bagi rata)</option>
                           </select>
                         </label>
                         <label className="nika-field">

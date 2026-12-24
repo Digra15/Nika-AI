@@ -119,6 +119,13 @@ export const OverlayView: React.FC = () => {
     const saved = localStorage.getItem("nika_overlay_avatar_style_v4");
     return saved === "anime" ? "anime" : "wireframe";
   });
+  const [avatarGender, setAvatarGender] = useState<"female" | "male">(() => {
+    const saved = localStorage.getItem("nika_overlay_avatar_gender");
+    return saved === "male" ? "male" : "female";
+  });
+  const [brandName, setBrandName] = useState<string>(() => {
+    return localStorage.getItem("nika_overlay_brand_name") ?? "";
+  });
   const [avatarScale, setAvatarScale] = useState<number>(() => {
     const saved = Number(localStorage.getItem("nika_overlay_avatar_scale"));
     return Number.isFinite(saved) && saved >= 0.45 && saved <= 1.6 ? saved : 1;
@@ -185,6 +192,14 @@ export const OverlayView: React.FC = () => {
   useEffect(() => {
     localStorage.setItem("nika_overlay_avatar_style_v4", avatarStyle);
   }, [avatarStyle]);
+
+  useEffect(() => {
+    localStorage.setItem("nika_overlay_avatar_gender", avatarGender);
+  }, [avatarGender]);
+
+  useEffect(() => {
+    localStorage.setItem("nika_overlay_brand_name", brandName);
+  }, [brandName]);
 
   useEffect(() => {
     localStorage.setItem("nika_overlay_avatar_scale", String(avatarScale));
@@ -363,6 +378,8 @@ export const OverlayView: React.FC = () => {
           hudVisibility={hudVisibility}
           hudLayout={hudLayout}
           avatarStyle={avatarStyle}
+          avatarGender={avatarGender}
+          brandName={brandName.trim() || (avatarGender === "male" ? "K . A . I" : "N . I . K . A")}
           avatarScale={avatarScale}
           audioPipeline={stubAudioPipeline}
         />
@@ -574,6 +591,38 @@ export const OverlayView: React.FC = () => {
               >
                 {avatarStyle === "wireframe" ? "Wireframe 3D" : "Anime 2D"}
               </button>
+              {avatarStyle === "wireframe" && (
+                <button
+                  type="button"
+                  className="nika-btn"
+                  style={{
+                    fontSize: 11,
+                    padding: "3px 8px",
+                    borderColor: avatarGender === "male" ? "#38bdf8" : "#f472b6"
+                  }}
+                  onClick={() => setAvatarGender((g) => (g === "male" ? "female" : "male"))}
+                >
+                  {avatarGender === "male" ? "♂ Cowok" : "♀ Cewek"}
+                </button>
+              )}
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: "#e2e8f0" }}>
+                <span>Nama</span>
+                <input
+                  type="text"
+                  value={brandName}
+                  placeholder={avatarGender === "male" ? "K . A . I" : "N . I . K . A"}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  style={{
+                    width: 118,
+                    padding: "3px 8px",
+                    borderRadius: 6,
+                    border: "1px solid rgba(255,255,255,0.22)",
+                    background: "rgba(15, 23, 42, 0.72)",
+                    color: "#f8fafc",
+                    fontSize: 11
+                  }}
+                />
+              </label>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: "#e2e8f0" }}>
                 <span>Ukuran {Math.round(avatarScale * 100)}%</span>
                 <input

@@ -119,6 +119,7 @@ export class GeminiLiveProvider {
 
     const model = (req.config.geminiModel || DEFAULT_GEMINI_LIVE_MODEL).trim();
     const voiceName = (req.config.geminiVoice || DEFAULT_GEMINI_VOICE).trim();
+    const roundRobin = req.config.geminiKeyMode === "round-robin";
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt < keys.length; attempt += 1) {
@@ -130,6 +131,9 @@ export class GeminiLiveProvider {
 
       const picked = this.pickKey(keys);
       if (!picked) break;
+      if (roundRobin && keys.length > 1) {
+        this.keyIndex = (picked.index + 1) % keys.length;
+      }
 
       try {
         const result = await this.runSingleTurn({

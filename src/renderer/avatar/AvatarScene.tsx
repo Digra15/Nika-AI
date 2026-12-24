@@ -10,6 +10,7 @@ import type { AvatarGestureType, AvatarTransformType } from "./AvatarController"
 import type { NikaGiftPropType } from "./NikaGiftProps3D";
 import { Nika2DAvatar, type HudLayout, type HudVisibility } from "./Nika2DAvatar";
 import nikaVrmUrl from "../assets/avatar/nika_3d.vrm?url";
+import nikaMaleVrmUrl from "../assets/avatar/nika_male_3d.vrm?url";
 
 const LazyAvatar3DCanvas = React.lazy(() => import("./Avatar3DCanvas"));
 
@@ -32,6 +33,8 @@ interface AvatarSceneProps {
   hudVisibility?: HudVisibility;
   hudLayout?: HudLayout;
   avatarStyle?: "anime" | "wireframe";
+  avatarGender?: "female" | "male";
+  brandName?: string;
   avatarScale?: number;
   audioPipeline: AudioPipeline;
 }
@@ -53,8 +56,9 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
           <Suspense fallback={null}>
             <LazyAvatar3DCanvas
               avatarBase64={null}
-              avatarUrl={nikaVrmUrl}
+              avatarUrl={props.avatarGender === "male" ? nikaMaleVrmUrl : nikaVrmUrl}
               wireframeHolo={true}
+              avatarGender={props.avatarGender}
               avatarState={props.avatarState}
               emotion={props.emotion}
               mood={props.mood}
@@ -86,6 +90,7 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
             hudVisibility={props.hudVisibility}
             hudLayout={props.hudLayout}
             avatarStyle="anime"
+            brandName={props.brandName}
             hideCharacter={true}
             audioPipeline={props.audioPipeline}
           />

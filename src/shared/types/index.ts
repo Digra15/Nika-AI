@@ -71,6 +71,7 @@ export interface AIConfig {
   baseUrl: string;
   apiKey: string;
   geminiApiKeys?: string[];
+  geminiKeyMode?: "fallback" | "round-robin";
   geminiVoice?: string;
   geminiModel?: string;
   model: string;

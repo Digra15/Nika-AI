@@ -130,6 +130,10 @@ export default function App() {
     const saved = localStorage.getItem("nika_app_avatar_style");
     return saved === "anime" ? "anime" : "wireframe";
   });
+  const [avatarGender, setAvatarGender] = useState<"female" | "male">(() => {
+    const saved = localStorage.getItem("nika_app_avatar_gender");
+    return saved === "male" ? "male" : "female";
+  });
   const [petChatOpen, setPetChatOpen] = useState(false);
   const [pttActive, setPttActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
@@ -159,6 +163,7 @@ export default function App() {
   const ttsAbortRef = useRef<AbortController | null>(null);
   const ttsQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingTtsCountRef = useRef(0);
+  const geminiSubTurnRef = useRef<string | null>(null);
   const settingsRef = useRef<AppSettings | null>(null);
   settingsRef.current = settings;
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -820,15 +825,19 @@ export default function App() {
             enqueueSentenceTTS(ev.sentence);
           } else if (ev.type === "audio") {
             const spokenSub = (ev.text ?? "").replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
-            if (spokenSub) {
-              const estMs = Math.max(1400, spokenSub.split(/\s+/).length * 360);
-              setSubtitleText(spokenSub);
-              setSubtitleStartedAt(Date.now());
-              setSubtitleDurationMs(estMs);
-            }
+            const chunkReqId = ev.requestId;
             pendingTtsCountRef.current += 1;
             ttsQueueRef.current = ttsQueueRef.current
               .then(async () => {
+                if (spokenSub) {
+                  const estMs = Math.max(1400, spokenSub.split(/\s+/).length * 360);
+                  setSubtitleText(spokenSub);
+                  setSubtitleDurationMs(estMs);
+                  if (geminiSubTurnRef.current !== chunkReqId) {
+                    geminiSubTurnRef.current = chunkReqId;
+                    setSubtitleStartedAt(Date.now());
+                  }
+                }
                 await audioPipelineRef.current?.enqueueWavBase64(ev.audioBase64);
               })
               .catch((err) => console.error("Gemini Live audio error:", err))
@@ -842,6 +851,16 @@ export default function App() {
                 }
               });
           } else if (ev.type === "done") {
+            if (geminiSubTurnRef.current === ev.requestId) {
+              const finalSub = (ev.message?.content ?? "")
+                .replace(/\[[^\]]+\]/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+              if (finalSub && finalSub !== "...") {
+                setSubtitleText(finalSub);
+                setSubtitleDurationMs(Math.max(1400, finalSub.split(/\s+/).length * 360));
+              }
+            }
             setIsGenerating(false);
             setActiveTool(null);
             setStreamingText("");
@@ -1494,6 +1513,23 @@ export default function App() {
             >
               {avatarStyle === "wireframe" ? "3D" : "2D"}
             </button>
+            {avatarStyle === "wireframe" && (
+              <button
+                type="button"
+                className="nika-hud-toggle"
+                style={{ width: "auto", padding: "0 8px", fontSize: 11, fontWeight: 700 }}
+                title={avatarGender === "male" ? "Ganti ke Avatar Cewek (Nika)" : "Ganti ke Avatar Cowok"}
+                onClick={() =>
+                  setAvatarGender((prev) => {
+                    const next = prev === "male" ? "female" : "male";
+                    localStorage.setItem("nika_app_avatar_gender", next);
+                    return next;
+                  })
+                }
+              >
+                {avatarGender === "male" ? "♂" : "♀"}
+              </button>
+            )}
             <button
               type="button"
               className="nika-hud-toggle"
@@ -1559,6 +1595,7 @@ export default function App() {
               liveSpotlight={liveSpotlight}
               mvpUser={mvpUser}
               avatarStyle={avatarStyle}
+              avatarGender={avatarGender}
               audioPipeline={audioPipelineRef.current}
             />
           )}

@@ -13,6 +13,7 @@ export interface Avatar3DCanvasProps {
   avatarBase64: string | null;
   avatarUrl?: string;
   wireframeHolo?: boolean;
+  avatarGender?: "female" | "male";
   avatarState: AvatarActivityState;
   emotion: EmotionType;
   mood?: MoodType;
@@ -138,6 +139,7 @@ function VRMModel({
   avatarBase64,
   avatarUrl,
   wireframeHolo = false,
+  avatarGender = "female",
   avatarState,
   emotion,
   gestureSignal,
@@ -266,7 +268,7 @@ function VRMModel({
           };
 
           const bustClipPlanes = [
-            new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.14),
+            new THREE.Plane(new THREE.Vector3(0, 1, 0), avatarGender === "male" ? -1.26 : -1.14),
             new THREE.Plane(new THREE.Vector3(1, 0, 0), 0.18),
             new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.18)
           ];
@@ -319,7 +321,7 @@ function VRMModel({
           wireMaterialsRef.current.push(flatSkinMat, nikaJacketMat, nikaHairMat, hiddenSubMat);
 
           const wireOverlayMat = new THREE.MeshBasicMaterial({
-            color: 0xf472b6,
+            color: avatarGender === "male" ? 0x38bdf8 : 0xf472b6,
             wireframe: true,
             transparent: true,
             opacity: 0.36,
@@ -360,7 +362,7 @@ function VRMModel({
                 if (/eyeiris|iris/i.test(m.name)) {
                   const eyeMat = m as THREE.MeshStandardMaterial & { shadeColorFactor?: THREE.Color };
                   if (eyeMat.color instanceof THREE.Color) {
-                    eyeMat.color.set(0xc084fc);
+                    eyeMat.color.set(avatarGender === "male" ? 0x38bdf8 : 0xc084fc);
                   }
                   if (eyeMat.shadeColorFactor instanceof THREE.Color) {
                     eyeMat.shadeColorFactor.set(0x6b21a8);
@@ -423,7 +425,7 @@ function VRMModel({
             headBone.getWorldPosition(wp);
             headBaseYRef.current = wp.y;
 
-            if (wireframeHolo) {
+            if (wireframeHolo && avatarGender !== "male") {
               const headsetGroup = new THREE.Group();
               const hsDarkMat = new THREE.MeshStandardMaterial({
                 color: 0x141022,
@@ -519,7 +521,7 @@ function VRMModel({
               micTip.position.set(-0.092, 0.028, 0.068 * forwardSign);
               headsetGroup.add(micTip);
 
-              // Signature purple "N" hair clip flush on outer bangs surface (viewer's right)
+              // Signature purple "N" hair clip on female Nika avatar
               const nClipGroup = new THREE.Group();
               const barL = new THREE.Mesh(new THREE.BoxGeometry(0.0055, 0.025, 0.005), nClipMat);
               barL.position.set(-0.008, 0, 0);
@@ -559,7 +561,7 @@ function VRMModel({
       cancelled = true;
       if (revokeUrl) URL.revokeObjectURL(revokeUrl);
     };
-  }, [avatarBase64, avatarUrl, wireframeHolo, scene]);
+  }, [avatarBase64, avatarUrl, wireframeHolo, avatarGender, scene]);
 
   useFrame((state, delta) => {
     if (!vrm) return;
@@ -670,7 +672,7 @@ function VRMModel({
     let gestSpineX = 0;
     let gestSpineZ = 0;
     let gestBounceY = 0;
-    let wireColorHex = 0xf472b6;
+    let wireColorHex = avatarGender === "male" ? 0x38bdf8 : 0xf472b6;
     let wireOpacity = 0.36;
 
     if (gActive) {

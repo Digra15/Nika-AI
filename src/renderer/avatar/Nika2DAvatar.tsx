@@ -223,6 +223,7 @@ interface Nika2DAvatarProps {
   hudVisibility?: HudVisibility;
   hudLayout?: HudLayout;
   avatarStyle?: "anime" | "wireframe";
+  brandName?: string;
   hideCharacter?: boolean;
   audioPipeline: AudioPipeline;
 }
@@ -877,13 +878,14 @@ function drawFloatingNikaText(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
-  _t: number
+  _t: number,
+  customTitle?: string
 ): void {
   ctx.save();
   const cx = w * 0.5;
   const cy = Math.max(46, h * 0.075);
   const fontSize = Math.max(20, Math.round(w * 0.04));
-  const title = "N . I . K . A";
+  const title = (customTitle?.trim() || "N . I . K . A");
 
   ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif`;
   ctx.textAlign = "center";
@@ -1363,6 +1365,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
   hudVisibility,
   hudLayout,
   avatarStyle = "anime",
+  brandName,
   hideCharacter = false,
   audioPipeline
 }) => {
@@ -1388,6 +1391,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     hudVisibility,
     hudLayout,
     avatarStyle,
+    brandName,
     hideCharacter
   });
   stateRef.current = {
@@ -1406,6 +1410,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
     hudVisibility,
     hudLayout,
     avatarStyle,
+    brandName,
     hideCharacter
   };
 
@@ -2061,7 +2066,7 @@ export const Nika2DAvatar: React.FC<Nika2DAvatarProps> = ({
       // 0. Holographic network & color-cycling floating NIKA badge in background (emotion-reactive)
       const holoPal = getEmotionHoloPalette(emo, currentMood, anim.t);
       drawHologramNetwork(ctx, rig.w, rig.h, anim.t, holoPal.hue1, holoPal.hue2);
-      drawFloatingNikaText(ctx, rig.w, rig.h, anim.t);
+      drawFloatingNikaText(ctx, rig.w, rig.h, anim.t, stateRef.current.brandName);
 
       // Dynamic virtual camera framing (Normal -> Close-up -> Left -> Right every 18s)
       const camShot = Math.floor(anim.t / 18) % 4;
