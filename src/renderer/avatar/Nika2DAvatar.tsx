@@ -489,7 +489,14 @@ function drawDisapaMiniCard(
   const avatarR = 15;
   const avatarCx = x + 10 + avatarR;
   const avatarCy = y + cardH * 0.5;
-  const accent = card.kind === "gift" ? "#fbbf24" : card.kind === "like_milestone" ? "#fb7185" : "#c084fc";
+  const accent =
+    card.kind === "gift"
+      ? "#fbbf24"
+      : card.kind === "like_milestone"
+        ? "#fb7185"
+        : card.kind === "join"
+          ? "#38bdf8"
+          : "#c084fc";
 
   ctx.fillStyle = "rgba(10, 12, 22, 0.86)";
   ctx.strokeStyle = accent;
@@ -529,7 +536,18 @@ function drawDisapaMiniCard(
   ctx.textBaseline = "top";
   ctx.fillStyle = accent;
   ctx.font = `700 9.5px "Plus Jakarta Sans", "Inter", sans-serif`;
-  ctx.fillText(card.kind === "gift" ? "GIFT" : card.kind === "like_milestone" ? "LIKE" : "DISAPA", textX, y + 9, maxTextW);
+  ctx.fillText(
+    card.kind === "gift"
+      ? "GIFT"
+      : card.kind === "like_milestone"
+        ? "LIKE"
+        : card.kind === "join"
+          ? "GABUNG"
+          : "DISAPA",
+    textX,
+    y + 9,
+    maxTextW
+  );
 
   ctx.fillStyle = "#f8fafc";
   ctx.font = `700 12.5px "Plus Jakarta Sans", "Inter", sans-serif`;
@@ -603,7 +621,8 @@ function drawLiveSpotlightCard(
 
   const isGift = card.kind === "gift";
   const isMilestone = card.kind === "like_milestone";
-  const accent = isGift ? "#fbbf24" : isMilestone ? "#fb7185" : `hsl(${pal.hue1}, 85%, 72%)`;
+  const isJoin = card.kind === "join";
+  const accent = isGift ? "#fbbf24" : isMilestone ? "#fb7185" : isJoin ? "#38bdf8" : `hsl(${pal.hue1}, 85%, 72%)`;
 
   const boxW = Math.min(w * 0.84, 520);
   const padX = 18;
@@ -624,6 +643,9 @@ function drawLiveSpotlightCard(
   } else if (isMilestone) {
     badgeLabel = "MILESTONE";
     bodyText = `Tembus ${(card.totalLikes ?? 500).toLocaleString("id-ID")} likes`;
+  } else if (isJoin) {
+    badgeLabel = "SELAMAT DATANG";
+    bodyText = card.text?.trim() || "Baru gabung di live Nika!";
   }
 
   ctx.font = bodyFont;

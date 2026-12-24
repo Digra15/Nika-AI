@@ -73,4 +73,60 @@ describe("TikTokLiveConnectorService", () => {
       expect(first?.event.user).toBe("dewi");
     }
   });
+
+  it("deduplicates repeated gift packets and checks nested giftDetails.giftType", () => {
+    const svc = new TikTokLiveConnectorService() as any;
+    const base = { msgId: "12345", giftDetails: { giftType: 1 }, repeatEnd: false };
+    expect(svc.shouldAcceptGift(base, "raka", "Rose", 1, 1000)).toBe(false);
+    expect(svc.shouldAcceptGift({ ...base, repeatEnd: true, repeatCount: 5 }, "raka", "Rose", 5, 1100)).toBe(true);
+    expect(svc.shouldAcceptGift({ ...base, repeatEnd: true, repeatCount: 5 }, "raka", "Rose", 5, 1200)).toBe(false);
+    // Fallback signature dedupe within 3s window
+    expect(svc.shouldAcceptGift({}, "ani", "TikTok", 1, 2000)).toBe(true);
+    expect(svc.shouldAcceptGift({}, "ani", "TikTok", 1, 3500)).toBe(false);
+    expect(svc.shouldAcceptGift({}, "ani", "TikTok", 1, 6000)).toBe(true);
+  });
+
+  it("throttles tap-tap/like mentions to once every 3 minutes", () => {
+    const svc = new TikTokLiveConnectorService();
+    const base = 1_000_000;
+    svc.host.enqueueEvent({ type: "like", user: "tapper1", likeCount: 25, timestamp: base });
+    svc.host.enqueueEvent({ type: "comment", user: "budi", text: "halo 1", timestamp: base + 1 });
+    const first = svc.consumeNextTurnPrompt(base + 10);
+    expect(first?.prompt).toContain("makasih udah tap-tap layar");
+
+    // 30s later: should NOT mention tap-tap again
+    svc.host.enqueueEvent({ type: "like", user: "tapper2", likeCount: 50, timestamp: base + 30_000 });
+    svc.host.enqueueEvent({ type: "comment", user: "ani", text: "halo 2", timestamp: base + 30_001 });
+    const second = svc.consumeNextTurnPrompt(base + 30_010);
+    expect(second?.prompt).not.toContain("tap-tap");
+
+    // After 3 minutes: allowed once again
+    svc.host.enqueueEvent({ type: "comment", user: "cici", text: "halo 3", timestamp: base + 181_000 });
+    const third = svc.consumeNextTurnPrompt(base + 181_010);
+    expect(third?.prompt).toContain("makasih udah tap-tap layar");
+  });
+
+  it("escalates gift combo reactions and prioritizes combo/major gifts ahead of comments", () => {
+    const svc = new TikTokLiveConnectorService() as any;
+
+    // Combo x10 Rose cuts ahead of queued comment
+    svc.pendingGiftSummary.set("raka::Rose", { user: "raka", giftName: "Rose", count: 10, diamondCount: 1 });
+    svc.host.enqueueEvent({ type: "comment", user: "budi", text: "halo nika", timestamp: 100 });
+    const comboTurn = svc.consumeNextTurnPrompt(200);
+    expect(comboTurn?.event.type).toBe("gift");
+    expect(comboTurn?.prompt).toContain("REAKSI COMBO HEBOH x10!");
+
+    // Major gift cuts ahead of queued comment
+    svc.pendingGiftSummary.set("sultan::Galaxy", { user: "sultan", giftName: "Galaxy", count: 1, diamondCount: 1000 });
+    const majorTurn = svc.consumeNextTurnPrompt(300);
+    expect(majorTurn?.event.type).toBe("gift");
+    expect(majorTurn?.prompt).toContain("REAKSI GIFT BESAR - PRIORITAS TINGGI!");
+
+    // Drain previous comment, then small gift x1 gets playful roast hint
+    svc.consumeNextTurnPrompt(400);
+    svc.pendingGiftSummary.set("ani::Rose", { user: "ani", giftName: "Rose", count: 1, diamondCount: 1 });
+    const smallTurn = svc.consumeNextTurnPrompt(500);
+    expect(smallTurn?.event.type).toBe("gift");
+    expect(smallTurn?.prompt).toContain("REAKSI GIFT KECIL/RECEH");
+  });
 });

@@ -418,15 +418,6 @@ export default function App() {
             text: turn.event.text,
             seq: Date.now()
           });
-        } else if (turn.event?.type === "gift") {
-          setLiveSpotlight({
-            kind: "gift",
-            user: turn.event.user,
-            avatarUrl: turn.event.avatarUrl,
-            giftName: turn.event.giftName,
-            giftCount: turn.event.giftCount,
-            seq: Date.now()
-          });
         } else if (turn.event?.type === "like" && turn.event.totalLikes) {
           setEmotion("laugh");
           setGestureSignal({ type: "dance", seq: Date.now() });
@@ -588,6 +579,17 @@ export default function App() {
           }
         ]);
       } else if (ev.type === "join" && ev.user.toLowerCase() !== "penonton") {
+        setLiveSpotlight((prev) =>
+          prev && (prev.kind === "gift" || prev.kind === "like_milestone")
+            ? prev
+            : {
+                kind: "join",
+                user: ev.user,
+                avatarUrl: ev.avatarUrl,
+                text: "Baru gabung di live Nika!",
+                seq: Date.now()
+              }
+        );
         setLiveChatFeed((prev) => [
           ...prev.slice(-5),
           {
@@ -816,6 +818,29 @@ export default function App() {
             setActiveTool(ev.tool.status === "running" ? ev.tool.name : null);
           } else if (ev.type === "sentence") {
             enqueueSentenceTTS(ev.sentence);
+          } else if (ev.type === "audio") {
+            const spokenSub = (ev.text ?? "").replace(/\[[^\]]+\]/g, " ").replace(/\s+/g, " ").trim();
+            if (spokenSub) {
+              const estMs = Math.max(1400, spokenSub.split(/\s+/).length * 360);
+              setSubtitleText(spokenSub);
+              setSubtitleStartedAt(Date.now());
+              setSubtitleDurationMs(estMs);
+            }
+            pendingTtsCountRef.current += 1;
+            ttsQueueRef.current = ttsQueueRef.current
+              .then(async () => {
+                await audioPipelineRef.current?.enqueueWavBase64(ev.audioBase64);
+              })
+              .catch((err) => console.error("Gemini Live audio error:", err))
+              .finally(() => {
+                pendingTtsCountRef.current = Math.max(0, pendingTtsCountRef.current - 1);
+                if (pendingTtsCountRef.current === 0) {
+                  liveCooldownUntilRef.current = Date.now() + 120;
+                  if (liveConnectedRef.current) {
+                    scheduleLiveTurnRef.current?.(120);
+                  }
+                }
+              });
           } else if (ev.type === "done") {
             setIsGenerating(false);
             setActiveTool(null);

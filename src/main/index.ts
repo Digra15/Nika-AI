@@ -17,6 +17,7 @@ import { registerSystemOpsTools } from "../backend/agent-skills/registerSystemOp
 import { NikaBrain } from "../backend/ai/brain/NikaBrain.js";
 import { registerBrainTools } from "../backend/ai/brain/registerBrainTools.js";
 import { OpenAICompatibleProvider } from "../backend/ai/providers/OpenAICompatibleProvider.js";
+import { GeminiLiveProvider } from "../backend/ai/providers/GeminiLiveProvider.js";
 import { NineRouterClient } from "../backend/ai/router/NineRouterClient.js";
 import { ToolRegistry } from "../backend/ai/tool-calling/ToolRegistry.js";
 import { registerAgentTools } from "../backend/ai/tool-calling/registerAgentTools.js";
@@ -377,6 +378,8 @@ registerSystemOpsTools({
   }
 });
 const aiClient = new NineRouterClient();
+const geminiLiveClient = new GeminiLiveProvider();
+let geminiAbortController: AbortController | null = null;
 aiClient.setLiveHistoryPath(path.join(app.getPath("userData"), "live_history.json"));
 let currentLiveSubMode: "solo" | "pk" | "cohost" = "solo";
 let currentPkOpponent = "";
@@ -654,41 +657,76 @@ function registerIpcHandlers(): void {
       }
 
       try {
-        const assistantMsg = await aiClient.sendMessage({
-          userText: finalUserText,
-          config: settings.ai,
-          systemPromptOverride,
-          isLiveTurn,
-          toolRegistry: isLiveTurn ? undefined : toolRegistry,
-          onToken: (delta) => {
-            mainWindow?.webContents.send("nika:chat-stream", {
-              requestId: payload.requestId,
-              type: "token",
-              delta
-            });
-          },
-          onEmotion: (emotion) => {
-            mainWindow?.webContents.send("nika:chat-stream", {
-              requestId: payload.requestId,
-              type: "emotion",
-              emotion
-            });
-          },
-          onSentence: (sentence) => {
-            mainWindow?.webContents.send("nika:chat-stream", {
-              requestId: payload.requestId,
-              type: "sentence",
-              sentence
-            });
-          },
-          onToolCall: (tool) => {
-            mainWindow?.webContents.send("nika:chat-stream", {
-              requestId: payload.requestId,
-              type: "tool",
-              tool
-            });
-          }
-        });
+        const useGeminiLive = settings.voice.ttsEngine === "gemini-live";
+        let assistantMsg;
+        if (useGeminiLive) {
+          geminiAbortController?.abort();
+          geminiAbortController = new AbortController();
+          assistantMsg = await geminiLiveClient.sendMessage({
+            userText: finalUserText,
+            config: settings.ai,
+            systemPrompt: systemPromptOverride,
+            signal: geminiAbortController.signal,
+            onToken: (delta) => {
+              mainWindow?.webContents.send("nika:chat-stream", {
+                requestId: payload.requestId,
+                type: "token",
+                delta
+              });
+            },
+            onEmotion: (emotion) => {
+              mainWindow?.webContents.send("nika:chat-stream", {
+                requestId: payload.requestId,
+                type: "emotion",
+                emotion
+              });
+            },
+            onAudio: (audioBase64, text) => {
+              mainWindow?.webContents.send("nika:chat-stream", {
+                requestId: payload.requestId,
+                type: "audio",
+                audioBase64,
+                text
+              });
+            }
+          });
+        } else {
+          assistantMsg = await aiClient.sendMessage({
+            userText: finalUserText,
+            config: settings.ai,
+            systemPromptOverride,
+            isLiveTurn,
+            toolRegistry: isLiveTurn ? undefined : toolRegistry,
+            onToken: (delta) => {
+              mainWindow?.webContents.send("nika:chat-stream", {
+                requestId: payload.requestId,
+                type: "token",
+                delta
+              });
+            },
+            onEmotion: (emotion) => {
+              mainWindow?.webContents.send("nika:chat-stream", {
+                requestId: payload.requestId,
+                type: "emotion",
+                emotion
+              });
+            },
+            onSentence: (sentence) => {
+              mainWindow?.webContents.send("nika:chat-stream", {
+                requestId: payload.requestId,
+                type: "sentence",
+                sentence
+              });
+            },
+            onToolCall: (tool) => {
+              mainWindow?.webContents.send("nika:chat-stream", {
+                requestId: payload.requestId,
+                type: "tool",
+                tool
+              });
+            }
+          });
+        }
 
         if (!isLiveTurn) {
           memoryManager.appendHistory({
@@ -727,6 +765,8 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("nika:chat-abort", () => {
     aiClient.abortActiveRequest();
+    geminiAbortController?.abort();
+    geminiAbortController = null;
     return true;
   });
 

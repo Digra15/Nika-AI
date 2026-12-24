@@ -115,11 +115,14 @@ export class TikTokLiveConnectorService {
     string,
     { user: string; giftName: string; count: number; diamondCount: number }
   >();
+  private seenGiftKeys = new Map<string, number>();
+  private lastGiftEvent: LiveEvent | null = null;
   private pendingJoins: string[] = [];
   private pendingSharers: string[] = [];
   private lastShareMentionAt = 0;
   private pendingLikers = new Map<string, { user: string; count: number }>();
   private lastLikeMentionAt = 0;
+  private readonly likeMentionCooldownMs = 180_000; // 3 menit sekali untuk tap-tap/like
   private idleTimer: ReturnType<typeof setInterval> | null = null;
   private idleInFlight = false;
 
@@ -215,8 +218,12 @@ export class TikTokLiveConnectorService {
     await this.disconnect();
     this.host.clearSession();
     this.pendingGiftSummary.clear();
+    this.seenGiftKeys.clear();
+    this.lastGiftEvent = null;
     this.totalLikes = 0;
     this.pendingLikeMilestone = 0;
+    this.pendingLikers.clear();
+    this.lastLikeMentionAt = 0;
     this.recentUsers = [];
     this.recentSnippets = [];
     this.usedCommentStyles.clear();
@@ -264,8 +271,6 @@ export class TikTokLiveConnectorService {
     });
 
     conn.on(WebcastEvent.GIFT, (data: any) => {
-      // Wait for final streak count on repeatable gifts
-      if (data?.giftType === 1 && !data?.repeatEnd) return;
       const user = extractUser(data);
       const giftName = String(
         data?.giftDetails?.giftName ||
@@ -275,6 +280,7 @@ export class TikTokLiveConnectorService {
           "Gift"
       );
       const giftCount = Number(data?.repeatCount || 1);
+      if (!this.shouldAcceptGift(data, user, giftName, giftCount)) return;
       const diamondCount = Number(
         data?.giftDetails?.diamondCount ??
           data?.diamondCount ??
@@ -290,7 +296,7 @@ export class TikTokLiveConnectorService {
       } else {
         this.pendingGiftSummary.set(key, { user, giftName, count: giftCount, diamondCount });
       }
-      this.pushEvent({
+      const gEv: LiveEvent = {
         type: "gift",
         user,
         avatarUrl: extractAvatarUrl(data),
@@ -298,7 +304,9 @@ export class TikTokLiveConnectorService {
         giftCount,
         diamondCount,
         timestamp: Date.now()
-      });
+      };
+      this.lastGiftEvent = gEv;
+      this.pushEvent(gEv);
     });
 
     conn.on(WebcastEvent.FOLLOW, (data: any) => {
@@ -422,6 +430,45 @@ export class TikTokLiveConnectorService {
     this.emitStatus();
   }
 
+  private shouldAcceptGift(
+    data: any,
+    user: string,
+    giftName: string,
+    giftCount: number,
+    now = Date.now()
+  ): boolean {
+    const giftType = Number(
+      data?.giftType ??
+        data?.giftDetails?.giftType ??
+        data?.gift?.giftType ??
+        data?.extendedGiftInfo?.type ??
+        0
+    );
+    // Wait for final streak count on repeatable gifts
+    if (giftType === 1 && !data?.repeatEnd) return false;
+
+    const msgId = String(data?.msgId ?? data?.common?.msgId ?? "").trim();
+    const groupId = String(data?.groupId ?? "").trim();
+    const key = msgId
+      ? `msg:${msgId}`
+      : groupId
+        ? `grp:${user}::${giftName}::${groupId}::${giftCount}`
+        : `sig:${user}::${giftName}::${giftCount}`;
+    const ttlMs = msgId || groupId ? 60_000 : 3_000;
+
+    for (const [k, exp] of this.seenGiftKeys) {
+      if (exp <= now) this.seenGiftKeys.delete(k);
+    }
+    if (this.seenGiftKeys.has(key)) return false;
+
+    if (this.seenGiftKeys.size >= 200) {
+      const oldest = this.seenGiftKeys.keys().next().value;
+      if (oldest) this.seenGiftKeys.delete(oldest);
+    }
+    this.seenGiftKeys.set(key, now + ttlMs);
+    return true;
+  }
+
   private recordLiker(user?: string, count = 1): void {
     const clean = (user ?? "").trim();
     if (!clean || clean.toLowerCase() === "penonton") return;
@@ -464,6 +511,9 @@ export class TikTokLiveConnectorService {
       const g = this.host.nextEventOfType("gift", true);
       if (!g) break;
       lastGiftEv = g;
+    }
+    if (!lastGiftEv && this.lastGiftEvent) {
+      lastGiftEv = this.lastGiftEvent;
     }
     while (true) {
       const likeEv = this.host.nextEventOfType("like");
@@ -533,6 +583,87 @@ export class TikTokLiveConnectorService {
 
     const maybeFollow = Math.random() < 0.35 ? this.host.nextEventOfType("follow") : null;
 
+    const getGiftTier = (giftName = "", count = 1, diamondCount = 0): "small" | "combo" | "major" => {
+      const totalCoins = Math.max(0, diamondCount) * Math.max(1, count);
+      const isNamedBig = /galaxy|universe|planet|rocket|roket|castle|yacht|spaceship|crown|mahkota|lion|singa|dragon|naga|whale|paus|trophy|piala/i.test(
+        giftName
+      );
+      if (isNamedBig || totalCoins >= 50 || count >= 20) return "major";
+      if (count >= 10 || totalCoins >= 10) return "combo";
+      return "small";
+    };
+
+    const getTopPendingGift = () => {
+      if (this.pendingGiftSummary.size === 0) return null;
+      let best: { user: string; giftName: string; count: number; diamondCount: number; tier: "small" | "combo" | "major" } | null = null;
+      const rank = { small: 0, combo: 1, major: 2 };
+      for (const entry of this.pendingGiftSummary.values()) {
+        const tier = getGiftTier(entry.giftName, entry.count, entry.diamondCount);
+        if (!best || rank[tier] > rank[best.tier] || (rank[tier] === rank[best.tier] && entry.count * Math.max(1, entry.diamondCount) > best.count * Math.max(1, best.diamondCount))) {
+          best = { ...entry, tier };
+        }
+      }
+      return best;
+    };
+
+    const buildGiftTurn = () => {
+      const topGift = getTopPendingGift();
+      const summary = flushGiftSummary();
+      if (!summary) return null;
+      const tier = topGift?.tier ?? getGiftTier(lastGiftEv?.giftName, lastGiftEv?.giftCount ?? 1, lastGiftEv?.diamondCount ?? 0);
+      const gName = topGift?.giftName ?? lastGiftEv?.giftName ?? "Gift";
+      const gUser = topGift?.user ?? lastGiftEv?.user ?? "penonton";
+      const gCount = topGift?.count ?? lastGiftEv?.giftCount ?? 1;
+      const gCoins = (topGift?.diamondCount ?? lastGiftEv?.diamondCount ?? 0) * Math.max(1, gCount);
+      this.lastGiftEvent = null;
+      this.lastActivityAt = now;
+      this.hostTurnCount += 1;
+      this.emitStatus();
+      const giftStyle = this.pickFreshStyle(GIFT_STYLES, this.usedGiftStyles);
+      let tierHint = "";
+      if (tier === "major") {
+        tierHint = `\n[REAKSI GIFT BESAR - PRIORITAS TINGGI!]: Awali dengan [surprised] atau [happy]! Ini gift gede (${gName} x${gCount}${gCoins > 0 ? `, ~${gCoins} koin` : ""}) dari @${gUser}. Reaksi super kagum heboh, pamerkan efek transformasi/pose spesialmu, dan puji @${gUser} dengan penuh energi!`;
+      } else if (tier === "combo") {
+        tierHint = `\n[REAKSI COMBO HEBOH x${gCount}!]: Awali dengan [surprised] atau [laugh]! @${gUser} barusan spam combo ${gName} x${gCount}! Kaget heboh dan apresiasi dengan gaya seru & akrab.`;
+      } else {
+        tierHint = `\n[REAKSI GIFT KECIL/RECEH]: Awali dengan [mischievously], roast ringan & tengil tapi tetap lucu ke @${gUser} yang kirim ${gName} x${gCount} (jangan terlalu kasar).`;
+      }
+      let miniGameHint = "";
+      if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|bomb|bom|punch|tinju|glove|snowball|chili|cabe|lemon|pie|cake|kue|donat|poop|toilet|cactus|ice|es\b|snow|salju/i.test(gName)) {
+        miniGameHint = "\n[GIFTER TROLL!] Penonton barusan ngerjain/lempar Nika pakai gift ini! Bereaksilah spontan kayak beneran kena lempar/dipukul/kepedesan/kedinginan, lalu roast balik pengirimnya dengan gaya tengil atau kesal lucu.";
+      } else if (/ghost|hantu|skull|tengkorak|spider|laba|scream|kaget|shock|thunder|petir/i.test(gName)) {
+        miniGameHint = "\n[GIFTER TROLL!] Nika barusan kaget setengah mati gara-gara gift horor/kejutan ini! Teriak kaget singkat dan sindir pengirimnya.";
+      } else if (/galaxy|universe|planet|rocket|roket|castle|yacht|spaceship/i.test(gName)) {
+        miniGameHint = "\n[TRANSFORMATION TRIGGER: GALAXY COSMIC!] Nika baru saja berubah ke mode Galaxy Cosmic! Pamerkan perubahan wujudmu dan puji pengirimnya dengan heboh.";
+      } else if (gCoins >= 50 || /crown|mahkota|lion|singa|trophy|piala|gold|emas|star|bintang/i.test(gName)) {
+        miniGameHint = "\n[TRANSFORMATION TRIGGER: CYBER GOLD!] Nika baru saja berubah ke mode Cyber Gold (Super Emas)! Bereaksilah sombong bercanda dan kagum ke pengirimnya.";
+      } else if (/dragon|naga|devil|iblis|demon|fire|api/i.test(gName)) {
+        miniGameHint = "\n[TRANSFORMATION TRIGGER: DEVIL RAGE!] Nika berubah ke mode Devil Merah menyala! Bereaksilah galak-keren dan sindir chat.";
+      } else if (/disco|confetti|panda|music|musik|party|gg|dj|dance/i.test(gName)) {
+        miniGameHint = "\n[TRANSFORMATION TRIGGER: RAINBOW PARTY!] Nika masuk mode Rainbow Party & lagi joget di layar! Ajak penonton ikut ramein.";
+      }
+      rememberTurn([gUser], `gift ${summary}`);
+      return {
+        event: {
+          type: "gift" as const,
+          user: gUser,
+          avatarUrl: lastGiftEv?.avatarUrl,
+          giftName: gName,
+          giftCount: gCount,
+          diamondCount: topGift?.diamondCount ?? lastGiftEv?.diamondCount ?? 0,
+          timestamp: now
+        },
+        prompt: `[TikTok Live - Rangkuman Gift]\nGift masuk: ${summary}.${tierHint}${miniGameHint}\n${giftStyle}${contextHint}`
+      };
+    };
+
+    // High-tier gifts (combo x10+ or big gifts >= 50 coins) cut ahead of comments immediately!
+    const topPendingGift = getTopPendingGift();
+    if (topPendingGift && (topPendingGift.tier === "major" || topPendingGift.tier === "combo")) {
+      const priorityTurn = buildGiftTurn();
+      if (priorityTurn) return priorityTurn;
+    }
+
     if (comments.length > 0) {
       this.lastActivityAt = now;
       this.hostTurnCount += 1;
@@ -580,7 +711,7 @@ export class TikTokLiveConnectorService {
         this.lastShareMentionAt = now;
         socialParts.push(`${sharers.map((u) => `@${u}`).join(", ")} makasih udah share live-nya!`);
       }
-      if (this.pendingLikers.size > 0 && now - this.lastLikeMentionAt >= 8_000) {
+      if (this.pendingLikers.size > 0 && now - this.lastLikeMentionAt >= this.likeMentionCooldownMs) {
         const likers = this.flushTopLikers(2);
         if (likers.length > 0) {
           this.lastLikeMentionAt = now;
@@ -637,37 +768,14 @@ export class TikTokLiveConnectorService {
     }
 
     if (this.pendingGiftSummary.size > 0 || lastGiftEv) {
-      const summary = flushGiftSummary();
-      if (summary) {
-        this.lastActivityAt = now;
-        this.hostTurnCount += 1;
-        this.emitStatus();
-        const giftStyle = this.pickFreshStyle(GIFT_STYLES, this.usedGiftStyles);
-        const gName = lastGiftEv?.giftName ?? "Gift";
-        const gCoins = (lastGiftEv?.diamondCount ?? 0) * Math.max(1, lastGiftEv?.giftCount ?? 1);
-        let miniGameHint = "";
-        if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|bomb|bom|punch|tinju|glove|snowball|chili|cabe|lemon|pie|cake|kue|donat|poop|toilet|cactus|ice|es\b|snow|salju/i.test(gName)) {
-          miniGameHint = "\n[GIFTER TROLL!] Penonton barusan ngerjain/lempar Nika pakai gift ini! Bereaksilah spontan kayak beneran kena lempar/dipukul/kepedesan/kedinginan, lalu roast balik pengirimnya dengan gaya tengil atau kesal lucu.";
-        } else if (/ghost|hantu|skull|tengkorak|spider|laba|scream|kaget|shock|thunder|petir/i.test(gName)) {
-          miniGameHint = "\n[GIFTER TROLL!] Nika barusan kaget setengah mati gara-gara gift horor/kejutan ini! Teriak kaget singkat dan sindir pengirimnya.";
-        } else if (/galaxy|universe|planet|rocket|roket|castle|yacht|spaceship/i.test(gName)) {
-          miniGameHint = "\n[TRANSFORMATION TRIGGER: GALAXY COSMIC!] Nika baru saja berubah ke mode Galaxy Cosmic! Pamerkan perubahan wujudmu dan puji pengirimnya dengan heboh.";
-        } else if (gCoins >= 50 || /crown|mahkota|lion|singa|trophy|piala|gold|emas|star|bintang/i.test(gName)) {
-          miniGameHint = "\n[TRANSFORMATION TRIGGER: CYBER GOLD!] Nika baru saja berubah ke mode Cyber Gold (Super Emas)! Bereaksilah sombong bercanda dan kagum ke pengirimnya.";
-        } else if (/dragon|naga|devil|iblis|demon|fire|api/i.test(gName)) {
-          miniGameHint = "\n[TRANSFORMATION TRIGGER: DEVIL RAGE!] Nika berubah ke mode Devil Merah menyala! Bereaksilah galak-keren dan sindir chat.";
-        } else if (/disco|confetti|panda|music|musik|party|gg|dj|dance/i.test(gName)) {
-          miniGameHint = "\n[TRANSFORMATION TRIGGER: RAINBOW PARTY!] Nika masuk mode Rainbow Party & lagi joget di layar! Ajak penonton ikut ramein.";
-        }
-        rememberTurn([lastGiftEv?.user ?? ""], `gift ${summary}`);
-        return {
-          event: lastGiftEv ?? { type: "gift", user: "penonton", timestamp: now },
-          prompt: `[TikTok Live - Rangkuman Gift]\nGift masuk: ${summary}.${miniGameHint}\n${giftStyle}${contextHint}`
-        };
-      }
+      const giftTurn = buildGiftTurn();
+      if (giftTurn) return giftTurn;
     }
 
-    if (this.pendingLikeMilestone > 0) {
+    if (
+      this.pendingLikeMilestone > 0 &&
+      now - this.lastLikeMentionAt >= this.likeMentionCooldownMs
+    ) {
       const milestone = this.pendingLikeMilestone;
       this.pendingLikeMilestone = 0;
       this.lastActivityAt = now;

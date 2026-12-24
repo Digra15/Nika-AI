@@ -495,14 +495,17 @@ export function resolveGiftReaction(
     };
   }
   if (/crown|mahkota|lion|singa|trophy|piala|gold|emas/.test(lower) || coins >= 50 || giftCount >= 10) {
+    const isMajor = /crown|mahkota|lion|singa|trophy|piala|gold|emas/.test(lower) || coins >= 50 || giftCount >= 20;
     return {
       gesture: "celebrate",
-      emotion: "excited",
-      durationMs: 3600,
+      emotion: isMajor ? "excited" : "surprised",
+      durationMs: isMajor ? 4200 : 3400,
       transform: "cyber_gold",
       prop: "crown",
       isTroll: false,
-      label: "⚡ CYBER GOLD MODE"
+      label: isMajor
+        ? `⚡ SULTAN ${giftCount >= 20 ? `x${giftCount} ` : ""}CYBER GOLD`
+        : `🔥 COMBO x${giftCount} HEBOH!`
     };
   }
   if (/angel|malaikat|heart|love|hati|kiss/.test(lower)) {

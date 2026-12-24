@@ -23,6 +23,7 @@ export type ChatStreamEvent =
       correctedText: string;
     }
   | { requestId: string; type: "sentence"; sentence: string }
+  | { requestId: string; type: "audio"; audioBase64: string; text?: string }
   | { requestId: string; type: "mind"; mind: NikaMindState }
   | { requestId: string; type: "gesture"; gesture: string }
   | {

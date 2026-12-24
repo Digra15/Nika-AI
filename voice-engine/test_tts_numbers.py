@@ -34,6 +34,16 @@ class TestIndonesianTTSNormalization(unittest.TestCase):
             "tiga puluh enam koma lima derajat celcius",
         )
 
+    def test_pronunciation_fixes(self) -> None:
+        self.assertEqual(
+            clean_text_for_tts("Biar makin rame! Jangan cape ya."),
+            "Biar makin ramai. Jangan capek ya",
+        )
+        self.assertEqual(
+            clean_text_for_tts("Yuk ramein live pake gift cabe, udh gpp bgt!"),
+            "Yuk ramaiin live pakai gift cabai, udah gak apa apa banget",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

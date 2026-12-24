@@ -22,7 +22,7 @@ export type AvatarActivityState =
 
 export type ListeningMode = "auto" | "push-to-talk" | "wake-word" | "muted";
 
-export type TTSEngineType = "auto" | "supertonic" | "f5tts-local" | "chatterbox-local" | "omnivoice-local" | "voicestudio" | "edge" | "pocket" | "piper" | "kokoro";
+export type TTSEngineType = "auto" | "gemini-live" | "supertonic" | "f5tts-local" | "chatterbox-local" | "omnivoice-local" | "voicestudio" | "edge" | "pocket" | "piper" | "kokoro";
 export type STTEngineType = "faster-whisper";
 
 export interface AIModelCapabilities {
@@ -70,6 +70,9 @@ export interface ChatMessage {
 export interface AIConfig {
   baseUrl: string;
   apiKey: string;
+  geminiApiKeys?: string[];
+  geminiVoice?: string;
+  geminiModel?: string;
   model: string;
   temperature: number;
   maxTokens: number;
@@ -221,7 +224,7 @@ export interface PipelineState {
 }
 
 export interface LiveSpotlightCard {
-  kind: "comment" | "gift" | "like_milestone";
+  kind: "comment" | "gift" | "like_milestone" | "join";
   user: string;
   avatarUrl?: string;
   text?: string;

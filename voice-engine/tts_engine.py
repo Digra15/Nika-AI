@@ -109,6 +109,29 @@ def _digits_to_id_words(digits: str) -> str:
     return " ".join("nol" if d == "0" else _SATUAN[int(d)] for d in digits)
 
 
+_ID_PRONUNCIATION_MAP = (
+    (r"\brame\b", "ramai"),
+    (r"\bramein\b", "ramaiin"),
+    (r"\bngeramein\b", "ngeramaiin"),
+    (r"\bcape\b", "capek"),
+    (r"\bcabe\b", "cabai"),
+    (r"\bsante\b", "santai"),
+    (r"\bpake\b", "pakai"),
+    (r"\bsampe\b", "sampai"),
+    (r"\bbgt\b", "banget"),
+    (r"\bgpp\b", "gak apa apa"),
+    (r"\bgapapa\b", "gak apa apa"),
+    (r"\budh\b", "udah"),
+)
+
+
+def _normalize_id_pronunciation(text: str) -> str:
+    """Fix informal Indonesian spellings that G2P/multilingual TTS engines often mispronounce."""
+    for pattern, repl in _ID_PRONUNCIATION_MAP:
+        text = re.sub(pattern, repl, text, flags=re.IGNORECASE)
+    return text
+
+
 def _normalize_id_numbers(text: str) -> str:
     # 1. Currency: Rp 279.819 / Rp1.500.000
     text = re.sub(
@@ -222,8 +245,9 @@ def clean_text_for_tts(text: str, keep_omnivoice_tags: bool = False) -> str:
         cleaned = re.sub(r"\[[^\]]*\]", " ", cleaned)
     # Remove markdown formatting markers
     cleaned = re.sub(r"[`*_~#>]+", " ", cleaned)
-    # Normalize Indonesian currency, percent, and numbers
+    # Normalize Indonesian currency, percent, numbers, and common mispronounced slang
     cleaned = _normalize_id_numbers(cleaned)
+    cleaned = _normalize_id_pronunciation(cleaned)
     # Replace pauses / dashes / colons / semicolons with natural comma pause
     cleaned = re.sub(r"[—–;:\n\r]+", ", ", cleaned)
     # Remove quotes, parentheses, slashes, and misc symbols

@@ -688,6 +688,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }
                     >
                       <option value="auto">Auto (Chatterbox Lokal / VoiceStudio / Pocket ID / Kokoro EN)</option>
+                      <option value="gemini-live">Gemini Live (LLM + Audio Real-Time, 0 VRAM, Multi-Key)</option>
                       <option value="supertonic">Supertonic 3 (ONNX CPU, 0 VRAM, 31 Bahasa + Tag)</option>
                       <option value="f5tts-local">F5-TTS Indo V2 (Zero-Shot Nika Clone, GPU)</option>
                       <option value="chatterbox-local">Chatterbox Lokal (Single-Model Multilingual, Ekspresif)</option>
@@ -698,6 +699,101 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <option value="kokoro">Kokoro TTS</option>
                     </select>
                   </label>
+                  {draft.voice.ttsEngine === "gemini-live" && (
+                    <div
+                      style={{
+                        gridColumn: "1 / -1",
+                        display: "grid",
+                        gap: 10,
+                        padding: 12,
+                        borderRadius: 10,
+                        border: "1px solid rgba(56, 189, 248, 0.35)",
+                        background: "rgba(15, 23, 42, 0.45)"
+                      }}
+                    >
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                        <label className="nika-field">
+                          Gemini Live Voice
+                          <select
+                            className="nika-select"
+                            value={draft.ai.geminiVoice || "Aoede"}
+                            onChange={(e) =>
+                              applyInstant({
+                                ...draft,
+                                ai: { ...draft.ai, geminiVoice: e.target.value }
+                              })
+                            }
+                          >
+                            {["Aoede", "Leda", "Kore", "Zephyr", "Puck", "Charon", "Fenrir", "Orus"].map((v) => (
+                              <option key={v} value={v}>
+                                {v}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="nika-field">
+                          Gemini Live Model
+                          <input
+                            className="nika-input"
+                            value={draft.ai.geminiModel || "models/gemini-live-1"}
+                            placeholder="models/gemini-live-1"
+                            onChange={(e) =>
+                              applyInstant({
+                                ...draft,
+                                ai: { ...draft.ai, geminiModel: e.target.value }
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <label className="nika-field">
+                        Gemini API Keys (1 key per baris — otomatis rotasi saat limit)
+                        <textarea
+                          className="nika-textarea"
+                          rows={4}
+                          placeholder={"AIzaSy...key1\nAIzaSy...key2\nAIzaSy...key3"}
+                          value={(draft.ai.geminiApiKeys ?? []).join("\n")}
+                          onChange={(e) => {
+                            const keys = e.target.value
+                              .split(/\r?\n|,/)
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                            applyInstant({
+                              ...draft,
+                              ai: { ...draft.ai, geminiApiKeys: keys }
+                            });
+                          }}
+                        />
+                      </label>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, opacity: 0.85 }}>
+                        <span>
+                          Total key aktif: <strong>{(draft.ai.geminiApiKeys ?? []).length}</strong>
+                          {(draft.ai.geminiApiKeys ?? []).length > 0
+                            ? ` (${(draft.ai.geminiApiKeys ?? [])
+                                .map((k) => (k.length > 8 ? `${k.slice(0, 4)}...${k.slice(-4)}` : "****"))
+                                .join(", ")})`
+                            : ""}
+                        </span>
+                        {(draft.ai.geminiApiKeys ?? []).length > 1 && (
+                          <button
+                            type="button"
+                            className="nika-btn"
+                            onClick={() => {
+                              const keys = draft.ai.geminiApiKeys ?? [];
+                              if (keys.length < 2) return;
+                              const rotated = [...keys.slice(1), keys[0]];
+                              applyInstant({
+                                ...draft,
+                                ai: { ...draft.ai, geminiApiKeys: rotated }
+                              });
+                            }}
+                          >
+                            Ganti Key Utama ↻
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   {draft.voice.ttsEngine === "supertonic" && (
                     <label className="nika-field">
                       Supertonic 3 Voice Preset
