@@ -153,6 +153,7 @@ export const OverlayView: React.FC = () => {
     return {};
   });
   const [editHudMode, setEditHudMode] = useState(false);
+  const [controlsTab, setControlsTab] = useState<"visual" | "gift" | "ai">("visual");
   const [webModeAvailable, setWebModeAvailable] = useState(false);
   const [webAiMode, setWebAiMode] = useState<"auto" | "gemini-live" | "pipecat">("auto");
   const [webKeysText, setWebKeysText] = useState("");
@@ -168,6 +169,8 @@ export const OverlayView: React.FC = () => {
   const [webTiktok, setWebTiktok] = useState("");
   const [webTestChat, setWebTestChat] = useState("");
   const [webStatusMsg, setWebStatusMsg] = useState<string | null>(null);
+  const [webModels, setWebModels] = useState<string[]>([]);
+  const webLoadedRef = useRef(false);
   useEffect(() => {
     void fetch("/api/settings")
       .then((r) => (r.ok ? r.json() : null))
@@ -186,10 +189,14 @@ export const OverlayView: React.FC = () => {
         setWebTtsVoiceId(data.ttsVoiceId || "NIKA");
         setWebSystemPrompt(data.systemPrompt || "");
         setWebTiktok(data.tiktokUsername || "");
+        window.setTimeout(() => {
+          webLoadedRef.current = true;
+        }, 50);
       })
       .catch(() => {});
   }, []);
-  const saveWebSettings = async () => {
+  const saveWebSettings = async (silent = false) => {
+    if (!silent) setWebStatusMsg("Menyimpan...");
     const geminiApiKeys = webKeysText.split(/\r?\n|,/).map((s) => s.trim()).filter(Boolean);
     const res = await fetch("/api/settings", {
       method: "POST",
@@ -209,8 +216,54 @@ export const OverlayView: React.FC = () => {
         tiktokUsername: webTiktok
       })
     });
-    setWebStatusMsg(res.ok ? `✓ Tersimpan (${webAiMode}, ${geminiApiKeys.length} key)` : "Gagal simpan");
+    setWebStatusMsg(res.ok ? `✓ Auto-saved (${webAiMode}, ${geminiApiKeys.length} key)` : "Gagal simpan");
   };
+  // Auto-save settings (debounced 500ms)
+  useEffect(() => {
+    if (!webModeAvailable || !webLoadedRef.current) return;
+    const t = window.setTimeout(() => {
+      void saveWebSettings(true);
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [
+    webModeAvailable,
+    webAiMode,
+    webKeysText,
+    webKeyMode,
+    webVoice,
+    webGeminiModel,
+    webRouterUrl,
+    webRouterKey,
+    webRouterModel,
+    webTtsEngine,
+    webTtsVoiceId,
+    webSystemPrompt,
+    webTiktok
+  ]);
+  // Auto-detect OpenAI-compatible models when Base URL / API Key changes
+  useEffect(() => {
+    if (!webModeAvailable || !webRouterUrl.trim()) return;
+    const t = window.setTimeout(() => {
+      void fetch("/api/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseUrl: webRouterUrl, apiKey: webRouterKey })
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || !Array.isArray(data.models)) return;
+          setWebModels(data.models);
+          if (data.models.length > 0 && !webRouterModel.trim()) {
+            setWebRouterModel(data.models[0]);
+          }
+          if (data.models.length > 0) {
+            setWebStatusMsg(`✓ ${data.models.length} model terdeteksi`);
+          }
+        })
+        .catch(() => {});
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [webModeAvailable, webRouterUrl, webRouterKey]);
   const connectWebLive = async () => {
     setWebStatusMsg("Menghubungkan...");
     const res = await fetch("/api/live/connect", {
@@ -601,304 +654,342 @@ export const OverlayView: React.FC = () => {
           <div
             style={{
               pointerEvents: "auto",
-              width: "100%",
-              maxWidth: 420,
-              maxHeight: "62vh",
+              width: "min(94vw, 440px)",
+              maxHeight: "82vh",
               overflowY: "auto",
-              padding: "10px 11px",
-              borderRadius: 12,
-              background: "rgba(15, 12, 28, 0.9)",
+              padding: "12px 14px",
+              borderRadius: 14,
+              background: "rgba(12, 10, 24, 0.94)",
               border: "1px solid rgba(255,255,255,0.18)",
-              backdropFilter: "blur(14px)",
+              backdropFilter: "blur(16px)",
+              boxShadow: "0 18px 48px rgba(0, 0, 0, 0.65)",
               color: "#e2e8f0",
               fontSize: 11.5,
               display: "grid",
-              gap: 8
+              gap: 10
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontWeight: 700, color: "#e9d5ff" }}>Pengaturan Overlay (9:16)</span>
+              <span style={{ fontWeight: 700, color: "#e9d5ff", fontSize: 12.5 }}>Pengaturan Overlay (9:16)</span>
               <button
                 type="button"
                 className="nika-btn"
-                style={{ fontSize: 11, padding: "2px 8px" }}
+                style={{ fontSize: 11, padding: "3px 10px" }}
                 onClick={() => setControlsOpen(false)}
               >
                 Tutup
               </button>
             </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-              {(Object.keys(BG_PRESETS) as Array<keyof typeof BG_PRESETS>).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="nika-btn"
-                  style={{
-                    fontSize: 11,
-                    padding: "3px 7px",
-                    borderColor: bgPreset === key ? "#a855f7" : undefined
-                  }}
-                  onClick={() => setBgPreset(key)}
-                >
-                  {BG_PRESETS[key].label}
-                </button>
-              ))}
-              <label
-                className="nika-btn"
-                style={{ fontSize: 11, padding: "2px 7px", display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}
-              >
-                Warna
-                <input
-                  type="color"
-                  value={customColor}
-                  onChange={(e) => {
-                    setCustomColor(e.target.value);
-                    setBgPreset("custom-color");
-                  }}
-                  style={{ width: 18, height: 16, border: "none", background: "none", padding: 0, cursor: "pointer" }}
-                />
-              </label>
-              <label className="nika-btn" style={{ fontSize: 11, padding: "3px 7px", cursor: "pointer" }}>
-                Upload BG
-                <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: "none" }} />
-              </label>
-            </div>
-
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-              <button
-                type="button"
-                className="nika-btn"
-                style={{
-                  fontSize: 11,
-                  padding: "3px 8px",
-                  borderColor: avatarStyle === "wireframe" ? "#f472b6" : "#a855f7"
-                }}
-                onClick={() => setAvatarStyle((s) => (s === "wireframe" ? "anime" : "wireframe"))}
-              >
-                {avatarStyle === "wireframe" ? "Wireframe 3D" : "Anime 2D"}
-              </button>
-              {avatarStyle === "wireframe" && (
-                <button
-                  type="button"
-                  className="nika-btn"
-                  style={{
-                    fontSize: 11,
-                    padding: "3px 8px",
-                    borderColor: avatarGender === "male" ? "#38bdf8" : "#f472b6"
-                  }}
-                  onClick={() => setAvatarGender((g) => (g === "male" ? "female" : "male"))}
-                >
-                  {avatarGender === "male" ? "♂ Cowok" : "♀ Cewek"}
-                </button>
-              )}
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: "#e2e8f0" }}>
-                <span>Nama</span>
-                <input
-                  type="text"
-                  value={brandName}
-                  placeholder={avatarGender === "male" ? "K . A . I" : "N . I . K . A"}
-                  onChange={(e) => setBrandName(e.target.value)}
-                  style={{
-                    width: 118,
-                    padding: "3px 8px",
-                    borderRadius: 6,
-                    border: "1px solid rgba(255,255,255,0.22)",
-                    background: "rgba(15, 23, 42, 0.72)",
-                    color: "#f8fafc",
-                    fontSize: 11
-                  }}
-                />
-              </label>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: "#e2e8f0" }}>
-                <span>Ukuran {Math.round(avatarScale * 100)}%</span>
-                <input
-                  type="range"
-                  min={0.45}
-                  max={1.5}
-                  step={0.05}
-                  value={avatarScale}
-                  onChange={(e) => setAvatarScale(Number(e.target.value))}
-                  style={{ width: 92, cursor: "pointer" }}
-                />
-              </label>
-            </div>
-
-            <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tampilkan & Atur Posisi HUD:</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-              <button
-                type="button"
-                className="nika-btn"
-                style={{
-                  fontSize: 11,
-                  padding: "3px 8px",
-                  borderColor: editHudMode ? "#38bdf8" : "#c084fc",
-                  background: editHudMode ? "rgba(56,189,248,0.2)" : undefined
-                }}
-                onClick={() => setEditHudMode((v) => !v)}
-              >
-                {editHudMode ? "✓ Selesai Atur Posisi" : "✋ Atur Posisi HUD"}
-              </button>
-              <button
-                type="button"
-                className="nika-btn"
-                style={{ fontSize: 11, padding: "3px 8px" }}
-                onClick={() => setHudLayout({})}
-              >
-                ↺ Reset Posisi
-              </button>
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-              <button
-                type="button"
-                className="nika-btn"
-                style={{ fontSize: 11, padding: "3px 7px", borderColor: showHud ? "#22d3ee" : undefined }}
-                onClick={() => setShowHud((v) => !v)}
-              >
-                {showHud ? "✓ Info Live" : "Info Live"}
-              </button>
+            <div style={{ display: "grid", gridTemplateColumns: webModeAvailable ? "repeat(3, 1fr)" : "repeat(2, 1fr)", gap: 6 }}>
               {(
                 [
-                  ["mvp", "MVP"],
-                  ["commands", "Info Command"],
-                  ["disapa", "DISAPA"],
-                  ["spotlight", "Spotlight"],
-                  ["subtitle", "Subtitle"],
-                  ["equalizer", "Equalizer"]
-                ] as Array<[keyof HudVisibility, string]>
-              ).map(([key, label]) => {
-                const on = hudVisibility[key] !== false;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="nika-btn"
-                    style={{ fontSize: 11, padding: "3px 7px", borderColor: on ? "#a855f7" : undefined }}
-                    onClick={() => setHudVisibility((prev) => ({ ...prev, [key]: prev[key] === false }))}
-                  >
-                    {on ? `✓ ${label}` : label}
-                  </button>
-                );
-              })}
+                  ["visual", "🎨 Visual & HUD"],
+                  ["gift", "🎁 Gift & SFX"],
+                  ...(webModeAvailable ? [["ai", "⚙ AI & Live"]] : [])
+                ] as Array<["visual" | "gift" | "ai", string]>
+              ).map(([tabId, label]) => (
+                <button
+                  key={tabId}
+                  type="button"
+                  className="nika-btn"
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    padding: "5px 8px",
+                    borderColor: controlsTab === tabId ? "#38bdf8" : "rgba(255,255,255,0.16)",
+                    background: controlsTab === tabId ? "rgba(56, 189, 248, 0.18)" : "rgba(255,255,255,0.04)",
+                    color: controlsTab === tabId ? "#e0f2fe" : "#cbd5e1"
+                  }}
+                  onClick={() => setControlsTab(tabId)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
-            <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tes Gift FX (1 – 1.000+ koin):</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-              {[
-                { label: "1·Green", coins: 1, name: "Rose" },
-                { label: "10·Error", coins: 10, name: "Gift" },
-                { label: "20·Red", coins: 20, name: "Gift" },
-                { label: "25·BSOD", coins: 25, name: "Gift" },
-                { label: "30·Flip", coins: 30, name: "Gift" },
-                { label: "50·Shock", coins: 50, name: "Gift" },
-                { label: "99·Crash", coins: 99, name: "Gift" },
-                { label: "100·Fire", coins: 100, name: "Gift" },
-                { label: "150·Portal", coins: 150, name: "Gift" },
-                { label: "500·Boss", coins: 500, name: "Gift" },
-                { label: "999·Off", coins: 999, name: "Gift" },
-                { label: "1000+·Max", coins: 1000, name: "Galaxy" }
-              ].map((g) => (
-                <button
-                  key={g.coins}
-                  type="button"
-                  className="nika-btn"
-                  style={{ fontSize: 10, padding: "2px 6px", borderColor: g.coins >= 500 ? "#facc15" : g.coins >= 100 ? "#fb923c" : "#38bdf8" }}
-                  onClick={() => {
-                    const r = resolveGiftReaction(g.name, 1, g.coins, avatarGender === "male");
-                    const now = Date.now();
-                    playMemeSfx(resolveMemeSfxForGift(r.gesture, r.transform));
-                    setState((prev) => ({
-                      ...prev,
-                      emotion: r.emotion,
-                      gestureSignal: { type: r.gesture, seq: now },
-                      transformSignal: { type: r.transform, prop: r.prop, seq: now, label: r.label },
-                      liveSpotlight: {
-                        kind: "gift",
-                        user: "TestSultan",
-                        giftName: g.name,
-                        giftCount: 1,
-                        seq: now
-                      }
-                    }));
-                  }}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-            <div style={{ fontSize: 10.5, color: "#cbd5e1", fontWeight: 600 }}>Tes SFX Meme Indo:</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-              {MEME_SFX_LIST.map((s) => (
-                <button
-                  key={s.kind}
-                  type="button"
-                  className="nika-btn"
-                  style={{ fontSize: 10.5, padding: "3px 7px" }}
-                  onClick={() => playMemeSfx(s.kind)}
-                >
-                  🔊 {s.label}
-                </button>
-              ))}
-            </div>
-            {webModeAvailable && (
-              <div
-                style={{
-                  marginTop: 8,
-                  paddingTop: 8,
-                  borderTop: "1px solid rgba(255,255,255,0.12)",
-                  display: "grid",
-                  gap: 6,
-                  maxHeight: 270,
-                  overflowY: "auto",
-                  paddingRight: 2
-                }}
-              >
-                <div style={{ fontSize: 10.5, color: "#38bdf8", fontWeight: 700 }}>
-                  ⚙ Settings Lengkap (Tanpa Electron · Mini-9Router + Pipecat)
+            {controlsTab === "visual" && (
+              <div style={{ display: "grid", gap: 9 }}>
+                <div style={{ fontSize: 10.5, color: "#94a3b8", fontWeight: 600 }}>Background</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {(Object.keys(BG_PRESETS) as Array<keyof typeof BG_PRESETS>).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className="nika-btn"
+                      style={{
+                        fontSize: 11,
+                        padding: "3px 8px",
+                        borderColor: bgPreset === key ? "#a855f7" : undefined
+                      }}
+                      onClick={() => setBgPreset(key)}
+                    >
+                      {BG_PRESETS[key].label}
+                    </button>
+                  ))}
+                  <label
+                    className="nika-btn"
+                    style={{ fontSize: 11, padding: "2px 8px", display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}
+                  >
+                    Warna
+                    <input
+                      type="color"
+                      value={customColor}
+                      onChange={(e) => {
+                        setCustomColor(e.target.value);
+                        setBgPreset("custom-color");
+                      }}
+                      style={{ width: 18, height: 16, border: "none", background: "none", padding: 0, cursor: "pointer" }}
+                    />
+                  </label>
+                  <label className="nika-btn" style={{ fontSize: 11, padding: "3px 8px", cursor: "pointer" }}>
+                    Upload BG
+                    <input type="file" accept="image/*" onChange={handleImageUpload} style={{ display: "none" }} />
+                  </label>
                 </div>
-                <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+
+                <div style={{ fontSize: 10.5, color: "#94a3b8", fontWeight: 600 }}>Avatar & Header</div>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="nika-btn"
+                    style={{
+                      fontSize: 11,
+                      padding: "3px 9px",
+                      borderColor: avatarStyle === "wireframe" ? "#f472b6" : "#a855f7"
+                    }}
+                    onClick={() => setAvatarStyle((s) => (s === "wireframe" ? "anime" : "wireframe"))}
+                  >
+                    {avatarStyle === "wireframe" ? "Wireframe 3D" : "Anime 2D"}
+                  </button>
+                  {avatarStyle === "wireframe" && (
+                    <button
+                      type="button"
+                      className="nika-btn"
+                      style={{
+                        fontSize: 11,
+                        padding: "3px 9px",
+                        borderColor: avatarGender === "male" ? "#38bdf8" : "#f472b6"
+                      }}
+                      onClick={() => setAvatarGender((g) => (g === "male" ? "female" : "male"))}
+                    >
+                      {avatarGender === "male" ? "♂ Cowok (K.A.I)" : "♀ Cewek (Nika)"}
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: "#e2e8f0" }}>
+                    <span>Nama</span>
+                    <input
+                      type="text"
+                      value={brandName}
+                      placeholder={avatarGender === "male" ? "K . A . I" : "N . I . K . A"}
+                      onChange={(e) => setBrandName(e.target.value)}
+                      style={{
+                        width: 120,
+                        padding: "4px 8px",
+                        borderRadius: 6,
+                        border: "1px solid rgba(255,255,255,0.22)",
+                        background: "rgba(15, 23, 42, 0.78)",
+                        color: "#f8fafc",
+                        fontSize: 11
+                      }}
+                    />
+                  </label>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: "#e2e8f0", flex: 1 }}>
+                    <span style={{ whiteSpace: "nowrap" }}>Ukuran {Math.round(avatarScale * 100)}%</span>
+                    <input
+                      type="range"
+                      min={0.45}
+                      max={1.5}
+                      step={0.05}
+                      value={avatarScale}
+                      onChange={(e) => setAvatarScale(Number(e.target.value))}
+                      style={{ width: "100%", cursor: "pointer" }}
+                    />
+                  </label>
+                </div>
+
+                <div style={{ fontSize: 10.5, color: "#94a3b8", fontWeight: 600 }}>Tampilkan & Atur Posisi HUD</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  <button
+                    type="button"
+                    className="nika-btn"
+                    style={{
+                      fontSize: 11,
+                      padding: "3px 9px",
+                      borderColor: editHudMode ? "#38bdf8" : "#c084fc",
+                      background: editHudMode ? "rgba(56,189,248,0.2)" : undefined
+                    }}
+                    onClick={() => setEditHudMode((v) => !v)}
+                  >
+                    {editHudMode ? "✓ Selesai Atur Posisi" : "✋ Atur Posisi HUD"}
+                  </button>
+                  <button
+                    type="button"
+                    className="nika-btn"
+                    style={{ fontSize: 11, padding: "3px 9px" }}
+                    onClick={() => setHudLayout({})}
+                  >
+                    ↺ Reset Posisi
+                  </button>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  <button
+                    type="button"
+                    className="nika-btn"
+                    style={{ fontSize: 11, padding: "3px 8px", borderColor: showHud ? "#22d3ee" : undefined }}
+                    onClick={() => setShowHud((v) => !v)}
+                  >
+                    {showHud ? "✓ Info Live" : "Info Live"}
+                  </button>
+                  {(
+                    [
+                      ["mvp", "MVP"],
+                      ["commands", "Command"],
+                      ["disapa", "DISAPA"],
+                      ["spotlight", "Spotlight"],
+                      ["subtitle", "Subtitle"],
+                      ["equalizer", "Equalizer"]
+                    ] as Array<[keyof HudVisibility, string]>
+                  ).map(([key, label]) => {
+                    const on = hudVisibility[key] !== false;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className="nika-btn"
+                        style={{ fontSize: 11, padding: "3px 8px", borderColor: on ? "#a855f7" : undefined }}
+                        onClick={() => setHudVisibility((prev) => ({ ...prev, [key]: prev[key] === false }))}
+                      >
+                        {on ? `✓ ${label}` : label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {controlsTab === "gift" && (
+              <div style={{ display: "grid", gap: 9 }}>
+                <div style={{ fontSize: 10.5, color: "#94a3b8", fontWeight: 600 }}>Tes Gift FX (1 – 1.000+ koin)</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 5 }}>
+                  {[
+                    { label: "1 · Green", coins: 1, name: "Rose" },
+                    { label: "10 · Error", coins: 10, name: "Gift" },
+                    { label: "20 · Red", coins: 20, name: "Gift" },
+                    { label: "25 · BSOD", coins: 25, name: "Gift" },
+                    { label: "30 · Flip", coins: 30, name: "Gift" },
+                    { label: "50 · Shock", coins: 50, name: "Gift" },
+                    { label: "99 · Crash", coins: 99, name: "Gift" },
+                    { label: "100 · Fire", coins: 100, name: "Gift" },
+                    { label: "150 · Portal", coins: 150, name: "Gift" },
+                    { label: "500 · Boss", coins: 500, name: "Gift" },
+                    { label: "999 · Off", coins: 999, name: "Gift" },
+                    { label: "1000+ · Max", coins: 1000, name: "Galaxy" }
+                  ].map((g) => (
+                    <button
+                      key={g.coins}
+                      type="button"
+                      className="nika-btn"
+                      style={{
+                        fontSize: 10.5,
+                        padding: "5px 6px",
+                        borderColor: g.coins >= 500 ? "#facc15" : g.coins >= 100 ? "#fb923c" : "#38bdf8"
+                      }}
+                      onClick={() => {
+                        const r = resolveGiftReaction(g.name, 1, g.coins, avatarGender === "male");
+                        const now = Date.now();
+                        playMemeSfx(resolveMemeSfxForGift(r.gesture, r.transform));
+                        setState((prev) => ({
+                          ...prev,
+                          emotion: r.emotion,
+                          gestureSignal: { type: r.gesture, seq: now },
+                          transformSignal: { type: r.transform, prop: r.prop, seq: now, label: r.label },
+                          liveSpotlight: {
+                            kind: "gift",
+                            user: "TestSultan",
+                            giftName: g.name,
+                            giftCount: 1,
+                            seq: now
+                          }
+                        }));
+                      }}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div style={{ fontSize: 10.5, color: "#94a3b8", fontWeight: 600 }}>Tes SFX Meme Indo</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {MEME_SFX_LIST.map((s) => (
+                    <button
+                      key={s.kind}
+                      type="button"
+                      className="nika-btn"
+                      style={{ fontSize: 10.5, padding: "4px 8px" }}
+                      onClick={() => playMemeSfx(s.kind)}
+                    >
+                      🔊 {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {controlsTab === "ai" && webModeAvailable && (
+              <div style={{ display: "grid", gap: 7 }}>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                   <select
                     value={webAiMode}
                     onChange={(e) => setWebAiMode(e.target.value as "auto" | "gemini-live" | "pipecat")}
-                    style={{ fontSize: 10.5, padding: "2px 4px", borderRadius: 5, background: "#0f172a", color: "#38bdf8", border: "1px solid rgba(56,189,248,0.4)" }}
+                    style={{ flex: 1, fontSize: 11, padding: "4px 6px", borderRadius: 6, background: "#0f172a", color: "#38bdf8", border: "1px solid rgba(56,189,248,0.4)" }}
                   >
                     <option value="auto">Auto (Gemini → Pipecat)</option>
                     <option value="pipecat">Pipecat (9Router + TTS Lokal)</option>
                     <option value="gemini-live">Gemini Live Saja</option>
                   </select>
-                  <button type="button" className="nika-btn" style={{ fontSize: 10.5, padding: "3px 10px", borderColor: "#22c55e" }} onClick={() => void saveWebSettings()}>
-                    💾 Simpan Semua
+                  <button type="button" className="nika-btn" style={{ fontSize: 11, padding: "4px 12px", borderColor: "#22c55e" }} onClick={() => void saveWebSettings()}>
+                    💾 Simpan
                   </button>
                 </div>
-                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>9Router / OpenAI-Compatible LLM + TTS Lokal:</div>
+
+                <div style={{ fontSize: 10.5, color: "#94a3b8", fontWeight: 600 }}>9Router / OpenAI-Compatible + TTS Lokal</div>
                 <input
                   type="text"
                   value={webRouterUrl}
                   onChange={(e) => setWebRouterUrl(e.target.value)}
                   placeholder="Base URL (http://127.0.0.1:20128/v1)"
-                  style={{ fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                  style={{ fontSize: 11, padding: "4px 8px", borderRadius: 6, background: "rgba(15,23,42,0.82)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                 />
-                <div style={{ display: "flex", gap: 5 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                   <input
                     type="password"
                     value={webRouterKey}
                     onChange={(e) => setWebRouterKey(e.target.value)}
                     placeholder="9Router API Key"
-                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    style={{ fontSize: 11, padding: "4px 8px", borderRadius: 6, background: "rgba(15,23,42,0.82)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   />
                   <input
                     type="text"
+                    list="nika-web-models"
                     value={webRouterModel}
                     onChange={(e) => setWebRouterModel(e.target.value)}
-                    placeholder="Model LLM"
-                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    placeholder={webModels.length > 0 ? `Pilih (${webModels.length} model)` : "Model LLM"}
+                    style={{ fontSize: 11, padding: "4px 8px", borderRadius: 6, background: "rgba(15,23,42,0.82)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   />
+                  <datalist id="nika-web-models">
+                    {webModels.map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
                 </div>
-                <div style={{ display: "flex", gap: 5 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                   <select
                     value={webTtsEngine}
                     onChange={(e) => setWebTtsEngine(e.target.value)}
-                    style={{ flex: 1, fontSize: 10.5, padding: "2px 4px", borderRadius: 5, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    style={{ fontSize: 11, padding: "4px 6px", borderRadius: 6, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   >
                     <option value="pocket">Pocket TTS (Nika Clone)</option>
                     <option value="supertonic">Supertonic 3 (0 VRAM)</option>
@@ -910,30 +1001,23 @@ export const OverlayView: React.FC = () => {
                     value={webTtsVoiceId}
                     onChange={(e) => setWebTtsVoiceId(e.target.value)}
                     placeholder="Voice ID (NIKA / F1)"
-                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    style={{ fontSize: 11, padding: "4px 8px", borderRadius: 6, background: "rgba(15,23,42,0.82)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   />
                 </div>
-                <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>Gemini Live (Opsional / Multi-Key):</div>
+
+                <div style={{ fontSize: 10.5, color: "#94a3b8", fontWeight: 600 }}>Gemini Live (Opsional · Multi-Key)</div>
                 <textarea
                   rows={2}
                   value={webKeysText}
                   onChange={(e) => setWebKeysText(e.target.value)}
-                  placeholder={"Gemini API Keys (1 key per baris)"}
-                  style={{
-                    width: "100%",
-                    padding: "4px 6px",
-                    borderRadius: 6,
-                    border: "1px solid rgba(255,255,255,0.22)",
-                    background: "rgba(15, 23, 42, 0.78)",
-                    color: "#f8fafc",
-                    fontSize: 10.5
-                  }}
+                  placeholder="Gemini API Keys (1 key per baris)"
+                  style={{ width: "100%", padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(15,23,42,0.82)", color: "#f8fafc", fontSize: 11 }}
                 />
-                <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.2fr", gap: 6 }}>
                   <select
                     value={webVoice}
                     onChange={(e) => setWebVoice(e.target.value)}
-                    style={{ fontSize: 10.5, padding: "2px 4px", borderRadius: 5, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    style={{ fontSize: 11, padding: "4px 6px", borderRadius: 6, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   >
                     {["Aoede", "Leda", "Kore", "Zephyr", "Puck", "Charon", "Fenrir", "Orus"].map((v) => (
                       <option key={v} value={v}>{v}</option>
@@ -942,7 +1026,7 @@ export const OverlayView: React.FC = () => {
                   <select
                     value={webKeyMode}
                     onChange={(e) => setWebKeyMode(e.target.value as "fallback" | "round-robin")}
-                    style={{ fontSize: 10.5, padding: "2px 4px", borderRadius: 5, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    style={{ fontSize: 11, padding: "4px 6px", borderRadius: 6, background: "#0f172a", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   >
                     <option value="fallback">Fallback</option>
                     <option value="round-robin">Round-Robin</option>
@@ -952,53 +1036,48 @@ export const OverlayView: React.FC = () => {
                     value={webGeminiModel}
                     onChange={(e) => setWebGeminiModel(e.target.value)}
                     placeholder="models/gemini-live-1"
-                    style={{ flex: 1, fontSize: 10.5, padding: "2px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    style={{ fontSize: 11, padding: "4px 6px", borderRadius: 6, background: "rgba(15,23,42,0.82)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   />
                 </div>
+
                 <textarea
                   rows={2}
                   value={webSystemPrompt}
                   onChange={(e) => setWebSystemPrompt(e.target.value)}
                   placeholder="System prompt / persona..."
-                  style={{
-                    width: "100%",
-                    padding: "4px 6px",
-                    borderRadius: 6,
-                    border: "1px solid rgba(255,255,255,0.22)",
-                    background: "rgba(15, 23, 42, 0.78)",
-                    color: "#f8fafc",
-                    fontSize: 10.5
-                  }}
+                  style={{ width: "100%", padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(15,23,42,0.82)", color: "#f8fafc", fontSize: 11 }}
                 />
-                <div style={{ display: "flex", gap: 5 }}>
+
+                <div style={{ display: "flex", gap: 6 }}>
                   <input
                     type="text"
                     value={webTiktok}
                     onChange={(e) => setWebTiktok(e.target.value)}
                     placeholder="@username TikTok"
-                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    style={{ flex: 1, fontSize: 11, padding: "4px 8px", borderRadius: 6, background: "rgba(15,23,42,0.82)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   />
-                  <button type="button" className="nika-btn" style={{ fontSize: 10.5, padding: "3px 7px", borderColor: "#22d3ee" }} onClick={() => void connectWebLive()}>
+                  <button type="button" className="nika-btn" style={{ fontSize: 11, padding: "4px 10px", borderColor: "#22d3ee" }} onClick={() => void connectWebLive()}>
                     Connect
                   </button>
-                  <button type="button" className="nika-btn" style={{ fontSize: 10.5, padding: "3px 7px" }} onClick={() => void disconnectWebLive()}>
+                  <button type="button" className="nika-btn" style={{ fontSize: 11, padding: "4px 10px" }} onClick={() => void disconnectWebLive()}>
                     Stop
                   </button>
                 </div>
-                <div style={{ display: "flex", gap: 5 }}>
+
+                <div style={{ display: "flex", gap: 6 }}>
                   <input
                     type="text"
                     value={webTestChat}
                     onChange={(e) => setWebTestChat(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && void sendWebTestChat()}
                     placeholder="Test chat..."
-                    style={{ flex: 1, fontSize: 10.5, padding: "3px 6px", borderRadius: 5, background: "rgba(15,23,42,0.78)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
+                    style={{ flex: 1, fontSize: 11, padding: "4px 8px", borderRadius: 6, background: "rgba(15,23,42,0.82)", color: "#fff", border: "1px solid rgba(255,255,255,0.2)" }}
                   />
-                  <button type="button" className="nika-btn" style={{ fontSize: 10.5, padding: "3px 7px" }} onClick={() => void sendWebTestChat()}>
+                  <button type="button" className="nika-btn" style={{ fontSize: 11, padding: "4px 10px" }} onClick={() => void sendWebTestChat()}>
                     Kirim
                   </button>
                 </div>
-                {webStatusMsg && <div style={{ fontSize: 10, color: "#93c5fd" }}>{webStatusMsg}</div>}
+                {webStatusMsg && <div style={{ fontSize: 10.5, color: "#93c5fd" }}>{webStatusMsg}</div>}
               </div>
             )}
           </div>

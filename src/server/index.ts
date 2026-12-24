@@ -341,6 +341,23 @@ const server = http.createServer(async (req, res) => {
       saveSettings(settings);
       return sendJson(res, 200, settings);
     }
+    if (url.pathname === "/api/models" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const base = String(body.baseUrl || settings.routerBaseUrl || "").replace(/\/+$/, "");
+      const apiKey = String(body.apiKey ?? settings.routerApiKey ?? "").trim();
+      if (!base) return sendJson(res, 400, { error: "Base URL kosong.", models: [] });
+      const headers: Record<string, string> = {};
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      const resp = await fetch(`${base}/models`, { headers });
+      if (!resp.ok) {
+        return sendJson(res, resp.status, { error: `HTTP ${resp.status}`, models: [] });
+      }
+      const data: any = await resp.json().catch(() => ({}));
+      const list = Array.isArray(data?.data)
+        ? data.data.map((m: any) => String(m?.id || "")).filter(Boolean)
+        : [];
+      return sendJson(res, 200, { models: list });
+    }
     if (url.pathname === "/api/live/status" && req.method === "GET") {
       return sendJson(res, 200, tiktokLive.getStatus());
     }
