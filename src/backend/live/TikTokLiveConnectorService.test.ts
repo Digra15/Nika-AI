@@ -104,6 +104,10 @@ describe("TikTokLiveConnectorService", () => {
     svc.host.enqueueEvent({ type: "comment", user: "cici", text: "halo 3", timestamp: base + 181_000 });
     const third = svc.consumeNextTurnPrompt(base + 181_010);
     expect(third?.prompt).toContain("makasih udah tap-tap layar");
+
+    // Standalone like-only spam 30s later must NOT trigger a turn
+    svc.host.enqueueEvent({ type: "like", user: "tapper3", likeCount: 100, timestamp: base + 211_000 });
+    expect(svc.consumeNextTurnPrompt(base + 211_010)).toBeNull();
   });
 
   it("escalates gift combo reactions and prioritizes combo/major gifts ahead of comments", () => {

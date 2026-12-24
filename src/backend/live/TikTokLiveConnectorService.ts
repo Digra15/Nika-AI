@@ -832,7 +832,10 @@ export class TikTokLiveConnectorService {
       };
     }
 
-    if (this.pendingLikers.size > 0 && now - this.lastLikeMentionAt >= 8_000) {
+    if (
+      this.pendingLikers.size > 0 &&
+      now - this.lastLikeMentionAt >= this.likeMentionCooldownMs
+    ) {
       const topLikers = this.flushTopLikers(3);
       if (topLikers.length > 0) {
         this.lastActivityAt = now;
