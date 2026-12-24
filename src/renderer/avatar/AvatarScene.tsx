@@ -1,4 +1,4 @@
-import React, { Suspense, useRef } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import type {
   AvatarActivityState,
   EmotionType,
@@ -41,6 +41,26 @@ interface AvatarSceneProps {
 
 export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
   const sceneWrapRef = useRef<HTMLDivElement | null>(null);
+  const [activeCoinFx, setActiveCoinFx] = useState<{ code: string; text: string } | null>(null);
+
+  useEffect(() => {
+    const raw = props.transformSignal?.label ?? "";
+    if (!props.transformSignal?.seq) return;
+    if (raw.startsWith("FX:")) {
+      const sep = raw.indexOf("|");
+      const code = sep > 0 ? raw.slice(3, sep) : raw.slice(3);
+      const text = sep > 0 ? raw.slice(sep + 1) : code;
+      setActiveCoinFx({ code, text });
+      const ms = code === "LEGENDARY" || code === "BOSS" || code === "SHUTDOWN" ? 5000 : code === "FLIP" ? 4500 : 3400;
+      const timer = window.setTimeout(() => setActiveCoinFx(null), ms);
+      return () => window.clearTimeout(timer);
+    }
+    if (/ERROR/i.test(raw)) {
+      setActiveCoinFx({ code: "RED_GLITCH", text: raw });
+      const timer = window.setTimeout(() => setActiveCoinFx(null), 2800);
+      return () => window.clearTimeout(timer);
+    }
+  }, [props.transformSignal?.seq, props.transformSignal?.label]);
 
   if (!props.avatarBase64 && props.avatarStyle === "wireframe") {
     return (
@@ -49,8 +69,14 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
           style={{
             position: "absolute",
             inset: 0,
-            transform: props.avatarScale && props.avatarScale !== 1 ? `scale(${props.avatarScale})` : undefined,
-            transformOrigin: "center 45%"
+            transform: [
+              props.avatarScale && props.avatarScale !== 1 ? `scale(${props.avatarScale})` : "",
+              activeCoinFx?.code === "FLIP" ? "rotate(180deg)" : ""
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined,
+            transformOrigin: "center 45%",
+            transition: "transform 0.35s ease"
           }}
         >
           <Suspense fallback={null}>
@@ -95,6 +121,42 @@ export const AvatarScene: React.FC<AvatarSceneProps> = (props) => {
             audioPipeline={props.audioPipeline}
           />
         </div>
+        {activeCoinFx && (
+          <div
+            className={`nika-fx-overlay ${
+              activeCoinFx.code === "GREEN_GLITCH"
+                ? "nika-fx-green-glitch"
+                : activeCoinFx.code === "RED_GLITCH"
+                  ? "nika-error-glitch"
+                  : activeCoinFx.code === "BSOD"
+                    ? "nika-fx-bsod"
+                    : activeCoinFx.code === "SHOCK"
+                      ? "nika-fx-shock"
+                      : activeCoinFx.code === "CRASH"
+                        ? "nika-fx-crash"
+                        : activeCoinFx.code === "FIRE"
+                          ? "nika-fx-fire"
+                          : activeCoinFx.code === "PORTAL"
+                            ? "nika-fx-portal"
+                            : activeCoinFx.code === "BOSS"
+                              ? "nika-fx-boss"
+                              : activeCoinFx.code === "SHUTDOWN"
+                                ? "nika-fx-shutdown"
+                                : activeCoinFx.code === "LEGENDARY"
+                                  ? "nika-fx-legendary"
+                                  : ""
+            }`}
+          >
+            {activeCoinFx.code === "ERROR_POPUP" ? (
+              <div className="nika-fx-popup-card">
+                <div style={{ fontWeight: 800, marginBottom: 6 }}>⚠ UNINSTALLING.EXE</div>
+                <div>Menghapus sistem sendiri... 84%</div>
+              </div>
+            ) : (
+              <div className="nika-error-banner">{activeCoinFx.text}</div>
+            )}
+          </div>
+        )}
       </div>
     );
   }

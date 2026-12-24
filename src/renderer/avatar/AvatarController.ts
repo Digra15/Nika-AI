@@ -495,18 +495,137 @@ export function resolveGiftReaction(
       label: "🌌 GALAXY COSMIC MODE"
     };
   }
-  if (/crown|mahkota|lion|singa|trophy|piala|gold|emas/.test(lower) || coins >= 50 || giftCount >= 10) {
-    const isMajor = /crown|mahkota|lion|singa|trophy|piala|gold|emas/.test(lower) || coins >= 50 || giftCount >= 20;
+  // Exact 12-tier viral coin-effect ladder (applies to both Nika & K.A.I)
+  if (coins >= 1000) {
     return {
       gesture: "celebrate",
-      emotion: isMajor ? "excited" : "surprised",
-      durationMs: isMajor ? 4200 : 3400,
-      transform: "cyber_gold",
+      emotion: "excited",
+      durationMs: 5500,
+      transform: "galaxy_cosmic",
+      prop: "galaxy",
+      isTroll: false,
+      label: "FX:LEGENDARY|✨ LEGENDARY TRANSFORMATION!"
+    };
+  }
+  if (coins >= 999) {
+    return {
+      gesture: "dramatic_gasp",
+      emotion: "surprised",
+      durationMs: 5000,
+      transform: "devil_rage",
+      prop: "none",
+      isTroll: true,
+      label: "FX:SHUTDOWN|⏻ SYSTEM SHUTDOWN..."
+    };
+  }
+  if (coins >= 500) {
+    return {
+      gesture: "celebrate",
+      emotion: "angry",
+      durationMs: 5200,
+      transform: "devil_rage",
       prop: "crown",
       isTroll: false,
-      label: isMajor
-        ? `⚡ SULTAN ${giftCount >= 20 ? `x${giftCount} ` : ""}CYBER GOLD`
-        : `🔥 COMBO x${giftCount} HEBOH!`
+      label: "FX:BOSS|👹 FINAL BOSS BATTLE!"
+    };
+  }
+  if (coins >= 150) {
+    return {
+      gesture: "spin_dizzy",
+      emotion: "surprised",
+      durationMs: 4200,
+      transform: "galaxy_cosmic",
+      prop: "galaxy",
+      isTroll: true,
+      label: "FX:PORTAL|🌀 PORTAL DIMENSI!"
+    };
+  }
+  if (coins >= 100) {
+    return {
+      gesture: "shock_jump",
+      emotion: "surprised",
+      durationMs: 4200,
+      transform: "devil_rage",
+      prop: "splash",
+      isTroll: true,
+      label: "FX:FIRE|🔥 KEBAKARAN! SIRAM AIR!"
+    };
+  }
+  if (coins >= 99) {
+    return {
+      gesture: "bonk_hit",
+      emotion: "confused",
+      durationMs: 4000,
+      transform: "none",
+      prop: "none",
+      isTroll: true,
+      label: "FX:CRASH|💥 SYSTEM CRASH!"
+    };
+  }
+  if (coins >= 50) {
+    return {
+      gesture: "shock_jump",
+      emotion: "surprised",
+      durationMs: 3800,
+      transform: "ice_queen",
+      prop: "none",
+      isTroll: true,
+      label: "FX:SHOCK|⚡ KESETRUM! MODE ROBOT!"
+    };
+  }
+  if (coins >= 30) {
+    return {
+      gesture: "dance",
+      emotion: "laugh",
+      durationMs: 4500,
+      transform: "rainbow_party",
+      prop: "none",
+      isTroll: true,
+      label: "FX:FLIP|🙃 LAYAR TERBALIK!"
+    };
+  }
+  if (coins >= 25) {
+    return {
+      gesture: "shy_fidget",
+      emotion: "sad",
+      durationMs: 4000,
+      transform: "ice_queen",
+      prop: "none",
+      isTroll: true,
+      label: "FX:BSOD|💙 BLUE SCREEN! DI-HACK!"
+    };
+  }
+  if (coins >= 20) {
+    return {
+      gesture: "bonk_hit",
+      emotion: "angry",
+      durationMs: 3400,
+      transform: "devil_rage",
+      prop: "boxing_glove",
+      isTroll: true,
+      label: "FX:RED_GLITCH|🔨 RED GLITCH! PUKUL LAYAR!"
+    };
+  }
+  if (coins >= 10) {
+    return {
+      gesture: "dramatic_gasp",
+      emotion: "surprised",
+      durationMs: 3600,
+      transform: "none",
+      prop: "angel_wings",
+      isTroll: true,
+      label: "FX:ERROR_POPUP|⚠ ERROR: UNINSTALL.EXE!"
+    };
+  }
+  if (coins === 1 || (/rose|mawar|flower|bunga/.test(lower) && giftCount <= 1)) {
+    return {
+      gesture: "bonk_hit",
+      emotion: "angry",
+      durationMs: 3000,
+      transform: "devil_rage",
+      prop: "bat_wings",
+      isTroll: true,
+      label: `FX:GREEN_GLITCH|⚠ GREEN GLITCH! (${giftName || "Rose"} x1)`
     };
   }
   if (/angel|malaikat|heart|love|hati|kiss/.test(lower)) {

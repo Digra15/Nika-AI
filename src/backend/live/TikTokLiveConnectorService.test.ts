@@ -113,24 +113,24 @@ describe("TikTokLiveConnectorService", () => {
   it("escalates gift combo reactions and prioritizes combo/major gifts ahead of comments", () => {
     const svc = new TikTokLiveConnectorService() as any;
 
-    // Combo x10 Rose cuts ahead of queued comment
+    // Combo x10 Rose (10 coins) cuts ahead of queued comment with ERROR POPUP 10 KOIN!
     svc.pendingGiftSummary.set("raka::Rose", { user: "raka", giftName: "Rose", count: 10, diamondCount: 1 });
     svc.host.enqueueEvent({ type: "comment", user: "budi", text: "halo nika", timestamp: 100 });
     const comboTurn = svc.consumeNextTurnPrompt(200);
     expect(comboTurn?.event.type).toBe("gift");
-    expect(comboTurn?.prompt).toContain("REAKSI COMBO HEBOH x10!");
+    expect(comboTurn?.prompt).toContain("ERROR POPUP 10 KOIN!");
 
     // Major gift cuts ahead of queued comment
     svc.pendingGiftSummary.set("sultan::Galaxy", { user: "sultan", giftName: "Galaxy", count: 1, diamondCount: 1000 });
     const majorTurn = svc.consumeNextTurnPrompt(300);
     expect(majorTurn?.event.type).toBe("gift");
-    expect(majorTurn?.prompt).toContain("REAKSI GIFT BESAR - PRIORITAS TINGGI!");
+    expect(majorTurn?.prompt).toContain("LEGENDARY 1000+ KOIN!");
 
-    // Drain previous comment, then small gift x1 gets playful roast hint
+    // Drain previous comment, then small gift x1 gets green glitch angry cue
     svc.consumeNextTurnPrompt(400);
     svc.pendingGiftSummary.set("ani::Rose", { user: "ani", giftName: "Rose", count: 1, diamondCount: 1 });
     const smallTurn = svc.consumeNextTurnPrompt(500);
     expect(smallTurn?.event.type).toBe("gift");
-    expect(smallTurn?.prompt).toContain("REAKSI GIFT KECIL/RECEH");
+    expect(smallTurn?.prompt).toContain("GREEN GLITCH 1 KOIN");
   });
 });

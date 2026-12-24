@@ -621,12 +621,32 @@ export class TikTokLiveConnectorService {
       this.emitStatus();
       const giftStyle = this.pickFreshStyle(GIFT_STYLES, this.usedGiftStyles);
       let tierHint = "";
-      if (tier === "major") {
-        tierHint = `\n[REAKSI GIFT BESAR - PRIORITAS TINGGI!]: Awali dengan [surprised] atau [happy]! Ini gift gede (${gName} x${gCount}${gCoins > 0 ? `, ~${gCoins} koin` : ""}) dari @${gUser}. Reaksi super kagum heboh, pamerkan efek transformasi/pose spesialmu, dan puji @${gUser} dengan penuh energi!`;
+      if (gCoins >= 1000) {
+        tierHint = `\n[LEGENDARY 1000+ KOIN!]: Transformasi cinematic eksklusif aktif! Awali dengan [surprised] atau [happy], puji @${gUser} setinggi langit sebagai legenda room!`;
+      } else if (gCoins >= 999) {
+        tierHint = `\n[SHUTDOWN 999 KOIN!]: Pura-pura menghapus seluruh sistem dan mau mati lampu! Awali dengan [surprised], panik lucu ke @${gUser}!`;
+      } else if (gCoins >= 500) {
+        tierHint = `\n[FINAL BOSS 500 KOIN!]: Kamu baru saja berubah jadi FINAL BOSS! Awali dengan [angry], bicara gagah epik menantang semua penonton berkat @${gUser}!`;
+      } else if (gCoins >= 150) {
+        tierHint = `\n[PORTAL 150 KOIN!]: Kamu tersedot portal ke dimensi lain gara-gara @${gUser}! Awali dengan [surprised], teriak lucu sambil melambai!`;
+      } else if (gCoins >= 100) {
+        tierHint = `\n[KEBAKARAN 100 KOIN!]: Layar kebakaran! Pura-pura nyiram ember air virtual dan panik lucu ke @${gUser}.`;
+      } else if (gCoins >= 99) {
+        tierHint = `\n[SYSTEM CRASH 99 KOIN!]: Pura-pura pingsan sebentar lalu bangun dengan kepribadian berbeda/aneh gara-gara @${gUser}.`;
+      } else if (gCoins >= 50) {
+        tierHint = `\n[KESETRUM 50 KOIN!]: Kamu kesetrum! Bicara patah-patah ala robot dan kaget lucu ke @${gUser}.`;
+      } else if (gCoins >= 30) {
+        tierHint = `\n[LAYAR TERBALIK 30 KOIN!]: Layar dan badanmu terbalik 180 derajat! Tetap ngobrol santai sambil heran lucu ke @${gUser}.`;
+      } else if (gCoins >= 25) {
+        tierHint = `\n[BLUE SCREEN 25 KOIN!]: Awali dengan [sad], pura-pura nangis lebay karena merasa baru saja di-hack @${gUser}!`;
+      } else if (gCoins >= 20) {
+        tierHint = `\n[RED GLITCH 20 KOIN!]: Awali dengan [angry], keluarkan palu virtual dan pura-pura memukul layar ke arah @${gUser}!`;
+      } else if (gCoins >= 10) {
+        tierHint = `\n[ERROR POPUP 10 KOIN!]: Awali dengan [surprised], pura-pura panik mau meng-uninstall dirimu sendiri karena @${gUser}!`;
       } else if (tier === "combo") {
         tierHint = `\n[REAKSI COMBO HEBOH x${gCount}!]: Awali dengan [surprised] atau [laugh]! @${gUser} barusan spam combo ${gName} x${gCount}! Kaget heboh dan apresiasi dengan gaya seru & akrab.`;
       } else {
-        tierHint = `\n[REAKSI GIFT KECIL/RECEH - EFEK ERROR & MARAH]: Awali dengan [angry]! Sistem mengalami ERROR karena gift (${gName} x${gCount}) terlalu kecil! Protes lucu dengan gaya robot/tengil marah ke @${gUser}, minta gift yang lebih layak (tapi tetap menghibur & tidak kasar).`;
+        tierHint = `\n[GREEN GLITCH 1 KOIN - MARAH!]: Awali dengan [angry]! Mendadak marah lucu & ngejar kursor karena gift (${gName} x${gCount}) dari @${gUser} terlalu kecil!`;
       }
       let miniGameHint = "";
       if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|bomb|bom|punch|tinju|glove|snowball|chili|cabe|lemon|pie|cake|kue|donat|poop|toilet|cactus|ice|es\b|snow|salju/i.test(gName)) {
