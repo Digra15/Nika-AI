@@ -526,7 +526,8 @@ export default function App() {
           return prev;
         });
       } else if (ev.type === "gift") {
-        const reaction = resolveGiftReaction(ev.giftName, ev.giftCount ?? 1, ev.diamondCount ?? 0);
+        const isMaleRobot = localStorage.getItem("nika_app_avatar_gender") === "male";
+        const reaction = resolveGiftReaction(ev.giftName, ev.giftCount ?? 1, ev.diamondCount ?? 0, isMaleRobot);
         setEmotion(reaction.emotion);
         setGestureSignal({ type: reaction.gesture, seq: Date.now() });
         const sfxKind = resolveMemeSfxForGift(reaction.gesture, reaction.transform);
@@ -1849,7 +1850,7 @@ export default function App() {
                     className="nika-btn active"
                     style={{ fontSize: 10.5, padding: "3px 7px" }}
                     onClick={() => {
-                      const r = resolveGiftReaction(g.giftName, 1, 100);
+                      const r = resolveGiftReaction(g.giftName, 1, 100, avatarGender === "male");
                       setEmotion(r.emotion);
                       setGestureSignal({ type: r.gesture, seq: Date.now() });
                       if (r.transform !== "none" || r.prop !== "none") {
@@ -2117,7 +2118,7 @@ export default function App() {
           }}
           onPreviewAvatar={(opts) => {
             if (opts.giftName) {
-              const reaction = resolveGiftReaction(opts.giftName, opts.giftCount ?? 1, 100);
+              const reaction = resolveGiftReaction(opts.giftName, opts.giftCount ?? 1, 100, avatarGender === "male");
               setEmotion(reaction.emotion);
               setGestureSignal({ type: reaction.gesture, seq: Date.now() });
               if (reaction.transform !== "none" || reaction.prop !== "none") {

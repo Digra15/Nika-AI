@@ -446,7 +446,8 @@ export class SpriteController {
 export function resolveGiftReaction(
   giftName = "",
   giftCount = 1,
-  diamondCount = 0
+  diamondCount = 0,
+  isMaleRobot = false
 ): {
   gesture: AvatarGestureType;
   emotion: EmotionType;
@@ -580,6 +581,39 @@ export function resolveGiftReaction(
   }
   if (/rose|mawar|flower|bunga|coffee|kopi|perfume|parfum|tea|teh/.test(lower)) {
     return { gesture: "heart_pose", emotion: "love", durationMs: 2800, transform: "none", prop: "splash", isTroll: false };
+  }
+  if (isMaleRobot) {
+    if (coins >= 50 || giftCount >= 20 || /crown|mahkota|lion|singa|galaxy|universe|dragon|naga/.test(lower)) {
+      return {
+        gesture: "celebrate",
+        emotion: "excited",
+        durationMs: 4200,
+        transform: "cyber_gold",
+        prop: "crown",
+        isTroll: false,
+        label: "👑 MAHKOTA SULTAN K.A.I"
+      };
+    }
+    if (coins >= 10 || giftCount >= 10 || /angel|wing|sayap/.test(lower)) {
+      return {
+        gesture: "celebrate",
+        emotion: "excited",
+        durationMs: 3600,
+        transform: "cyber_gold",
+        prop: "angel_wings",
+        isTroll: false,
+        label: "⚡ SAYAP & AURA K.A.I"
+      };
+    }
+    return {
+      gesture: "bonk_hit",
+      emotion: "angry",
+      durationMs: 2800,
+      transform: "devil_rage",
+      prop: "bat_wings",
+      isTroll: true,
+      label: `⚠ ERROR! GIFT KECIL (${giftName || "Receh"})`
+    };
   }
   const base = resolveGiftPoseAndEmotion(giftName, giftCount);
   return { ...base, transform: "none", prop: "none", isTroll: false };

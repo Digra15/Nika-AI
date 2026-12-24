@@ -150,6 +150,17 @@ function VRMModel({
   const [vrm, setVrm] = useState<VRM | null>(null);
   const [rawGroup, setRawGroup] = useState<THREE.Object3D | null>(null);
   const blinkRef = useRef({ timer: 0, nextBlink: 3.2, doublePending: false });
+  const directMorphMeshesRef = useRef<
+    Array<{
+      influences: number[];
+      aa?: number;
+      ih?: number;
+      ou?: number;
+      ee?: number;
+      oh?: number;
+      blink?: number;
+    }>
+  >([]);
   const idlePoseRef = useRef({
     timer: 0,
     nextSwitch: 1.8,
@@ -179,6 +190,8 @@ function VRMModel({
   const wireOverlayMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const hairMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const eyeGlowSpritesRef = useRef<THREE.Sprite[]>([]);
+  const kaiReactorRef = useRef<THREE.Mesh | null>(null);
+  const kaiVisorRef = useRef<THREE.Mesh | null>(null);
   const lookTargetRef = useRef<THREE.Object3D>(new THREE.Object3D());
   const headBaseYRef = useRef<number>(1.45);
 
@@ -336,12 +349,46 @@ function VRMModel({
           wireMaterialsRef.current.push(wireOverlayMat);
 
           const bustMeshes: THREE.Mesh[] = [];
+          directMorphMeshesRef.current = [];
           gltf.scene.traverse((obj) => {
             if ((obj as THREE.Mesh).isMesh) {
               const mesh = obj as THREE.Mesh;
               if (!isBustMesh(mesh.name)) {
                 mesh.visible = false;
                 return;
+              }
+              if (mesh.morphTargetInfluences && mesh.morphTargetInfluences.length > 0) {
+                const dict = mesh.morphTargetDictionary ?? {};
+                const findIdx = (needle: string) => {
+                  const key = Object.keys(dict).find((k) => k.toLowerCase().includes(needle));
+                  return key !== undefined ? dict[key] : undefined;
+                };
+                let aa = findIdx("vrc_v_aa");
+                let ih = findIdx("vrc_v_ih");
+                let ou = findIdx("vrc_v_ou");
+                let ee = findIdx("vrc_v_ee");
+                let oh = findIdx("vrc_v_oh");
+                let blink = findIdx("vrc_blink");
+                // Avatar_Orion.vrm stores targetNames in non-standard extras so GLTFLoader leaves numeric keys
+                if (aa === undefined && mesh.morphTargetInfluences.length === 16) {
+                  aa = 14;
+                  ih = 8;
+                  ou = 4;
+                  ee = 10;
+                  oh = 5;
+                  blink = 13;
+                }
+                if (aa !== undefined || ih !== undefined || ou !== undefined || ee !== undefined || oh !== undefined || blink !== undefined) {
+                  directMorphMeshesRef.current.push({
+                    influences: mesh.morphTargetInfluences,
+                    aa,
+                    ih,
+                    ou,
+                    ee,
+                    oh,
+                    blink
+                  });
+                }
               }
               const isArr = Array.isArray(mesh.material);
               const mats: THREE.Material[] = isArr ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
@@ -408,6 +455,10 @@ function VRMModel({
               sm.parent?.add(wireClone);
             } else {
               const wireClone = new THREE.Mesh(mesh.geometry, wireMat);
+              if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
+                wireClone.morphTargetDictionary = mesh.morphTargetDictionary;
+                wireClone.morphTargetInfluences = mesh.morphTargetInfluences;
+              }
               wireClone.position.copy(mesh.position);
               wireClone.rotation.copy(mesh.rotation);
               wireClone.scale.copy(mesh.scale);
@@ -536,11 +587,84 @@ function VRMModel({
               headsetGroup.add(nClipGroup);
 
               headBone.add(headsetGroup);
+              eyeGlowSpritesRef.current = [];
+            } else if (wireframeHolo && avatarGender === "male") {
+              // Futuristic glowing cyan dot inside each eye socket of the K.A.I robot bust
+              const forwardSign = loadedVrm.meta?.metaVersion === "1" ? 1 : -1;
+              const glowCanvas = document.createElement("canvas");
+              glowCanvas.width = 128;
+              glowCanvas.height = 128;
+              const gctx = glowCanvas.getContext("2d");
+              if (gctx) {
+                const grad = gctx.createRadialGradient(64, 64, 2, 64, 64, 60);
+                grad.addColorStop(0, "rgba(255, 255, 255, 1)");
+                grad.addColorStop(0.16, "rgba(186, 230, 253, 0.98)");
+                grad.addColorStop(0.35, "rgba(56, 189, 248, 0.72)");
+                grad.addColorStop(0.7, "rgba(14, 165, 233, 0.16)");
+                grad.addColorStop(1, "rgba(14, 165, 233, 0)");
+                gctx.fillStyle = grad;
+                gctx.fillRect(0, 0, 128, 128);
+              }
+              const glowTex = new THREE.CanvasTexture(glowCanvas);
+              const eyeGroup = new THREE.Group();
+              const sprites: THREE.Sprite[] = [];
+              for (const side of [-1, 1]) {
+                const spMat = new THREE.SpriteMaterial({
+                  map: glowTex,
+                  color: 0xffffff,
+                  transparent: true,
+                  blending: THREE.AdditiveBlending,
+                  depthTest: false,
+                  toneMapped: false
+                });
+                const sp = new THREE.Sprite(spMat);
+                sp.position.set(side * 0.032, 0.088, 0.095 * forwardSign);
+                sp.scale.set(0.048, 0.048, 1);
+                sp.renderOrder = 10;
+                eyeGroup.add(sp);
+                sprites.push(sp);
+              }
+              headBone.add(eyeGroup);
+              eyeGlowSpritesRef.current = sprites;
+
+              // Subtle horizontal cyan visor scanline across eyes
+              const visorMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.22,
+                blending: THREE.AdditiveBlending,
+                depthTest: false,
+                toneMapped: false
+              });
+              const visorMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.115, 0.0055), visorMat);
+              visorMesh.position.set(0, 0.088, 0.101 * forwardSign);
+              visorMesh.renderOrder = 9;
+              headBone.add(visorMesh);
+              kaiVisorRef.current = visorMesh;
+              wireMaterialsRef.current.push(visorMat);
+
+              // Chest Arc Reactor mini ring on upper torso
+              const chestBone = loadedVrm.humanoid?.getNormalizedBoneNode("chest") ?? loadedVrm.humanoid?.getNormalizedBoneNode("upperChest") ?? loadedVrm.humanoid?.getNormalizedBoneNode("spine");
+              if (chestBone) {
+                const reactorMat = new THREE.MeshBasicMaterial({
+                  color: 0x38bdf8,
+                  transparent: true,
+                  opacity: 0.85,
+                  blending: THREE.AdditiveBlending,
+                  toneMapped: false
+                });
+                const reactorMesh = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.0038, 12, 32), reactorMat);
+                reactorMesh.position.set(0, 0.05, 0.115 * forwardSign);
+                chestBone.add(reactorMesh);
+                kaiReactorRef.current = reactorMesh;
+                wireMaterialsRef.current.push(reactorMat);
+              }
+            } else {
+              eyeGlowSpritesRef.current = [];
+              kaiReactorRef.current = null;
+              kaiVisorRef.current = null;
             }
           }
-
-          // Clear any glow sprites so original anime eyes stay natural and non-creepy
-          eyeGlowSpritesRef.current = [];
 
           setVrm(loadedVrm);
           setRawGroup(null);
@@ -623,9 +747,49 @@ function VRMModel({
         }
       }
       exp.setValue("blink", blinkVal);
+      for (const m of directMorphMeshesRef.current) {
+        if (m.aa !== undefined) m.influences[m.aa] = smoothMouth.current.aa;
+        if (m.ih !== undefined) m.influences[m.ih] = smoothMouth.current.ih;
+        if (m.ou !== undefined) m.influences[m.ou] = smoothMouth.current.ou;
+        if (m.ee !== undefined) m.influences[m.ee] = smoothMouth.current.ee;
+        if (m.oh !== undefined) m.influences[m.oh] = smoothMouth.current.oh;
+        if (m.blink !== undefined) m.influences[m.blink] = blinkVal;
+      }
+      // Dynamic K.A.I eye glow color (cyan idle, violet thinking, red angry/error, gold excited) + voice pulse
+      const isErrorState = emotion === "angry" || activeTransformRef.current.type === "devil_rage" || activeGestureRef.current.type === "bonk_hit";
+      const isGoldState = emotion === "excited" || activeTransformRef.current.type === "cyber_gold" || activeGestureRef.current.type === "celebrate";
+      const isThinkState = avatarState === "thinking" || emotion === "thinking";
+      const targetEyeColor = isErrorState
+        ? Math.sin(t * 36) > 0
+          ? 0xff2e4c
+          : 0x991b1b
+        : isGoldState
+          ? 0xfacc15
+          : isThinkState
+            ? 0xa855f7
+            : emotion === "happy" || emotion === "laugh"
+              ? 0x22d3ee
+              : 0x38bdf8;
+      const eyePulse = 1 + Math.min(0.45, vol * 1.4) + (isThinkState ? Math.sin(t * 6) * 0.12 : 0);
+      const eyeSize = 0.048 * eyePulse;
       for (const sp of eyeGlowSpritesRef.current) {
-        const sy = Math.max(0.005, 0.048 * (1 - blinkVal * 0.92));
-        sp.scale.set(0.048, sy, 1);
+        const sy = Math.max(0.005, eyeSize * (1 - blinkVal * 0.92));
+        sp.scale.set(eyeSize, sy, 1);
+        (sp.material as THREE.SpriteMaterial).color.setHex(targetEyeColor);
+      }
+      if (kaiVisorRef.current) {
+        kaiVisorRef.current.position.y = 0.088 + Math.sin(t * (isErrorState ? 14 : 2.8)) * 0.014;
+        const vMat = kaiVisorRef.current.material as THREE.MeshBasicMaterial;
+        vMat.color.setHex(targetEyeColor);
+        vMat.opacity = isErrorState ? 0.55 : isAudible ? 0.36 : 0.16;
+      }
+      if (kaiReactorRef.current) {
+        const rScale = 1 + Math.min(0.28, vol * 0.9) + Math.sin(t * 3.2) * 0.04;
+        kaiReactorRef.current.scale.setScalar(rScale);
+        kaiReactorRef.current.rotation.z += delta * (isErrorState ? 4.5 : 0.9);
+        const rMat = kaiReactorRef.current.material as THREE.MeshBasicMaterial;
+        rMat.color.setHex(targetEyeColor);
+        rMat.opacity = isErrorState ? 0.95 : 0.65 + Math.min(0.35, vol * 1.2);
       }
 
       // 3. Smooth human-like facial emotion blending (uses real VRM0 facial blendshapes including custom "Surprised")

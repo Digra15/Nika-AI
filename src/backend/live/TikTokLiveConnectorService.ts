@@ -626,7 +626,7 @@ export class TikTokLiveConnectorService {
       } else if (tier === "combo") {
         tierHint = `\n[REAKSI COMBO HEBOH x${gCount}!]: Awali dengan [surprised] atau [laugh]! @${gUser} barusan spam combo ${gName} x${gCount}! Kaget heboh dan apresiasi dengan gaya seru & akrab.`;
       } else {
-        tierHint = `\n[REAKSI GIFT KECIL/RECEH]: Awali dengan [mischievously], roast ringan & tengil tapi tetap lucu ke @${gUser} yang kirim ${gName} x${gCount} (jangan terlalu kasar).`;
+        tierHint = `\n[REAKSI GIFT KECIL/RECEH - EFEK ERROR & MARAH]: Awali dengan [angry]! Sistem mengalami ERROR karena gift (${gName} x${gCount}) terlalu kecil! Protes lucu dengan gaya robot/tengil marah ke @${gUser}, minta gift yang lebih layak (tapi tetap menghibur & tidak kasar).`;
       }
       let miniGameHint = "";
       if (/tomato|tomat|egg|telur|hammer|palu|sandal|slipper|bomb|bom|punch|tinju|glove|snowball|chili|cabe|lemon|pie|cake|kue|donat|poop|toilet|cactus|ice|es\b|snow|salju/i.test(gName)) {

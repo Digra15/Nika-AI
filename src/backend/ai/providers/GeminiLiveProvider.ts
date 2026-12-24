@@ -120,6 +120,10 @@ export class GeminiLiveProvider {
     const model = (req.config.geminiModel || DEFAULT_GEMINI_LIVE_MODEL).trim();
     const voiceName = (req.config.geminiVoice || DEFAULT_GEMINI_VOICE).trim();
     const roundRobin = req.config.geminiKeyMode === "round-robin";
+    const brevityRule =
+      "[ATURAN WAJIB: Jawab HANYA 1 kalimat pendek dan padat, maksimal 12-15 kata. Selesaikan kalimat sampai titik, jangan bertele-tele.]";
+    const conciseSystemPrompt = `${(req.systemPrompt ?? "").trim()}\n\n${brevityRule}`.trim();
+    const conciseUserText = `${brevityRule}\n${req.userText}`;
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt < keys.length; attempt += 1) {
@@ -140,8 +144,8 @@ export class GeminiLiveProvider {
           apiKey: picked.key,
           model,
           voiceName,
-          systemPrompt: req.systemPrompt,
-          userText: req.userText,
+          systemPrompt: conciseSystemPrompt,
+          userText: conciseUserText,
           signal: req.signal,
           onToken: req.onToken,
           onAudio: req.onAudio
